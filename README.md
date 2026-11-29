@@ -74,6 +74,20 @@ objecten (bijv. *WP-2027-001 Groenonderhoud Park Zuid*); de rondes zijn de keren
   *Weet ik niet*). Dit wordt bewaard bij het overgeslagen object (`juisteActiviteit`, `gekoppeldeActiviteit`) en overal
   getoond als "Verkeerde onderhoudsactiviteit gekoppeld → Snoeien". Het rondevenster (planning/werkpakket) toont de
   beheerder bovenaan een oranje melding met deze objecten en een knop om ze in de objectenlijst te tonen.
+- **Functies per project** – de basis staat altijd aan (objecten en GIS, werkpakketten met rondes, werkzaamheden,
+  schouw en inspecties incl. NEN 2767, taken, dashboard, personen, rapporten en exports). De uitgebreide functies zet
+  een beheerder aan of uit bij het maken van een project (snelkeuze *Basis*, *Beheer en onderhoud*, *Alles* of zelf
+  kiezen) en later bij **Instellingen → Functies** (`js/functies.js`):
+  - *Plannen en sturen*: Planning, Werk op afroep, Bestekposten en hoeveelheden;
+  - *Uitvoering*: Storingen- en gebrekenregister, Koppelschema en doorzetbak, Scopebeheer;
+  - *Assets*: Decompositie, Eisen en eisendossier;
+  - *Specialistisch*: Flora en fauna, Boomveiligheid (BVC), Waterkeringen (STOWA).
+
+  Wat uit staat verdwijnt voor iedereen in het project uit menu, tabbladen, tegels, knoppen en formulieren (centraal:
+  alle links naar de pagina's van de functie en elementen met `data-fn`), en een directe link toont "… staat uit".
+  Uitzetten verwijdert niets; aanzetten maakt alles weer zichtbaar. Zonder Planning kies je de startdatum per ronde in
+  het werkpakket; zonder Decompositie wordt overal per bouwdeel afgemeld; koppelschema en scope worden dan niet
+  verwerkt. Projecten van vóór deze instelling hebben alles aan; *Voorbeelddata laden* zet alles aan.
 - **Feitje van de dag** – op de Vandaag-pagina (telefoon) staat een leuk weetje dat uit de projectgegevens wordt berekend
   (`js/feitjes.js`): de vlakken samen in voetbalvelden, de lijnen in rondjes atletiekbaan of Domtorens, het grootste vlak,
   het meest voorkomende objecttype, de drukste dag, het populairste object, hoeveel mensen meewerkten, vroege vogels

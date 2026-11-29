@@ -42,6 +42,7 @@ import * as OT from './objecttabel.js';
 import * as SC from './scope.js';
 import * as RP from './rapport.js';
 import * as FT from './feitjes.js';
+import * as FN from './functies.js';
 import * as KP from './koppeling.js';
 import * as IMP from './gisimport.js';
 import * as ST from './stowa.js';
@@ -155,19 +156,20 @@ const ROUTES = [
   [/^\/bibliotheek\/([^/]+)$/, 'bibliotheek', (id) => inspectietypeEditor(id, { bibliotheek: true })],
   [/^\/inrichting$/, 'inrichting', inrichtingPagina],
   [/^\/rapporten$/, 'rapporten', rapportenPagina],
+  [/^\/functies$/, 'functies', functiesPagina],
   [/^\/koppelschema$/, 'koppelschema', koppelschemaPagina],
   [/^\/doorzetten$/, 'doorzetten', doorzetbakPagina],
   [/^\/inbox$/, 'inbox', inboxPagina],
 ];
 
 // Het hoofdmenu is compact: onderdelen vallen onder een hoofdgroep en hebben daar een tabblad.
-const NAV_GROEP = { inspecties: 'werkpakketten', werkzaamheden: 'werkpakketten', maatregelen: 'werkpakketten', taken: 'planning', kaart: 'instellingen', personen: 'instellingen', decompositie: 'instellingen', eisen: 'instellingen', inspectietypen: 'instellingen', bibliotheek: 'instellingen', rapporten: 'instellingen', koppelschema: 'werkpakketten', doorzetten: 'werkpakketten', toewijzen: 'werkpakketten' };
+const NAV_GROEP = { inspecties: 'werkpakketten', werkzaamheden: 'werkpakketten', maatregelen: 'werkpakketten', taken: 'planning', kaart: 'instellingen', personen: 'instellingen', decompositie: 'instellingen', eisen: 'instellingen', inspectietypen: 'instellingen', bibliotheek: 'instellingen', rapporten: 'instellingen', functies: 'instellingen', koppelschema: 'werkpakketten', doorzetten: 'werkpakketten', toewijzen: 'werkpakketten' };
 const TABBLADEN = {
   werkpakketten: () => [['#/werkpakketten', I.pakket + ' Werkpakketten'], ['#/inspecties', I.inspectie + ' Inspecties'], ['#/werkzaamheden', I.werk + ' Werkzaamheden'], ['#/maatregelen', I.let + ' Maatregelen'], ...(magBeheren() || magGoedkeuren() ? [['#/doorzetten', I.door + ' Doorzetbak']] : []), ...(magBeheren() ? [['#/koppelschema', I.lagen + ' Koppelschema'], ['#/toewijzen', I.personen + ' Toewijzen']] : [])],
-  instellingen: () => (magBeheren() ? [['#/instellingen', I.instellingen + ' Algemeen'], ['#/personen', I.personen + ' Personen'], ['#/kaart', I.kaart + ' Kaart & GIS'], ['#/inspectietypen', I.inspectie + ' Inspectietypen'], ['#/bibliotheek', I.lijst + ' Bibliotheek'], ['#/decompositie', I.lagen + ' Decompositie'], ['#/eisen', I.taak + ' Eisen'], ['#/rapporten', I.bestand + ' Rapporten']] : []),
+  instellingen: () => (magBeheren() ? [['#/instellingen', I.instellingen + ' Algemeen'], ['#/functies', I.vink + ' Functies'], ['#/personen', I.personen + ' Personen'], ['#/kaart', I.kaart + ' Kaart & GIS'], ['#/inspectietypen', I.inspectie + ' Inspectietypen'], ['#/bibliotheek', I.lijst + ' Bibliotheek'], ['#/decompositie', I.lagen + ' Decompositie'], ['#/eisen', I.taak + ' Eisen'], ['#/rapporten', I.bestand + ' Rapporten']] : []),
 };
 // Alleen de overzichtspagina's krijgen tabbladen (geen formulieren of details).
-const TAB_PAGINAS = /^\/(werkpakketten|inspecties|werkzaamheden|maatregelen|toewijzen|instellingen|personen|bedrijven|kaart|decompositie|inspectietypen|bibliotheek|eisen|rapporten|koppelschema|doorzetten)$/;
+const TAB_PAGINAS = /^\/(werkpakketten|inspecties|werkzaamheden|maatregelen|toewijzen|instellingen|personen|bedrijven|kaart|decompositie|inspectietypen|bibliotheek|eisen|rapporten|functies|koppelschema|doorzetten)$/;
 
 function tabbalk(pad, groep) {
   const tabs = TABBLADEN[groep]?.() ?? [];
@@ -216,6 +218,81 @@ function bevestig(tekst, opties = {}) {
 /** Tekst vragen in de app (zoals prompt): geeft de ingevulde tekst, of null bij annuleren. */
 function vraagTekst(tekst, standaard = '') {
   return appVraagVenster({ tekst, invoer: String(standaard ?? ''), ja: 'OK' });
+}
+
+// ---------------------------------------------------------------------------
+// Functies per project (zie functies.js): uitgebreide functies aan of uit
+// ---------------------------------------------------------------------------
+/** Verbergt overal in de app wat bij uitgeschakelde functies hoort (menu, tabbladen, tegels, knoppen). */
+function werkFunctiesBij(p) {
+  let st = document.getElementById('functie-verberg');
+  if (!st) { st = document.createElement('style'); st.id = 'functie-verberg'; document.head.append(st); }
+  const css = p ? FN.verbergCss(p) : '';
+  if (st.textContent !== css) st.textContent = css;
+}
+
+/** Pagina van een functie die in dit project uit staat. */
+function functieUitPagina(f) {
+  app.innerHTML = `<div class="kaart leeg functie-uit"><h1>${esc(f.naam)} staat uit</h1>
+    <p>Deze functie wordt in dit project niet gebruikt.${magBeheren() ? ' Je kunt hem aanzetten bij Instellingen → Functies; bestaande gegevens zijn bewaard gebleven.' : ' Vraag een beheerder om hem aan te zetten.'}</p>
+    <div class="knoppen" style="justify-content:center">${magBeheren() && !isMobiel() ? `<a class="knop primair" href="#/functies">${I.instellingen} Functies instellen</a>` : ''}
+      <a class="knop" href="#/">Naar ${isMobiel() ? 'Vandaag' : 'het dashboard'}</a></div></div>`;
+}
+
+/** Keuze van de functies (in het projectformulier en op Instellingen → Functies). */
+function functiesBlok(p, { nieuw = false } = {}) {
+  const groepen = [...new Set(FN.FUNCTIES.map((f) => f.groep))];
+  const voorkeuze = nieuw ? 'basis' : FN.voorkeuzeVan(p);
+  return `<div class="functiesblok">
+    <div class="fn-voorkeuzes" role="radiogroup" aria-label="Snel kiezen">${Object.entries(FN.VOORKEUZES).map(([k, v]) => `<label class="fn-voorkeuze">
+      <input type="radio" name="fn-voorkeuze" value="${k}" ${k === voorkeuze ? 'checked' : ''}><span><strong>${esc(v.naam)}</strong><small>${esc(v.uitleg)}</small></span></label>`).join('')}
+      <label class="fn-voorkeuze"><input type="radio" name="fn-voorkeuze" value="" ${voorkeuze ? '' : 'checked'}><span><strong>Zelf kiezen</strong><small>Vink hieronder aan wat je nodig hebt.</small></span></label></div>
+    <details class="fn-basis"><summary>Altijd aan: de basis</summary><ul>${FN.BASIS.map((x) => `<li>${I.vink} ${esc(x)}</li>`).join('')}</ul></details>
+    ${groepen.map((g) => `<fieldset class="fn-groep"><legend>${esc(g)}</legend>${FN.FUNCTIES.filter((f) => f.groep === g).map((f) => `<label class="vink fn-functie">
+      <input type="checkbox" name="fn" value="${f.id}" ${(nieuw ? FN.VOORKEUZES.basis.aan.includes(f.id) : FN.aan(p, f.id)) ? 'checked' : ''}>
+      <span><strong>${esc(f.naam)}</strong><small>${esc(f.uitleg)}</small></span></label>`).join('')}</fieldset>`).join('')}
+    <small>Uitzetten verwijdert niets: de gegevens blijven bewaard en zijn er weer zodra je de functie aanzet.</small></div>`;
+}
+/** Voorkeuze en losse vinkjes houden elkaar bij. */
+function koppelFunctiesBlok(el) {
+  const vinkjes = () => [...el.querySelectorAll('input[name=fn]')];
+  el.addEventListener('change', (e) => {
+    if (e.target.name === 'fn-voorkeuze' && e.target.value) {
+      const aanSet = new Set(FN.VOORKEUZES[e.target.value].aan);
+      for (const v of vinkjes()) v.checked = aanSet.has(v.value);
+    } else if (e.target.name === 'fn') {
+      const gekozen = vinkjes().filter((v) => v.checked).map((v) => v.value).sort().join(',');
+      const past = Object.entries(FN.VOORKEUZES).find(([, v]) => [...v.aan].sort().join(',') === gekozen)?.[0] ?? '';
+      const r = el.querySelector(`input[name=fn-voorkeuze][value="${past}"]`);
+      if (r) r.checked = true;
+    }
+  });
+}
+const leesFunctiesBlok = (el) => FN.keuze([...el.querySelectorAll('input[name=fn]:checked')].map((v) => v.value));
+
+/** Instellingen → Functies: uitgebreide functies aan- of uitzetten tijdens de uitvoering. */
+async function functiesPagina() {
+  if (!magBeheren()) { app.innerHTML = leegKaart('Alleen beheerders kunnen de functies van een project instellen.', '<a class="knop" href="#/">Terug</a>'); return; }
+  const p = await actiefProject();
+  app.innerHTML = `<div class="paginakop"><div><h1>Functies</h1>
+      <p>Kies welke uitgebreide functies dit project gebruikt. Wat uit staat, verdwijnt uit menu's, tegels en formulieren, voor iedereen in het project.</p></div></div>
+    <form id="fn-form" class="kaart">${functiesBlok(p)}
+      <div class="formvoet"><button class="knop primair" type="submit">Opslaan</button></div></form>`;
+  const form = app.querySelector('#fn-form');
+  koppelFunctiesBlok(form);
+  form.addEventListener('input', () => { formulierGewijzigd = true; });
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const functies = leesFunctiesBlok(form);
+    const uitNu = FN.FUNCTIES.filter((f) => FN.aan(p, f.id) && !functies[f.id]);
+    if (uitNu.length && !(await bevestig(`${uitNu.map((f) => f.naam).join(', ')} uitzetten?\n\nDit verdwijnt voor iedereen in dit project uit de app. Er wordt niets verwijderd: zet je het later weer aan, dan is alles er nog.`, { ja: 'Uitzetten', gevaar: false }))) return;
+    await bewaarActiefProject((x) => ({ ...x, functies }));
+    formulierGewijzigd = false;
+    huidigProject = await actiefProject();
+    werkFunctiesBij(huidigProject);
+    melding('Functies opgeslagen');
+    functiesPagina();
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -358,14 +435,17 @@ async function toonRoute() {
       await projectenPagina();
       return;
     }
+    // Uitgebreide functie die in dit project uit staat: melding in plaats van de pagina.
+    const fnPad = FN.voorPad(pad);
+    if (fnPad && huidigProject && !FN.aan(huidigProject, fnPad.id)) { functieUitPagina(fnPad); return; }
     // Demo-account: verlopen = geen toegang meer; instellingen en beheer zijn dicht.
     if (demoVerlopen()) {
       app.innerHTML = leegKaart(`Je demo-toegang is verlopen op ${datumNL(demoTot())}. Neem contact op als je verder wilt kijken.`, '<a class="knop" href="#/m/account">Account</a>');
       if (!/^\/m\/account$/.test(pad)) return;
     }
-    if (magBeheren() && await actiefProject()) await verwerkScope();
+    if (magBeheren() && await actiefProject() && FN.aan(huidigProject, 'scope')) await verwerkScope();
     // Koppelschema: goedgekeurde schouwen zetten gebreken door naar de werkpakketten (alleen als er iets is veranderd).
-    if (await actiefProject()) await verwerkKoppelingen().catch((e) => console.warn('Koppelschema verwerken mislukt', e));
+    if (await actiefProject() && FN.aan(huidigProject, 'koppelschema')) await verwerkKoppelingen().catch((e) => console.warn('Koppelschema verwerken mislukt', e));
     if (isDemoGebruiker() && DEMO_DICHT.test(pad)) {
       location.replace('#/');
       melding('Dit onderdeel is in de demo niet beschikbaar.');
@@ -454,6 +534,7 @@ function objectStatus(object, inspecties) {
 // ---------------------------------------------------------------------------
 const decompCache = new WeakMap();
 function decompIndex(p = huidigProject) {
+  if (!FN.aan(p, 'decompositie')) return null; // functie uit: nergens groeperen of afmelden per element
   const kn = p?.decompositie?.knopen;
   if (!kn?.length) return null;
   let idx = decompCache.get(kn);
@@ -1404,7 +1485,7 @@ const PROTOCOLLEN = [BV.BVC_SOORT, ST.STOWA_SOORT];
 const isBibliotheek = (p) => p?.soort === 'bibliotheek';
 const inspectieTypen = (p = huidigProject, opties = {}) => TY.typenVan(p, INSPECTIESOORTEN, PROTOCOLLEN, opties);
 /** Alle kiesbare inspectiesoorten: de typen van het project plus de vaste protocollen. */
-const inspectieSoorten = (p = huidigProject) => [...inspectieTypen(p).map((t) => t.naam), ...PROTOCOLLEN];
+const inspectieSoorten = (p = huidigProject) => [...inspectieTypen(p).map((t) => t.naam), ...PROTOCOLLEN.filter((x) => FN.aan(p, x === BV.BVC_SOORT ? 'bvc' : 'stowa'))];
 /**
  * Soort voor een inspectie(ronde) waarvoor geen soort is gekozen: dezelfde als bovenaan de keuzelijst in het werkpakket
  * (normaal Visuele inspectie). Op pc en telefoon gelijk, zodat altijd hetzelfde (eventueel aangepaste) formulier opent.
@@ -3671,7 +3752,7 @@ const INRICHTING = [
     snel: 'Klik in de planning per rij op de startdatum; de duur uit het werkpakket wordt gebruikt. Pakketten op afroep hoef je niet te plannen.',
     best: ['Plan alle rondes van het jaar direct in; dan ziet de opdrachtgever de hele planning en waarschuwt het dashboard bij achterstand.',
       'Zet een ronde pas op actief als het werk mag starten (bijv. na de vrijgave).'],
-    actie: () => ['#/planning', 'Naar de planning'],
+    actie: () => (FN.aan(huidigProject, 'planning') ? ['#/planning', 'Naar de planning'] : ['#/werkpakketten', 'Startdatum per ronde in het werkpakket']),
     klaar: ({ pakketten, rondes }) => pakketten.length > 0 && rondes.every((r) => r.start),
     status: ({ pakketten, rondes }) => {
       if (!pakketten.length) return 'Eerst werkpakketten maken';
@@ -3730,7 +3811,7 @@ async function inrichtingStand(p) {
   const rondes = pakketten.flatMap((x) => rondesVan(x));
   const ctx = { p, objecten, lagen, pakketten, rondes, registraties: werk.length + inspecties.length };
   const handmatig = p.inrichting?.handmatig ?? {};
-  const stappen = INRICHTING.map((s) => {
+  const stappen = INRICHTING.filter((s) => s.id !== 'decompositie' || FN.aan(huidigProject, 'decompositie')).map((s) => {
     const auto = s.klaar(ctx);
     const keuze = handmatig[s.id];
     return { ...s, auto, klaar: auto || keuze === 'klaar', overgeslagen: !auto && keuze === 'overgeslagen', tekst: s.status(ctx) };
@@ -3824,6 +3905,8 @@ async function laadDemo() {
     data[store] = (data[store] ?? []).map((r) => ({ ...r, projectId: projectId() }));
   }
   await db.importeer(data);
+  // De voorbeelddata laat alles zien: zet alle functies aan.
+  if (await actiefProject()) await bewaarActiefProject(() => ({ functies: FN.keuze(FN.FUNCTIES.map((f) => f.id)) }));
   melding('Voorbeelddata geladen');
   ga('#/');
 }
@@ -10739,6 +10822,7 @@ async function werkProjectkopBij() {
   const p = await actiefProject();
   huidigProject = p;
   pasKaartOpmaakToe(p);
+  werkFunctiesBij(p);
   werkRechtenKlassenBij();
   werkInboxBadgeBij();
   chip.textContent = p ? p.naam : 'Kies een project';
@@ -11007,6 +11091,9 @@ async function projectFormulier(id) {
           <small>Bepaalt de standaard voor nieuwe werkpakketten; per pakket kun je altijd afwijken.</small></div>
         <div class="veld breed"><label for="f-omschrijving">Omschrijving</label>
           <textarea id="f-omschrijving" name="omschrijving" maxlength="2000">${esc(p.omschrijving)}</textarea></div>
+        <div class="veld breed" id="f-functies"><label>Functies</label>
+          <small>De basis staat altijd aan. Kies welke uitgebreide functies dit project gebruikt; dit kan later altijd nog bij Instellingen → Functies.</small>
+          ${functiesBlok(p, { nieuw: !bestaand })}</div>
         <div class="veld breed"><label>Kosten en uren</label><div class="vinkjes-onder">
           <label class="vink"><input type="checkbox" name="kostenTonen" ${p.kostenTonen === false ? '' : 'checked'}>
             <span><strong>Kostenramingen gebruiken</strong><small>Raming per gebrek of maatregel, totalen in overzichten, dashboard, rapporten en exports.</small></span></label>
@@ -11050,6 +11137,7 @@ async function projectFormulier(id) {
     </form>`;
   const form = app.querySelector('#form');
   form.addEventListener('input', () => { formulierGewijzigd = true; });
+  koppelFunctiesBlok(form.querySelector('#f-functies'));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const d = formulierData(form);
@@ -11064,7 +11152,7 @@ async function projectFormulier(id) {
     const opslaan = {
       ...p, id: bestaand?.id ?? nieuwId(), naam: d.naam, opdrachtgever: d.opdrachtgever, omschrijving: d.omschrijving,
       ...(bestaand ? {} : { aangemaaktDoor: ikEmail() || '', ...bedrijfVeld() }),
-      status: d.status, planningswijze: d.planningswijze || 'gepland', kostenTonen: form.elements.kostenTonen.checked, urenTonen: form.elements.urenTonen.checked, locatieMaatregel: form.elements.locatieMaatregel.value || 'vlaklijn', planningAlleenBeheer: form.elements.planningAlleenBeheer.checked, planningVastzetten: form.elements.planningVastzetten.checked, voortgangRegel: { afgekeurd: form.elements.vgAfgekeurd.value, afgekeurdKleur: form.elements.vgKleur.value === 'ja', ingediend: form.elements.vgIngediend.value }, leden, bevindingenAlsTaak: form.elements.bevindingenAlsTaak.checked, aangemaakt: p.aangemaakt ?? nu, gewijzigd: nu,
+      status: d.status, functies: leesFunctiesBlok(form.querySelector('#f-functies')), planningswijze: d.planningswijze || 'gepland', kostenTonen: form.elements.kostenTonen.checked, urenTonen: form.elements.urenTonen.checked, locatieMaatregel: form.elements.locatieMaatregel.value || 'vlaklijn', planningAlleenBeheer: form.elements.planningAlleenBeheer.checked, planningVastzetten: form.elements.planningVastzetten.checked, voortgangRegel: { afgekeurd: form.elements.vgAfgekeurd.value, afgekeurdKleur: form.elements.vgKleur.value === 'ja', ingediend: form.elements.vgIngediend.value }, leden, bevindingenAlsTaak: form.elements.bevindingenAlsTaak.checked, aangemaakt: p.aangemaakt ?? nu, gewijzigd: nu,
     };
     await db.bewaar('projecten', opslaan);
     formulierGewijzigd = false;
@@ -15841,7 +15929,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     // Selectie uit Objecten: "Nieuw werkpakket met selectie".
     try { for (const oid of JSON.parse(sessionStorage.getItem(SELECTIE_NIEUW_PAKKET) ?? '[]')) gekozen.add(oid); sessionStorage.removeItem(SELECTIE_NIEUW_PAKKET); } catch { /* geen opslag */ }
   }
-  const planning = p.planning ?? (project?.planningswijze === 'afroep' ? 'afroep' : 'gepland');
+  const planning = p.planning ?? (project?.planningswijze === 'afroep' && FN.aan(project, 'afroep') ? 'afroep' : 'gepland');
   const leden = project?.leden ?? [];
   // NEN 2767-decompositie: alleen de laatste definitieve versie (met versienummer) wordt gebruikt bij het kiezen van objecten.
   const decBoom = D.definitieveBoom(project?.decompositie);
@@ -15863,7 +15951,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
           <div class="veld breed"><label>Uitvoerders</label>
             ${leden.length ? `<div class="chips">${leden.map((l) => `<label class="chip"><input type="checkbox" name="toegewezen" value="${esc(l)}" ${p.toegewezen?.includes(l) ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>
             <small>Niets aangevinkt = iedereen in het project.</small>` : '<small>Voeg projectleden toe bij het project om uitvoerders te kunnen kiezen. Nu: iedereen in het project.</small>'}</div>
-          <div class="veld breed"><label class="vink"><input type="checkbox" name="vrijgaveVereist" ${p.vrijgaveVereist ? 'checked' : ''}>
+          <div class="veld breed" data-fn="ecologie"><label class="vink"><input type="checkbox" name="vrijgaveVereist" ${p.vrijgaveVereist ? 'checked' : ''}>
             <span><strong>Flora- en fauna-vrijgave vereist</strong><small>Uitvoerders zien per object of er een geldige ecologische vrijgave is.</small></span></label></div>
           <div class="veld breed"><label class="vink"><input type="checkbox" name="datumsGelijk" ${p.datumsGelijk !== false ? 'checked' : ''}>
             <span><strong>Start- en einddatum standaard gelijk</strong><small>In het werkformulier gaat de einddatum mee met de startdatum (werk op één dag). Uitzetten voor werk dat meerdere dagen duurt; de uitvoerder vult dan zelf de einddatum in.</small></span></label></div>
@@ -15881,7 +15969,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
             <textarea id="f-omschrijving" name="omschrijving" maxlength="2000">${esc(p.omschrijving)}</textarea></div>
         </div>
       </section>
-      <section class="kaart hoeveelhedenkaart">
+      <section class="kaart hoeveelhedenkaart" data-fn="hoeveelheden">
         <h2>Hoeveelheden (bestekposten)</h2>
         <p><small>Voorgeschreven hoeveelheden per ronde, bijv. <em>Zetsteen herstel – 300 m²</em>. In het werkformulier wordt dan per post gevraagd hoeveel er is gedaan, en je ziet hoever je bent.</small></p>
         <div class="tabelhouder"><table class="posttabel"><thead><tr><th>Omschrijving</th><th>Hoeveelheid</th><th>Eenheid</th><th></th></tr></thead><tbody id="posten"></tbody></table></div>
@@ -15892,7 +15980,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       </section>
       <section class="kaart planningswijze">
         <h2>Planningswijze</h2>
-        <div class="pw-keuze">${Object.entries(PLANNINGSWIJZEN).map(([k, w]) => `<label class="pw-optie"><input type="radio" name="planning" value="${k}" ${k === planning ? 'checked' : ''}>
+        <div class="pw-keuze" ${FN.aan(project, 'afroep') || planning === 'afroep' ? '' : 'hidden'}>${Object.entries(PLANNINGSWIJZEN).map(([k, w]) => `<label class="pw-optie"><input type="radio" name="planning" value="${k}" ${k === planning ? 'checked' : ''}>
           <span>${k === 'afroep' ? I.wacht : I.kalender}<strong>${esc(w.label)}</strong><small>${esc(w.uitleg)}</small></span></label>`).join('')}</div>
         <div class="pw-afroep">
           <p class="hulptekst">Het pakket staat klaar als structuur: objecten, uitvoerders en instructie. Er wordt niets vooruit gepland.
@@ -15991,8 +16079,9 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
           <div class="veld"><label>Duur</label><div class="duurveld">
             <input type="number" min="1" max="${r.duurEenheid === 'dagen' ? 365 : 52}" data-r="${i}" data-duur="aantal" value="${esc(r.duurEenheid === 'dagen' ? PL.duurVan(r) : Math.max(1, Math.round(PL.duurVan(r) / 7)))}">
             <select data-r="${i}" data-duur="eenheid">${optie('weken', 'weken', r.duurEenheid === 'dagen' ? 'dagen' : 'weken')}${optie('dagen', 'dagen', r.duurEenheid === 'dagen' ? 'dagen' : 'weken')}</select></div></div>
-          <div class="veld"><label>Planning</label><div class="planningtekst">${r.start ? `${I.kalender} ${periodeTekst({ ...r, eind: r.eind || PL.isoVan(PL.dagNr(r.start) + PL.duurVan(r) - 1) })}` : `<span class="label-status binnenkort">${r.status === 'afgerond' ? '' : `${inplanLet()} `}Nog niet ingepland</span>`}
-            <small>Startdatum kies je in de <a href="#/planning${id ? `?pakket=${esc(id)}` : ''}">Planning</a>.</small></div></div>
+          ${!FN.aan(huidigProject, 'planning') ? `<div class="veld"><label>Startdatum</label><input type="date" data-r="${i}" data-veld="start" value="${esc(r.start ?? '')}">
+            <small>${r.start ? `Tot en met ${datumNL(r.eind || PL.isoVan(PL.dagNr(r.start) + PL.duurVan(r) - 1))} (duur)` : 'Nog niet ingepland'}</small></div>` : `<div class="veld"><label>Planning</label><div class="planningtekst">${r.start ? `${I.kalender} ${periodeTekst({ ...r, eind: r.eind || PL.isoVan(PL.dagNr(r.start) + PL.duurVan(r) - 1) })}` : `<span class="label-status binnenkort">${r.status === 'afgerond' ? '' : `${inplanLet()} `}Nog niet ingepland</span>`}
+            <small>Startdatum kies je in de <a href="#/planning${id ? `?pakket=${esc(id)}` : ''}">Planning</a>.</small></div></div>`}
           <div class="veld"><label>Status</label><select data-r="${i}" data-veld="status">${Object.entries(PAKKETSTATUS).map(([k, x]) => optie(k, x, r.status)).join('')}</select></div>
           <div class="veld"><label>Objecten</label><div>${r.objectIds?.length
     ? `<span class="label-status binnenkort">Deelselectie: ${r.objectIds.length} objecten</span> <button type="button" class="knop klein" data-ronde-alles="${i}">Alle objecten</button>`
@@ -16036,6 +16125,13 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     if (i === undefined || e.target.dataset.duur) return;
     rondes[Number(i)][e.target.dataset.veld] = e.target.value;
     formulierGewijzigd = true;
+    // Zonder de functie Planning kies je de startdatum hier; de einddatum volgt uit de duur.
+    if (e.target.dataset.veld === 'start') {
+      const rr = rondes[Number(i)];
+      rr.eind = rr.start ? PL.isoVan(PL.dagNr(rr.start) + PL.duurVan(rr) - 1) : '';
+      const k = e.target.parentElement.querySelector('small');
+      if (k) k.textContent = rr.start ? `Tot en met ${datumNL(rr.eind)} (duur)` : 'Nog niet ingepland';
+    }
     if (e.target.dataset.veld === 'soort' || e.target.dataset.veld === 'status') tekenRondes();
     tekenBvcInst();
   });

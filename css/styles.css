@@ -2630,3 +2630,19 @@ select optgroup { font-weight: 700; color: var(--tekst-zacht); }
 .feitje .feitje-icoon { flex: 0 0 auto; background: color-mix(in srgb, #f4b400 25%, var(--vlak)); color: #8a5a00; }
 :root[data-thema="donker"] .feitje .feitje-icoon { color: #ffd36b; }
 @media (prefers-color-scheme: dark) { :root[data-thema="systeem"] .feitje .feitje-icoon { color: #ffd36b; } }
+
+/* Functies per project */
+.functiesblok { display: grid; gap: .75rem; margin-top: .4rem; }
+.fn-voorkeuzes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .5rem; }
+.fn-voorkeuze { position: relative; display: block; cursor: pointer; }
+.fn-voorkeuze input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.fn-voorkeuze span { display: grid; gap: .15rem; height: 100%; padding: .6rem .75rem; border: 2px solid var(--rand); border-radius: 10px; background: var(--vlak); }
+.fn-voorkeuze small { color: var(--tekst-zacht); }
+.fn-voorkeuze input:checked + span { border-color: var(--primair, #0b57d0); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primair, #0b57d0) 18%, transparent); }
+.fn-voorkeuze input:focus-visible + span { outline: 2px solid var(--primair, #0b57d0); outline-offset: 2px; }
+.fn-basis summary { cursor: pointer; font-weight: 600; }
+.fn-basis ul { list-style: none; padding: .4rem 0 0; margin: 0; display: grid; gap: .2rem; }
+.fn-basis svg { width: 1em; height: 1em; vertical-align: -.12em; color: #1a7f37; }
+.fn-groep { border: 1px solid var(--rand); border-radius: 10px; padding: .5rem .75rem .65rem; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .35rem 1rem; }
+.fn-groep legend { font-weight: 700; padding: 0 .35rem; }
+.functie-uit h1 { margin-top: 0; }
