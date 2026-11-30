@@ -52,6 +52,8 @@ export const isIngesteld = () => {
 // ---------------------------------------------------------------------------
 const status = { fase: 'uit', fout: '', laatsteSync: lees('laatsteSync'), wachtend: 0, rol: lees('rol'), geweigerd: [] };
 const statusLuisteraars = new Set();
+/** De huidige fase van de synchronisatie ('ok', 'bezig', 'offline', 'fout', …). */
+export const huidigeFase = () => status.fase;
 export function opStatus(fn) {
   statusLuisteraars.add(fn);
   fn(status);
@@ -716,7 +718,9 @@ const gesynctSleutel = () => `syncSet:${sessie()?.gebruiker?.id ?? 'onbekend'}`;
 async function haalOp() {
   let gewijzigd = 0;
   // Eerst de projecten (klein): daaruit volgt welke projecten van jou zijn.
-  await haalTabel('projecten', {}, (n) => { gewijzigd += n; });
+  let projectenNieuw = 0;
+  await haalTabel('projecten', {}, (n) => { gewijzigd += n; projectenNieuw += n; });
+  if (projectenNieuw) { try { await naProjecten(); } catch { /* alleen weergave */ } }
   await haalOntbrekendeDecompositiesOp();
   const keuze = (await projectBeleid.ids?.()) ?? null;
   const ids = keuze ? [...keuze] : null;
@@ -876,6 +880,7 @@ let bezig = null;
 let nogmaals = false;
 let timer = null;
 let naOphalen = () => {};
+let naProjecten = () => {}; // de projectenlijst is binnen (vóór de rest): de app kan die al tonen
 
 /** @param {{ handmatig?: boolean }} [opties] handmatig = ook tijdens een pauze na overbelasting */
 export function synchroniseer(opties = {}) {
@@ -985,6 +990,7 @@ function plan(vertraging = 1500) {
 
 export function start(opties = {}) {
   naOphalen = opties.naOphalen ?? naOphalen;
+  naProjecten = opties.naProjecten ?? naProjecten;
   fotoBeleid.project = opties.fotoProject;
   projectBeleid.ids = opties.syncProjecten;
   fotoBeleid.vooraf = opties.fotosVooraf;

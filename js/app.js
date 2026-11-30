@@ -11043,12 +11043,15 @@ async function projectenPagina() {
           ${p.opdrachtgever ? `<small>${esc(p.opdrachtgever)}</small>` : ''}
           ${p.omschrijving ? `<small>${esc(p.omschrijving)}</small>` : ''}
           ${ikEmail() && syncKeuze() && !syncReden(p) ? `<small>${I.wacht} Niet op dit apparaat – wordt opgehaald zodra je het opent</small>`
-    : `<small>${t.objecten} objecten · ${t.inspecties} inspecties · ${t.werk} werkzaamheden${p.status === 'afgerond' ? ' · afgerond' : ''}</small>`}
+    : !t.objecten && sync.sessie() && sync.huidigeFase() === 'bezig' ? `<small>${I.wacht} Gegevens worden opgehaald…</small>`
+      : `<small>${t.objecten} objecten · ${t.inspecties} inspecties · ${t.werk} werkzaamheden${p.status === 'afgerond' ? ' · afgerond' : ''}</small>`}
         </button>
         ${beheer ? `<div class="knoppen"><a class="knop klein" href="#/projecten/${esc(p.id)}/bewerken">Bewerken</a>
           <a class="knop klein" href="#/projecten/${esc(p.id)}/velden">Formuliervelden${(p.velden ?? []).length ? ` (${p.velden.length})` : ''}</a></div>` : ''}
       </article>`;
-  }).join('')}</div>` : leegKaart(magBeheren()
+  }).join('')}</div>` : sync.sessie() && sync.huidigeFase() === 'bezig'
+    ? `<div class="kaart leeg" id="projecten-ophalen"><p>${I.wacht} Projecten worden opgehaald…</p><small>De eerste keer kan dit even duren bij een groot project. Je kunt de app intussen open laten staan.</small></div>`
+    : leegKaart(magBeheren()
     ? 'Er zijn nog geen projecten. Maak het eerste project aan.'
     : 'Je bent nog niet aan een project toegevoegd. Vraag de beheerder om je e-mailadres aan een project toe te voegen.',
   beheer ? '<a class="knop primair" href="#/projecten/nieuw">+ Nieuw project</a>' : '')}`;
@@ -19471,6 +19474,14 @@ sync.start({
     }
     if (!/\/(nieuw|bewerken)/.test(location.hash) && !formulierGewijzigd) router();
   },
+  // Eerste keer inloggen: de projecten komen als eerste binnen. Toon ze meteen, niet pas als alles is opgehaald.
+  naProjecten: async () => {
+    if (!projectId() && !/\/(nieuw|bewerken)/.test(location.hash) && !formulierGewijzigd) router();
+  },
+});
+// Zolang de projectenlijst nog wordt opgehaald staat er "Projecten worden opgehaald…"; daarna de echte stand tonen.
+sync.opStatus((st) => {
+  if (st.fase !== 'bezig' && document.getElementById('projecten-ophalen')) router();
 });
 // Uitgelogd (zelf of omdat de sessie is verlopen): op pc en telefoon terug naar het inlogscherm.
 let wasIngelogd = Boolean(sync.sessie());

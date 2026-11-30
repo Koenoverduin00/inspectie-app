@@ -1932,8 +1932,51 @@ Er zijn geen afhankelijkheden nodig, alleen Node.js (≥ 18) voor de lokale webs
 
 ```bash
 npm start          # http://localhost:8080  (andere poort: PORT=3000 npm start)
-npm test           # unittests van de conditieberekening
+npm test           # unittests (rekenregels, koppelschema, functies, …)
+npm run test:e2e   # uitvaltesten in een echte browser (± 4 minuten)
+npm run test:volume  # volumetest: 20.000 objecten (VOLUME=50000 npm run test:volume voor meer)
 ```
+
+## Testen: uitval en grote hoeveelheden
+
+De end-to-endtesten (`tests/e2e/`) draaien de app in een echte browser (Playwright, Chromium) tegen een **testserver** die
+Supabase nabootst (`tests/e2e/testserver.mjs`: inloggen, tabellen, foto-opslag, in het geheugen). De testen zetten zelf
+storingen aan en uit. Er is geen echte Supabase of internet voor nodig, en er wordt nooit aan productiegegevens gekomen.
+
+**Uitvaltesten** (`uitval.e2e.test.mjs`):
+
+| # | Scenario | Verwacht gedrag |
+|---|---|---|
+| 1 | Geen internet | Doorwerken; registratie blijft wachtend en wordt na herstel automatisch verstuurd |
+| 2 | Offline de app afsluiten en opnieuw openen | App start uit de offline-cache; wachtend werk is er nog en gaat later alsnog mee |
+| 3 | Server overbelast (foutmeldingen) | Niets kwijt, uitleg bij de fout, geen bestorming van de server; daarna alsnog versturen |
+| 4 | Server antwoordt niet | App blijft bruikbaar; na de wachttijd een melding; daarna versturen |
+| 5 | Antwoord van de server gaat verloren | Opnieuw versturen geeft geen dubbele registratie |
+| 6 | Zeer trage verbinding (2,5 s per verzoek) | Opslaan wacht niet op de server; alles komt precies één keer aan |
+| 7 | Foto-upload mislukt halverwege | Foto komt er alsnog |
+| 8 | Kaartachtergrond (PDOK) onbereikbaar | Objecten blijven zichtbaar en aan te klikken |
+| 9 | Inlogsleutel verlopen | Automatisch vernieuwd, niets kwijt, ingelogd blijven |
+| 10 | Twee toestellen wijzigen offline dezelfde registratie | **Bekend risico (todo):** de laatste wijziging wint, de andere verdwijnt zonder melding |
+| 11 | Eerste keer inloggen met een groot project | Projectkeuze direct, met "gegevens worden opgehaald" (niet "je bent nog niet toegevoegd") |
+| 12 | Eerste keer inloggen zonder projecten | Na het ophalen de juiste melding |
+
+**Volumetest** (`volume.e2e.test.mjs`): een nieuw toestel haalt een groot project op (standaard 20.000 objecten, een
+werkpakket met 5.000 objecten en 2.000 registraties) en meet de tijden van de belangrijkste pagina's op pc en telefoon,
+de opslag op het toestel en het werkgeheugen. Gemeten op de testmachine:
+
+| | 20.000 objecten | 50.000 objecten |
+|---|---|---|
+| Eerste keer alles ophalen | 5 s | ± 50 s |
+| Opslag op het toestel | 19 MB | 44 MB |
+| Dashboard / objectenlijst | 1,8 / 1,3 s | 4,5 / 3,1 s |
+| Kaart & GIS (alle objecten) | 0,9 s | 1,6 s |
+| Werkpakket met 5.000 objecten | 1,9 s | 2,3 s |
+| Telefoon: werkpakketkaart / veldkaart | 1,2 / 0,7 s | 1,9 / 1,1 s |
+| Telefoon: werkgeheugen | 86 MB | 131 MB |
+
+Een echte (oudere) telefoon over 4G is trager dan deze testmachine: neem deze cijfers als ondergrens en herhaal de test
+op de toestellen van het bedrijf. Belasting van de échte server (veel gebruikers tegelijk) en het terugzetten van een
+back-up test je tegen een aparte test-Supabase; zie het testplan.
 
 Elke andere statische webserver (of GitHub Pages) werkt ook. Voor installatie als app en offline gebruik
 moet de app via `http://localhost` of `https://` worden geopend.
