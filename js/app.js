@@ -159,19 +159,20 @@ const ROUTES = [
   [/^\/rapporten$/, 'rapporten', rapportenPagina],
   [/^\/functies$/, 'functies', functiesPagina],
   [/^\/conflicten$/, 'conflicten', conflictenPagina],
+  [/^\/api$/, 'api', apiPagina],
   [/^\/koppelschema$/, 'koppelschema', koppelschemaPagina],
   [/^\/doorzetten$/, 'doorzetten', doorzetbakPagina],
   [/^\/inbox$/, 'inbox', inboxPagina],
 ];
 
 // Het hoofdmenu is compact: onderdelen vallen onder een hoofdgroep en hebben daar een tabblad.
-const NAV_GROEP = { inspecties: 'werkpakketten', werkzaamheden: 'werkpakketten', maatregelen: 'werkpakketten', taken: 'planning', kaart: 'instellingen', personen: 'instellingen', decompositie: 'instellingen', eisen: 'instellingen', inspectietypen: 'instellingen', bibliotheek: 'instellingen', rapporten: 'instellingen', functies: 'instellingen', koppelschema: 'werkpakketten', doorzetten: 'werkpakketten', toewijzen: 'werkpakketten' };
+const NAV_GROEP = { inspecties: 'werkpakketten', werkzaamheden: 'werkpakketten', maatregelen: 'werkpakketten', taken: 'planning', kaart: 'instellingen', personen: 'instellingen', decompositie: 'instellingen', eisen: 'instellingen', inspectietypen: 'instellingen', bibliotheek: 'instellingen', rapporten: 'instellingen', functies: 'instellingen', api: 'instellingen', koppelschema: 'werkpakketten', doorzetten: 'werkpakketten', toewijzen: 'werkpakketten' };
 const TABBLADEN = {
   werkpakketten: () => [['#/werkpakketten', I.pakket + ' Werkpakketten'], ['#/inspecties', I.inspectie + ' Inspecties'], ['#/werkzaamheden', I.werk + ' Werkzaamheden'], ['#/maatregelen', I.let + ' Maatregelen'], ...(magBeheren() || magGoedkeuren() ? [['#/doorzetten', I.door + ' Doorzetbak']] : []), ...(magBeheren() ? [['#/koppelschema', I.lagen + ' Koppelschema'], ['#/toewijzen', I.personen + ' Toewijzen']] : [])],
-  instellingen: () => (magBeheren() ? [['#/instellingen', I.instellingen + ' Algemeen'], ['#/functies', I.vink + ' Functies'], ['#/personen', I.personen + ' Personen'], ['#/kaart', I.kaart + ' Kaart & GIS'], ['#/inspectietypen', I.inspectie + ' Inspectietypen'], ['#/bibliotheek', I.lijst + ' Bibliotheek'], ['#/decompositie', I.lagen + ' Decompositie'], ['#/eisen', I.taak + ' Eisen'], ['#/rapporten', I.bestand + ' Rapporten']] : []),
+  instellingen: () => (magBeheren() ? [['#/instellingen', I.instellingen + ' Algemeen'], ['#/functies', I.vink + ' Functies'], ['#/personen', I.personen + ' Personen'], ['#/kaart', I.kaart + ' Kaart & GIS'], ['#/inspectietypen', I.inspectie + ' Inspectietypen'], ['#/bibliotheek', I.lijst + ' Bibliotheek'], ['#/decompositie', I.lagen + ' Decompositie'], ['#/eisen', I.taak + ' Eisen'], ['#/rapporten', I.bestand + ' Rapporten'], ['#/api', I.extern + ' API']] : []),
 };
 // Alleen de overzichtspagina's krijgen tabbladen (geen formulieren of details).
-const TAB_PAGINAS = /^\/(werkpakketten|inspecties|werkzaamheden|maatregelen|toewijzen|instellingen|personen|bedrijven|kaart|decompositie|inspectietypen|bibliotheek|eisen|rapporten|functies|koppelschema|doorzetten)$/;
+const TAB_PAGINAS = /^\/(werkpakketten|inspecties|werkzaamheden|maatregelen|toewijzen|instellingen|personen|bedrijven|kaart|decompositie|inspectietypen|bibliotheek|eisen|rapporten|functies|api|koppelschema|doorzetten)$/;
 
 function tabbalk(pad, groep) {
   const tabs = TABBLADEN[groep]?.() ?? [];
@@ -10343,6 +10344,101 @@ async function conflictenPagina() {
       conflictenPagina();
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// API voor andere systemen (update 015): sleutels maken, bekijken en intrekken
+// ---------------------------------------------------------------------------
+const API_FUNCTIES = [
+  ['api_projecten', 'Projecten die de sleutel mag zien'],
+  ['api_objecten', 'Objecten met ligging (GeoJSON) en GIS-kenmerken'],
+  ['api_werkpakketten', 'Werkpakketten met rondes en objecten'],
+  ['api_werkzaamheden', 'Uitgevoerde werkzaamheden'],
+  ['api_inspecties', 'Afgeronde schouwen en inspecties met gebreken'],
+  ['api_meldingen', 'Storingen- en gebrekenregister'],
+];
+
+async function apiPagina() {
+  if (!magBeheren()) { app.innerHTML = leegKaart('Alleen beheerders kunnen API-sleutels beheren.', '<a class="knop" href="#/">Terug</a>'); return; }
+  const { url, key } = sync.configuratie();
+  if (!sync.isIngesteld() || !sync.sessie()) {
+    app.innerHTML = '<div class="paginakop"><div><h1>API</h1></div></div>' + leegKaart('De API werkt via de online opslag (Supabase). Log in om sleutels te beheren.', '<a class="knop" href="#/instellingen">Naar Instellingen</a>');
+    return;
+  }
+  const platform = Boolean(sync.bedrijf()?.platform);
+  const bedrijfId = platform ? (huidigProject?.bedrijfId ?? null) : null;
+  const metBedrijf = (args) => (bedrijfId ? { ...args, p_bedrijf: bedrijfId } : args);
+  let lijst = null;
+  let fout = '';
+  try { lijst = await sync.rpc('api_sleutels_lijst', metBedrijf({})); } catch (e) { fout = /api_sleutels_lijst|PGRST202|Could not find|404/i.test(String(e?.message)) ? 'update' : e.message; }
+  const projecten = (await zichtbareProjecten()).filter((p) => !bedrijfId || p.bedrijfId === bedrijfId);
+  const pNaam = (id) => projecten.find((p) => p.id === id)?.naam ?? id;
+  const voorbeeld = (sleutel = '<API-sleutel>', fn = 'api_werkzaamheden') => `curl -X POST "${url}/rest/v1/rpc/${fn}" \\
+  -H "apikey: ${key}" \\
+  -H "x-api-key: ${sleutel}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"p_project": "${projectId() || '<project-id>'}", "p_limiet": 500}'`;
+  app.innerHTML = `${isMobiel() ? '' : tabbalk('/api', 'instellingen')}<div class="paginakop"><div><h1>API</h1>
+      <p>Andere systemen (bijvoorbeeld het ERP of beheersysteem van de opdrachtgever) halen hiermee onderhoudsgegevens op. Alleen lezen: via de API kan niets worden gewijzigd.</p></div></div>
+    <div id="api-nieuwe-sleutel"></div>
+    ${fout === 'update' ? `<div class="kaart waarschuwingskaart">${I.let} De database heeft de API nog niet. Voer <code>supabase/015_api.sql</code> uit in Supabase (SQL Editor → Run).</div>`
+    : fout ? `<div class="kaart waarschuwingskaart">${I.let} ${esc(fout)}</div>` : ''}
+    ${lijst ? `<section class="kaart">
+      <h2>Sleutels</h2>
+      ${lijst.length ? `<div class="tabelwrap"><table class="tabel apisleutels"><thead><tr><th>Naam</th><th>Sleutel</th><th>Toegang</th><th>Gebruik</th><th></th></tr></thead><tbody>
+        ${lijst.map((k) => `<tr class="${k.ingetrokken ? 'ingetrokken' : ''}"><td><strong>${esc(k.naam)}</strong><small>Gemaakt ${datumNL(k.aangemaakt)}${k.aangemaakt_door ? ` door ${esc(k.aangemaakt_door)}` : ''}</small></td>
+          <td><code>${esc(k.voorvoegsel)}…</code></td>
+          <td>${k.projecten?.length ? k.projecten.map((x) => esc(pNaam(x))).join(', ') : 'Alle projecten'}${k.alleen_goedgekeurd ? '<small>Alleen goedgekeurd werk</small>' : ''}</td>
+          <td>${k.ingetrokken ? `<span class="label-status verlopen">Ingetrokken ${datumNL(k.ingetrokken)}</span>` : k.laatst_gebruikt ? `${datumTijdNL(k.laatst_gebruikt)}<small>${Number(k.aanroepen).toLocaleString('nl-NL')} keer</small>` : '<small>Nog niet gebruikt</small>'}</td>
+          <td>${k.ingetrokken ? '' : `<button type="button" class="knop klein gevaar" data-intrekken="${esc(k.id)}">Intrekken</button>`}</td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="leeg">Nog geen sleutels.</p>'}
+    </section>
+    <form class="kaart" id="api-nieuw">
+      <h2>Nieuwe sleutel</h2>
+      <div class="velden">
+        <div class="veld breed"><label for="api-naam" class="vereist">Naam</label><input id="api-naam" required maxlength="80" placeholder="bijv. ERP gemeente Utrecht">
+          <small>Voor wie of welk systeem is de sleutel? Zo herken je hem later, bijvoorbeeld om hem in te trekken.</small></div>
+        <div class="veld breed"><label>Projecten</label>
+          <div class="chips">${projecten.map((p) => `<label class="chip"><input type="checkbox" name="api-project" value="${esc(p.id)}"><span>${esc(p.naam)}</span></label>`).join('')}</div>
+          <small>Niets aangevinkt = alle projecten van het bedrijf, ook projecten die later bijkomen.</small></div>
+        <div class="veld breed"><label class="vink"><input type="checkbox" id="api-goedgekeurd"><span><strong>Alleen goedgekeurd werk</strong>
+          <small>Registraties die nog wachten op beoordeling of zijn afgekeurd, worden dan niet meegegeven. Aanbevolen voor de opdrachtgever.</small></span></label></div>
+      </div>
+      <div class="formvoet"><button class="knop primair" type="submit">${I.slot} Sleutel maken</button></div>
+    </form>` : ''}
+    <section class="kaart apiuitleg">
+      <h2>Zo gebruik je de API</h2>
+      <p>Elke functie is een <code>POST</code> naar <code>${esc(url)}/rest/v1/rpc/&lt;functie&gt;</code> met twee koppen: <code>apikey</code> (de openbare sleutel van het Supabase-project) en <code>x-api-key</code> (de API-sleutel). Het antwoord is een JSON-lijst.</p>
+      <table class="tabel"><thead><tr><th>Functie</th><th>Geeft</th></tr></thead><tbody>
+        ${API_FUNCTIES.map(([f, u]) => `<tr><td><code>${f}</code></td><td>${esc(u)}</td></tr>`).join('')}</tbody></table>
+      <p><strong>Parameters</strong> (allemaal optioneel): <code>p_project</code> (één project), <code>p_limiet</code> (hoogstens 1000 per keer), <code>p_sinds</code> en <code>p_na_id</code> (verder ophalen).</p>
+      <p><strong>Alles ophalen en daarna alleen wijzigingen:</strong> de regels komen op volgorde van <code>sync_tijd</code>. Geef de <code>sync_tijd</code> en het <code>id</code> van de laatste regel mee als <code>p_sinds</code> en <code>p_na_id</code> voor het volgende deel. Bewaar ze ook voor de volgende keer: dan krijg je alleen wat sindsdien is gewijzigd. Verwijderde regels komen mee met <code>verwijderd: true</code>.</p>
+      <pre class="apivoorbeeld">${esc(voorbeeld())}</pre>
+      <p><small>Een ongeldige of ingetrokken sleutel geeft HTTP 403. Bewaar sleutels als wachtwoord: niet in e-mail of chat, wel in de sleutelkluis van het andere systeem.</small></p>
+    </section>`;
+  app.querySelector('#api-nieuw')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const naam = app.querySelector('#api-naam').value.trim();
+    if (!naam) return melding('Geef de sleutel een naam.', 'fout');
+    const gekozen = [...app.querySelectorAll('input[name=api-project]:checked')].map((x) => x.value);
+    try {
+      const k = await sync.rpc('api_sleutel_maken', metBedrijf({ p_naam: naam, p_projecten: gekozen.length ? gekozen : null, p_alleen_goedgekeurd: app.querySelector('#api-goedgekeurd').checked }));
+      await apiPagina();
+      app.querySelector('#api-nieuwe-sleutel').innerHTML = `<section class="kaart apinieuw">
+        <h2>${I.vink} Sleutel "${esc(k.naam)}" gemaakt</h2>
+        <p><strong>Kopieer de sleutel nu.</strong> Hij wordt maar één keer getoond; de app bewaart alleen een vingerafdruk.</p>
+        <div class="apisleutel"><code id="api-sleutel">${esc(k.sleutel)}</code><button type="button" class="knop primair" id="api-kopieer">Kopiëren</button></div>
+        <details><summary>Voorbeeld met deze sleutel</summary><pre class="apivoorbeeld">${esc(voorbeeld(k.sleutel))}</pre></details></section>`;
+      app.querySelector('#api-nieuwe-sleutel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      app.querySelector('#api-kopieer').onclick = async () => {
+        try { await navigator.clipboard.writeText(k.sleutel); melding('Sleutel gekopieerd'); } catch { melding('Kopiëren lukte niet: selecteer de sleutel en kopieer hem zelf.', 'fout'); }
+      };
+    } catch (f) { melding(f.message, 'fout'); }
+  });
+  app.querySelectorAll('[data-intrekken]').forEach((b) => b.addEventListener('click', async () => {
+    if (!(await bevestig('Sleutel intrekken?\n\nHet systeem dat hem gebruikt, krijgt direct geen gegevens meer. Dit kan niet ongedaan worden gemaakt; maak zo nodig een nieuwe sleutel.', { ja: 'Intrekken', gevaar: true }))) return;
+    try { await sync.rpc('api_sleutel_intrekken', { p_id: b.dataset.intrekken }); melding('Sleutel ingetrokken'); apiPagina(); } catch (f) { melding(f.message, 'fout'); }
+  }));
 }
 
 /** Aantal registraties dat op beoordeling wacht (voor de badge in het menu). */

@@ -2671,3 +2671,12 @@ select optgroup { font-weight: 700; color: var(--tekst-zacht); }
 .conflictoptie small { color: var(--tekst-zacht); white-space: normal; }
 .conflictoptie:has(input:checked) { border-color: var(--primair); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primair) 16%, transparent); }
 .conflictversie > .knoppen { margin-top: .25rem; }
+
+/* Instellingen → API */
+.apivoorbeeld { background: var(--achtergrond); border: 1px solid var(--rand); border-radius: 8px; padding: .75rem; overflow-x: auto; font-size: .85rem; line-height: 1.5; white-space: pre; }
+.apisleutel { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.apisleutel code { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; padding: .6rem .75rem; border: 2px dashed var(--primair); border-radius: 8px; font-size: .95rem; user-select: all; }
+.apinieuw { border-color: var(--primair); }
+.apisleutels td small { display: block; color: var(--tekst-zacht); }
+.apisleutels tr.ingetrokken td { color: var(--tekst-zacht); }
+.apiuitleg table { margin: .5rem 0 1rem; }

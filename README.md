@@ -1933,9 +1933,47 @@ Er zijn geen afhankelijkheden nodig, alleen Node.js (≥ 18) voor de lokale webs
 ```bash
 npm start          # http://localhost:8080  (andere poort: PORT=3000 npm start)
 npm test           # unittests (rekenregels, koppelschema, functies, …)
-npm run test:e2e   # uitvaltesten in een echte browser (± 4 minuten)
+npm run test:e2e   # uitvaltesten en API-beheer in een echte browser (± 5 minuten)
 npm run test:volume  # volumetest: 20.000 objecten (VOLUME=50000 npm run test:volume voor meer)
 ```
+
+## API voor andere systemen (alleen lezen)
+
+Andere systemen (ERP, beheersysteem van de opdrachtgever, BI) halen onderhoudsgegevens op via de API. Die draait in de
+database zelf (`supabase/015_api.sql`): geen extra server nodig. Alleen lezen; via de API kan niets worden gewijzigd.
+
+**Sleutels** maakt een beheerder bij **Instellingen → API**: een naam (welk systeem), eventueel alleen bepaalde projecten
+en eventueel *alleen goedgekeurd werk*. De sleutel (`bob_` + 64 tekens) wordt één keer getoond; de database bewaart alleen
+de SHA-256-vingerafdruk. Per sleutel zie je wanneer hij het laatst is gebruikt en hoe vaak. Intrekken werkt direct.
+Een sleutel ziet nooit iets van een ander bedrijf.
+
+**Aanroepen:** `POST https://<project>.supabase.co/rest/v1/rpc/<functie>` met de koppen `apikey: <anon key van het
+Supabase-project>` en `x-api-key: <API-sleutel>` (systemen die geen eigen koppen kunnen zetten: parameter `p_sleutel`).
+Het antwoord is een JSON-lijst. Ongeldige of ingetrokken sleutel → HTTP 403.
+
+```bash
+curl -X POST "https://<project>.supabase.co/rest/v1/rpc/api_werkzaamheden" \
+  -H "apikey: <anon key>" -H "x-api-key: bob_…" -H "Content-Type: application/json" \
+  -d '{"p_project": "<project-id>", "p_limiet": 500}'
+```
+
+| Functie | Velden |
+|---|---|
+| `api_projecten` | `id`, `naam`, `opdrachtgever`, `status`, `omschrijving`, `gewijzigd` |
+| `api_objecten` | `id`, `project_id`, `code`, `naam`, `type`, `status`, `laag_id`, `geometrie` (GeoJSON, WGS84), `kenmerken` (GIS-attributen) |
+| `api_werkpakketten` | `id`, `project_id`, `code`, `naam`, `soort`, `werksoort`, `inspectiesoort`, `status`, `rondes` (id, naam, status, start, eind), `object_ids` |
+| `api_werkzaamheden` | `id`, `project_id`, `object_id`, `werkpakket_id`, `ronde_id`, `datum`, `eind_datum`, `soort`, `omschrijving`, `materiaal`, `uitvoerder`, `status`, `uren`, `beoordeling`, `extra` (eigen formuliervelden), `foto_aantal` |
+| `api_inspecties` | `id`, `project_id`, `object_id`, `werkpakket_id`, `ronde_id`, `datum`, `soort`, `inspecteur`, `status`, `samenvatting`, `gebreken` (onderdeel, gebrek, ernst, omvang, intensiteit, maatregel, urgentie, maatregel_status), `beoordeling`, `extra`, `foto_aantal` — alleen afgeronde inspecties |
+| `api_meldingen` | `id`, `project_id`, `nummer`, `object_id`, `type`, `melding`, `urgentie`, `referentie`, `gemeld_op`, `werkpakket_id`, `vervallen` |
+
+Elke regel heeft ook `verwijderd`, `gewijzigd` en `sync_tijd`. **Parameters** (optioneel): `p_project`, `p_limiet` (hoogstens
+1000), `p_sinds` + `p_na_id` (verder ophalen). **Ophalen in delen en daarna alleen wijzigingen:** de regels komen op volgorde
+van (`sync_tijd`, `id`); geef die twee van de laatste regel mee als `p_sinds` en `p_na_id` voor het volgende deel, en bewaar
+ze voor de volgende keer. Verwijderde regels komen mee met `verwijderd: true`.
+
+Getest in `supabase/tests/015_api_test.sql` (29 controles: scheiding per bedrijf en project, alleen goedgekeurd, geen
+toegang zonder of met verkeerde/ingetrokken sleutel, `anon` kan de tabellen zelf niet lezen, ophalen in delen) en
+`tests/e2e/api.e2e.test.mjs` (sleutel maken, één keer tonen, intrekken).
 
 ## Conflicten: twee toestellen tegelijk
 

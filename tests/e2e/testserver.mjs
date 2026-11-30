@@ -3,6 +3,7 @@
 // niet antwoordt, een trage verbinding, een verlopen inlog, of een verzoek dat wel verwerkt wordt maar waarvan het
 // antwoord verloren gaat.
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,7 @@ const wacht = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function startTestserver({ poort = 0 } = {}) {
   const tabellen = Object.fromEntries(TABELLEN.map((t) => [t, new Map()]));
   const opslag = new Map();
+  const apiSleutels = new Map();
   const log = [];
   /** Storingen; patronen zijn reguliere expressies op "METHODE /pad". */
   const storing = {
@@ -87,6 +89,21 @@ export async function startTestserver({ poort = 0 } = {}) {
       for (const t of Object.values(tabellen)) for (const r of t.values()) if (!mx || r.sync_tijd > mx) mx = r.sync_tijd;
       return json(res, 200, mx);
     }
+    // API-sleutels (update 015), vereenvoudigd: de echte regels worden getest in supabase/tests/015_api_test.sql.
+    if (p === '/rest/v1/rpc/api_sleutels_lijst') return json(res, 200, [...apiSleutels.values()].map(({ sleutel, ...k }) => k).reverse());
+    if (p === '/rest/v1/rpc/api_sleutel_maken') {
+      const b = JSON.parse((await lees(req)).toString() || '{}');
+      if (!String(b.p_naam ?? '').trim()) return json(res, 400, { message: 'Geef de sleutel een naam.' });
+      const id = `k${apiSleutels.size + 1}`; const sleutel = `bob_${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}`;
+      apiSleutels.set(id, { id, naam: b.p_naam.trim(), sleutel, voorvoegsel: sleutel.slice(0, 12), projecten: b.p_projecten ?? null, alleen_goedgekeurd: Boolean(b.p_alleen_goedgekeurd), aangemaakt: new Date().toISOString(), aangemaakt_door: emailUit(auth), laatst_gebruikt: null, aanroepen: 0, ingetrokken: null });
+      const { sleutel: _s, ...rest } = apiSleutels.get(id);
+      return json(res, 200, { ...rest, sleutel });
+    }
+    if (p === '/rest/v1/rpc/api_sleutel_intrekken') {
+      const b = JSON.parse((await lees(req)).toString() || '{}');
+      const k = apiSleutels.get(b.p_id); if (!k) return json(res, 403, { message: 'Sleutel niet gevonden' });
+      k.ingetrokken ??= new Date().toISOString(); return json(res, 200, true);
+    }
     if (p.startsWith('/rest/v1/rpc/')) return json(res, 404, { code: 'PGRST202', message: `Could not find the function ${p.slice(13)}` });
 
     const m = p.match(/^\/rest\/v1\/(\w+)$/);
@@ -143,6 +160,7 @@ export async function startTestserver({ poort = 0 } = {}) {
     rijen: (tabel) => [...tabellen[tabel].values()],
     rij: (tabel, id) => tabellen[tabel].get(id) ?? null,
     fotos: () => [...opslag.keys()],
+    apiSleutels: () => [...apiSleutels.values()],
     /** Zet rijen rechtstreeks op de server (bijv. een groot testproject). */
     vul(tabel, lijst) {
       const t0 = Date.now();
