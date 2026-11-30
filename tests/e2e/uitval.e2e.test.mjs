@@ -179,9 +179,7 @@ test('9. Inlogsleutel verlopen: automatisch vernieuwen, niets kwijt, ingelogd bl
   geenFouten([a]);
 });
 
-test('10. Twee toestellen wijzigen offline dezelfde registratie: geen stil verlies', {
-  todo: 'Bekend risico: de laatste wijziging wint en de andere verdwijnt zonder melding. Oplossing: conflict tonen of bewaren.',
-}, async (t) => {
+test('10. Twee toestellen wijzigen offline dezelfde registratie: beide versies bewaard, kiezen en samenvoegen', { timeout: 180_000 }, async (t) => {
   const { server, browser, a, project, pakket } = await omgeving(t);
   const w = await registreerWerk(a.pagina, { pakket, objectId: pakket.objecten[0], omschrijving: 'Origineel' });
   await wachtOpSync(a.pagina);
@@ -203,15 +201,92 @@ test('10. Twee toestellen wijzigen offline dezelfde registratie: geen stil verli
   await wijzig(b, 'Aanvulling van toestel B');
   await a.context.setOffline(false); await wachtOpSync(a.pagina);
   await b.context.setOffline(false); await wachtOpSync(b.pagina);
-  // A haalt de nieuwste versie op.
+  // Op de server: de versie van B, met die van A bewaard als conflict.
+  const opServer = server.rij('werkzaamheden', w.id).data;
+  t.diagnostic(`op de server: "${opServer.omschrijving}" + bewaarde versie "${opServer.conflict?.versies?.[0]?.data?.omschrijving}"`);
+  assert.equal(opServer.omschrijving, 'Aanvulling van toestel B');
+  assert.equal(opServer.conflict?.versies?.[0]?.data?.omschrijving, 'Aanvulling van toestel A', 'versie van A bewaard');
+  // A haalt dat op en ziet ook de melding.
   await synchroniseerNu(a.pagina);
-  await wachtTot(async () => (await lokaal(a.pagina, 'werkzaamheden')).find((y) => y.id === w.id)?.omschrijving === 'Aanvulling van toestel B', { tijd: 30_000, wat: 'A heeft de versie van B' });
-  const opServer = server.rij('werkzaamheden', w.id).data.omschrijving;
-  t.diagnostic(`op de server staat: "${opServer}"`);
-  // Gewenst: de wijziging van A is niet stil verdwenen (samengevoegd, als conflict bewaard of gemeld).
-  const ergensBewaard = JSON.stringify(server.rijen('werkzaamheden')).includes('Aanvulling van toestel A')
-    || JSON.stringify(await lokaal(a.pagina, 'werkzaamheden')).includes('Aanvulling van toestel A');
-  assert.ok(ergensBewaard, 'wijziging van toestel A is ergens bewaard of gemeld');
+  await wachtTot(async () => (await lokaal(a.pagina, 'werkzaamheden')).find((y) => y.id === w.id)?.conflict, { tijd: 30_000, wat: 'A heeft het conflict' });
+  for (const x of [a, b]) {
+    await x.pagina.goto(`${server.url}/#/werkzaamheden`);
+    await x.pagina.waitForSelector('.conflictbanner', { timeout: 10_000 });
+  }
+  // B lost het op: beide teksten houden.
+  await b.pagina.click('.conflictbanner');
+  await b.pagina.waitForSelector('.conflictveld');
+  t.diagnostic(`verschillen: ${(await b.pagina.$$eval('.conflictveld legend', (x) => x.map((e) => e.textContent))).join(', ')}`);
+  await b.pagina.click('.conflictveld:has(legend:text("Omschrijving")) label:has(input[value=beide])');
+  await b.pagina.click('[data-los]');
+  await b.pagina.waitForSelector('#conflicten .leeg, #conflicten :text("geen conflicten")');
+  await wachtOpSync(b.pagina);
+  const opgelost = server.rij('werkzaamheden', w.id).data;
+  assert.equal(opgelost.omschrijving, 'Aanvulling van toestel B\n\nAanvulling van toestel A', 'beide teksten bewaard');
+  assert.equal(opgelost.conflict, undefined, 'conflict opgelost op de server');
+  // A krijgt de opgeloste versie en de melding verdwijnt.
+  await synchroniseerNu(a.pagina);
+  await wachtTot(async () => !(await lokaal(a.pagina, 'werkzaamheden')).find((y) => y.id === w.id)?.conflict, { tijd: 30_000, wat: 'A heeft de oplossing' });
+  await a.pagina.goto(`${server.url}/#/werkzaamheden`);
+  await a.pagina.waitForSelector('#app h1');
+  assert.equal(await a.pagina.$('.conflictbanner'), null, 'melding weg op A');
+  geenFouten([a, b]);
+});
+
+test('10b. Ophalen terwijl er nog een eigen wijziging wacht: niets weggooien', { timeout: 180_000 }, async (t) => {
+  const { server, browser, a, project, pakket } = await omgeving(t);
+  const w = await registreerWerk(a.pagina, { pakket, objectId: pakket.objecten[0], omschrijving: 'Origineel' });
+  await wachtOpSync(a.pagina);
+  const b = await toestel(browser, server);
+  await b.pagina.goto(`${server.url}/#/projecten`);
+  await b.pagina.click(`text=${project.naam}`);
+  await wachtTot(async () => (await lokaal(b.pagina, 'werkzaamheden')).some((x) => x.id === w.id), { tijd: 40_000, wat: 'B heeft de registratie' });
+  // A wijzigt en verstuurt; B wijzigt terwijl het versturen voor B steeds mislukt (server weigert B's verzoek).
+  await b.context.setOffline(true);
+  await b.pagina.goto(`${server.url}/#/werkzaamheden/${w.id}/bewerken`);
+  await b.pagina.waitForSelector('form [name=omschrijving]');
+  await b.pagina.fill('form [name=omschrijving]', 'Eerder gewijzigd op B');
+  await b.pagina.click('form button[type=submit]');
+  await wachtTot(async () => (await lokaal(b.pagina, 'werkzaamheden')).find((y) => y.id === w.id)?.omschrijving === 'Eerder gewijzigd op B', { wat: 'B lokaal' });
+  await new Promise((r) => setTimeout(r, 1100));
+  await a.pagina.goto(`${server.url}/#/werkzaamheden/${w.id}/bewerken`);
+  await a.pagina.waitForSelector('form [name=omschrijving]');
+  await a.pagina.fill('form [name=omschrijving]', 'Later gewijzigd op A');
+  await a.pagina.click('form button[type=submit]');
+  await wachtTot(() => server.rij('werkzaamheden', w.id)?.data.omschrijving === 'Later gewijzigd op A', { wat: 'A op de server' });
+  await b.context.setOffline(false);
+  await wachtOpSync(b.pagina);
+  const r = server.rij('werkzaamheden', w.id).data;
+  const alles = JSON.stringify(r);
+  assert.ok(alles.includes('Eerder gewijzigd op B') && alles.includes('Later gewijzigd op A'), 'beide versies bewaard');
+  assert.ok(r.conflict?.versies?.length, 'als conflict gemarkeerd');
+  geenFouten([a, b]);
+});
+
+test('10c. Eén toestel slaat twee keer snel op terwijl het versturen loopt: geen onterecht conflict', { timeout: 180_000 }, async (t) => {
+  const { server, a, pakket } = await omgeving(t);
+  const w = await registreerWerk(a.pagina, { pakket, objectId: pakket.objecten[0], omschrijving: 'Eerste' });
+  await wachtOpSync(a.pagina);
+  server.storing.vertraging = 2500;
+  const bewerk = async (tekst) => {
+    await a.pagina.goto(`${server.url}/#/werkzaamheden/${w.id}/bewerken`);
+    await a.pagina.waitForSelector('form [name=omschrijving]');
+    await a.pagina.fill('form [name=omschrijving]', tekst);
+    await a.pagina.click('form button[type=submit]');
+    await wachtTot(async () => (await lokaal(a.pagina, 'werkzaamheden')).find((y) => y.id === w.id)?.omschrijving === tekst, { wat: tekst });
+  };
+  await bewerk('Tweede');
+  await wachtTot(async () => (await syncStatus(a.pagina)).fase === 'bezig', { wat: 'versturen loopt' });
+  await bewerk('Derde');
+  await wachtOpSync(a.pagina, 120_000);
+  server.herstel();
+  await synchroniseerNu(a.pagina);
+  await wachtOpSync(a.pagina);
+  const r = server.rij('werkzaamheden', w.id).data;
+  assert.equal(r.omschrijving, 'Derde');
+  assert.equal(r.conflict, undefined, 'geen conflict op de server');
+  assert.equal((await lokaal(a.pagina, 'werkzaamheden')).find((y) => y.id === w.id).conflict, undefined, 'geen conflict lokaal');
+  geenFouten([a]);
 });
 
 test('11. Eerste keer inloggen met een groot project: projectkeuze direct, geen misleidende melding', { timeout: 180_000 }, async (t) => {

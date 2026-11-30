@@ -1937,6 +1937,24 @@ npm run test:e2e   # uitvaltesten in een echte browser (± 4 minuten)
 npm run test:volume  # volumetest: 20.000 objecten (VOLUME=50000 npm run test:volume voor meer)
 ```
 
+## Conflicten: twee toestellen tegelijk
+
+Wijzigen twee mensen (bijvoorbeeld allebei offline) dezelfde registratie, dan won vroeger de laatste en verdween de andere
+wijziging zonder melding. Nu gaat er niets meer stil verloren (`js/conflict.js`, `js/sync.js`):
+
+- Bij elke lokale wijziging onthoudt de app op welke serverversie die is gebaseerd (`_basis`, alleen op het toestel).
+- **Bij versturen** vraagt de app eerst de huidige versies op de server op. Heeft iemand anders intussen gewijzigd (of
+  verwijderd), dan gaat de eigen versie mee mét de andere versie in `conflict.versies` (wie, wanneer, de gegevens).
+- **Bij ophalen** wordt een eigen, nog niet verstuurde wijziging niet meer weggegooid als er een nieuwere serverversie
+  binnenkomt: ook dan worden beide versies bewaard.
+- Iedereen in het project ziet bovenaan een rode melding *"… op twee toestellen tegelijk gewijzigd"*. Op de pagina
+  **Conflicten** kies je per veld: *deze versie*, *andere versie* of (bij teksten en foto's) *beide houden*. Was de registratie
+  elders verwijderd, dan kies je *behouden* of *toch verwijderen*. Na opslaan verdwijnt de melding op alle toestellen.
+- Geldt voor werkzaamheden, inspecties, meldingen, vrijgaven, taken, objecten en overgeslagen objecten. Projectinstellingen,
+  werkpakketten en automatisch bijgewerkte gegevens (koppelschema) houden *laatste wijziging wint*. Administratieve
+  verschillen (zoals het tijdstip van indienen) tellen niet als conflict.
+- Extra kosten: per verstuurde groep registraties één klein leesverzoek vooraf.
+
 ## Testen: uitval en grote hoeveelheden
 
 De end-to-endtesten (`tests/e2e/`) draaien de app in een echte browser (Playwright, Chromium) tegen een **testserver** die
@@ -1956,7 +1974,9 @@ storingen aan en uit. Er is geen echte Supabase of internet voor nodig, en er wo
 | 7 | Foto-upload mislukt halverwege | Foto komt er alsnog |
 | 8 | Kaartachtergrond (PDOK) onbereikbaar | Objecten blijven zichtbaar en aan te klikken |
 | 9 | Inlogsleutel verlopen | Automatisch vernieuwd, niets kwijt, ingelogd blijven |
-| 10 | Twee toestellen wijzigen offline dezelfde registratie | **Bekend risico (todo):** de laatste wijziging wint, de andere verdwijnt zonder melding |
+| 10 | Twee toestellen wijzigen offline dezelfde registratie | Beide versies bewaard, melding op beide toestellen, per veld kiezen of samenvoegen |
+| 10b | Ophalen terwijl een eigen wijziging nog wacht | De eigen wijziging wordt niet weggegooid; beide versies bewaard |
+| 10c | Twee keer snel opslaan terwijl het versturen loopt | Geen onterecht conflict met je eigen vorige versie |
 | 11 | Eerste keer inloggen met een groot project | Projectkeuze direct, met "gegevens worden opgehaald" (niet "je bent nog niet toegevoegd") |
 | 12 | Eerste keer inloggen zonder projecten | Na het ophalen de juiste melding |
 

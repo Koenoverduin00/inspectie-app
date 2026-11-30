@@ -3,6 +3,7 @@
 // wachtrij en worden verstuurd zodra er verbinding is. Nieuwe gegevens van andere
 // apparaten worden opgehaald op basis van een server-tijdstempel (sync_tijd).
 import * as db from './db.js';
+import * as CF from './conflict.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const TABELLEN = ['projecten', 'lagen', 'objecten', 'inspecties', 'werkzaamheden', 'taken', 'werkpakketten', 'overgeslagen', 'vrijgaven', 'meldingen', 'werkpunten'];
@@ -551,19 +552,45 @@ export async function verwerpGeweigerd() {
   return { teruggezet, blijft };
 }
 
+/** De huidige versies op de server van deze records (voor de conflictcontrole). */
+async function serverVersies(store, ids) {
+  const uit = new Map();
+  for (let i = 0; i < ids.length; i += 80) {
+    const deel = ids.slice(i, i + 80);
+    const res = await api(`/rest/v1/${store}?select=id,gewijzigd,verwijderd,data&id=in.(${deel.map((x) => `"${encodeURIComponent(x)}"`).join(',')})`);
+    for (const r of await res.json()) uit.set(r.id, r);
+  }
+  return uit;
+}
+
 async function verstuurRecords(store, regels) {
   const rijen = [];
+  const items = [];
   for (const regel of regels) {
     if (regel.actie === 'opslaan') {
       const item = await db.haal(store, regel.recordId);
-      if (!item) continue;
-      rijen.push({
-        id: item.id, project_id: store === 'projecten' ? item.id : (item.projectId ?? regel.projectId ?? null),
-        data: store === 'projecten' ? await projectVoorServer(item) : item, gewijzigd: item.gewijzigd || regel.tijd, verwijderd: false,
-      });
+      if (item) items.push({ item, regel, origineel: item });
     } else {
       rijen.push({ id: regel.recordId, project_id: regel.projectId ?? null, data: {}, gewijzigd: regel.tijd, verwijderd: true });
     }
+  }
+  // Conflictcontrole: heeft iemand anders deze records gewijzigd sinds de versie waarop jouw wijziging is gebaseerd?
+  // Dan gaan beide versies mee (de andere in record.conflict), zodat er niets stil verloren gaat.
+  const door = sessie()?.gebruiker?.email ?? '';
+  const teControleren = CF.STORES.includes(store) ? items.filter(({ item }) => typeof item._basis === 'string').map(({ item }) => item.id) : [];
+  const opServer = teControleren.length ? await serverVersies(store, teControleren) : new Map();
+  const conflicten = [];
+  for (const x of items) {
+    const srv = opServer.get(x.item.id);
+    if (CF.isConflict(x.item, srv)) {
+      x.item = CF.metConflict(x.item, srv, { door });
+      conflicten.push(x.item);
+    }
+  }
+  for (const { item, regel } of items) {
+    const { _basis, ...schoon } = item;
+    const data = store === 'projecten' ? await projectVoorServer(schoon) : { ...schoon, ...(CF.STORES.includes(store) ? { gewijzigdDoor: door || schoon.gewijzigdDoor } : {}) };
+    rijen.push({ id: item.id, project_id: store === 'projecten' ? item.id : (item.projectId ?? regel.projectId ?? null), data, gewijzigd: item.gewijzigd || regel.tijd, verwijderd: false });
   }
   if (!rijen.length) return;
   await api(`/rest/v1/${store}?on_conflict=id`, {
@@ -572,6 +599,21 @@ async function verstuurRecords(store, regels) {
     body: JSON.stringify(rijen),
   });
   if (store === 'projecten') await ruimOudeDecompositiesOp(rijen);
+  // Verstuurd: de lokale versie is nu de serverversie (geen _basis meer); bij een conflict met de bewaarde andere versie.
+  // Is het record intussen lokaal opnieuw gewijzigd, dan blijft het staan zoals het is (het gaat de volgende keer mee).
+  for (const { item, origineel } of items) {
+    const nu = await db.haal(store, item.id);
+    if (!nu) continue;
+    if (nu.gewijzigd !== origineel.gewijzigd) {
+      // Tijdens het versturen opnieuw opgeslagen: die nieuwe wijziging is gebaseerd op wat nu op de server staat
+      // (de net verstuurde versie), anders lijkt je eigen vorige versie straks een conflict.
+      if (nu._basis !== undefined) await db.sync.bewaar(store, { ...nu, _basis: item.gewijzigd, ...(item.conflict && !nu.conflict ? { conflict: item.conflict } : {}) });
+      continue;
+    }
+    const { _basis, ...zonder } = item;
+    if (item !== origineel || _basis !== undefined) await db.sync.bewaar(store, { ...zonder, ...(CF.STORES.includes(store) ? { gewijzigdDoor: door || zonder.gewijzigdDoor } : {}) });
+  }
+  if (conflicten.length) zetStatus({ conflicten: (status.conflicten ?? 0) + conflicten.length });
 }
 
 // ---------------------------------------------------------------------------
@@ -794,6 +836,17 @@ async function verwerkRij(tabel, rij) {
   if (await db.sync.heeftWachtend(tabel, rij.id)) {
     const lokaleTijd = lokaal ? tijd(lokaal.gewijzigd) : Date.now();
     if (lokaleTijd >= tijd(rij.gewijzigd)) return false;
+    // Registraties: de eigen, nog niet verstuurde wijziging niet weggooien. Beide versies bewaren (conflict); de eigen
+    // versie gaat bij de volgende synchronisatie mee, met de andere erbij, zodat iemand kan kiezen.
+    if (CF.STORES.includes(tabel) && lokaal) {
+      const srv = { gewijzigd: rij.gewijzigd, verwijderd: rij.verwijderd, data: rij.data };
+      if (rij.verwijderd || CF.verschilt(lokaal, rij.data)) {
+        const met = CF.metConflict(lokaal, srv, { door: sessie()?.gebruiker?.email ?? '' });
+        await db.sync.bewaar(tabel, { ...met, _basis: rij.gewijzigd });
+        zetStatus({ conflicten: (status.conflicten ?? 0) + 1 });
+        return true;
+      }
+    }
     await db.sync.verwijderUitWachtrij(tabel, rij.id);
   }
   if (rij.verwijderd) {

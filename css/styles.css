@@ -2646,3 +2646,28 @@ select optgroup { font-weight: 700; color: var(--tekst-zacht); }
 .fn-groep { border: 1px solid var(--rand); border-radius: 10px; padding: .5rem .75rem .65rem; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .35rem 1rem; }
 .fn-groep legend { font-weight: 700; padding: 0 .35rem; }
 .functie-uit h1 { margin-top: 0; }
+
+/* Conflicten (twee toestellen tegelijk) */
+.conflictbanner { display: flex; gap: .6rem; align-items: flex-start; text-decoration: none; color: inherit; margin-bottom: .75rem; }
+.conflictbanner span { display: grid; gap: .1rem; }
+.conflictbanner svg { flex: 0 0 auto; width: 1.3em; height: 1.3em; color: #b3261e; }
+.conflictkaart { display: grid; gap: .6rem; }
+.conflictkop { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.conflictkop h2 { margin: 0; font-size: 1.05rem; }
+.conflictversie { display: grid; gap: .5rem; border-top: 1px solid var(--rand); padding-top: .5rem; }
+.conflicttabel { width: 100%; border-collapse: collapse; }
+.conflicttabel th, .conflicttabel td { text-align: left; vertical-align: top; padding: .35rem .4rem; border-bottom: 1px solid var(--rand); }
+.conflicttabel thead th { font-size: .8rem; color: var(--tekst-zacht); }
+.conflictkeuze { display: flex; gap: .4rem; align-items: flex-start; cursor: pointer; }
+.conflictkeuze input { margin-top: .2rem; flex: 0 0 auto; width: 1.1rem; height: 1.1rem; }
+.conflictkeuze span { overflow-wrap: anywhere; }
+.conflictkeuze:has(input:checked) span { font-weight: 600; }
+.conflictwrap { overflow-x: auto; }
+.conflictveld { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .5rem; }
+.conflictveld legend { font-weight: 700; margin-bottom: .35rem; padding: 0; }
+.conflictoptie { position: relative; display: flex; gap: .55rem; align-items: flex-start; padding: .6rem .7rem; border: 2px solid var(--rand); border-radius: 10px; background: var(--vlak); cursor: pointer; }
+.conflictoptie input { margin-top: .15rem; flex: 0 0 auto; width: 1.15rem; height: 1.15rem; }
+.conflictoptie span { display: grid; gap: .15rem; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.conflictoptie small { color: var(--tekst-zacht); white-space: normal; }
+.conflictoptie:has(input:checked) { border-color: var(--primair); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primair) 16%, transparent); }
+.conflictversie > .knoppen { margin-top: .25rem; }

@@ -118,8 +118,15 @@ export async function bewaarVeel(store, itemsIn) {
   await tx([store, WACHTRIJ], 'readwrite', (t) => {
     const s = t.objectStore(store);
     for (const item of items) {
-      s.put(item);
-      zetInWachtrij(t, store, item.id, 'opslaan', projectVan(store, item));
+      // Conflictcontrole: onthoud op welke serverversie deze wijziging is gebaseerd (_basis = 'gewijzigd' van de versie
+      // die je had vóór je eerste wijziging). Bij versturen ziet de synchronisatie zo of iemand anders intussen ook wijzigde.
+      const req = s.get(item.id);
+      req.onsuccess = () => {
+        const oud = req.result;
+        const basis = oud ? (oud._basis !== undefined ? oud._basis : (oud.gewijzigd ?? null)) : null;
+        s.put({ ...item, _basis: basis });
+        zetInWachtrij(t, store, item.id, 'opslaan', projectVan(store, item));
+      };
     }
   });
   meld();

@@ -43,6 +43,7 @@ import * as SC from './scope.js';
 import * as RP from './rapport.js';
 import * as FT from './feitjes.js';
 import * as FN from './functies.js';
+import * as CF from './conflict.js';
 import * as KP from './koppeling.js';
 import * as IMP from './gisimport.js';
 import * as ST from './stowa.js';
@@ -157,6 +158,7 @@ const ROUTES = [
   [/^\/inrichting$/, 'inrichting', inrichtingPagina],
   [/^\/rapporten$/, 'rapporten', rapportenPagina],
   [/^\/functies$/, 'functies', functiesPagina],
+  [/^\/conflicten$/, 'conflicten', conflictenPagina],
   [/^\/koppelschema$/, 'koppelschema', koppelschemaPagina],
   [/^\/doorzetten$/, 'doorzetten', doorzetbakPagina],
   [/^\/inbox$/, 'inbox', inboxPagina],
@@ -474,6 +476,7 @@ async function toonRoute() {
     }
     if (!mobiel && location.hash.split('?')[0] === `#${pad}`) stappenplanBalk(pad);
     await afgekeurdBanner(pad);
+    await conflictBanner(pad);
   } catch (fout) {
     console.error(fout);
     app.innerHTML = `<div class="kaart"><h1>Er ging iets mis</h1><p>${esc(fout.message)}</p><a class="knop" href="#/">Naar dashboard</a></div>`;
@@ -10253,6 +10256,95 @@ async function afgekeurdBanner(pad) {
     ${esc(r.beoordeling.opmerking || 'geen reden opgegeven')}<br><small>Pas de registratie aan en sla op; ze wordt dan opnieuw ingediend.</small></div>`);
 }
 
+// ---------------------------------------------------------------------------
+// Conflicten: dezelfde registratie op twee toestellen tegelijk gewijzigd (zie conflict.js en sync.js).
+// ---------------------------------------------------------------------------
+const CONFLICT_LABEL = { werkzaamheden: 'Werkzaamheid', inspecties: 'Inspectie', meldingen: 'Melding', vrijgaven: 'Vrijgave', taken: 'Taak', objecten: 'Object', overgeslagen: 'Overgeslagen object' };
+let conflictCache = null; // { pid, lijst } — opnieuw tellen na een wijziging
+const vergeetConflicten = () => { conflictCache = null; };
+db.bijWijziging(vergeetConflicten);
+// Ook na een synchronisatie (een conflict kan bij versturen of ophalen ontstaan).
+sync.opStatus((st) => { if (st.fase !== 'bezig') vergeetConflicten(); });
+async function conflictLijst() {
+  const pid = projectId();
+  if (conflictCache?.pid === pid) return conflictCache.lijst;
+  const lijst = [];
+  for (const store of CF.STORES) for (const rec of await inProject(store)) if (rec.conflict?.versies?.length) lijst.push({ store, rec });
+  conflictCache = { pid, lijst };
+  return lijst;
+}
+
+/** Melding bovenaan elke pagina zolang er conflicten zijn. */
+async function conflictBanner(pad) {
+  if (pad === '/conflicten' || !huidigProject || app.querySelector('.conflictbanner')) return;
+  const n = (await conflictLijst()).length;
+  if (!n) return;
+  const html = `<a class="kaart waarschuwingskaart conflictbanner" href="#/conflicten">${I.let}
+    <span><strong>${n === 1 ? 'Eén registratie is' : `${n} registraties zijn`} op twee toestellen tegelijk gewijzigd.</strong>
+    <small>Beide versies zijn bewaard. Kies welke gegevens blijven →</small></span></a>`;
+  const na = app.querySelector('.tabbalk, .mkop');
+  if (na) na.insertAdjacentHTML('afterend', html); else app.insertAdjacentHTML('afterbegin', html);
+}
+
+/** Conflicten oplossen: per veld kiezen tussen deze versie, de andere of (bij teksten en foto's) beide. */
+async function conflictenPagina() {
+  const mobiel = isMobiel();
+  conflictCache = null;
+  const lijst = await conflictLijst();
+  const objectMap = new Map((await inProject('objecten')).map((o) => [o.id, o]));
+  const wie = (e) => (e ? esc(huidigProject?.ledenInfo?.[e]?.naam || e) : 'onbekend');
+  const titel = ({ store, rec }) => {
+    const o = objectMap.get(store === 'objecten' ? rec.id : rec.objectId);
+    return `${CONFLICT_LABEL[store] ?? store}${o ? ` · ${esc(o.code)} – ${esc(o.naam)}` : ''}${rec.datum ? ` · ${datumNL(rec.datum)}` : ''}`;
+  };
+  const bekijk = ({ store, rec }) => (store === 'werkzaamheden' ? `#/${mobiel ? 'm/werk' : 'werkzaamheden'}/${encodeURIComponent(rec.id)}`
+    : store === 'inspecties' ? inspectieHref(rec) : store === 'objecten' ? `#/objecten/${encodeURIComponent(rec.id)}` : '');
+  const kaart = (x, k) => {
+    const { rec } = x;
+    return `<section class="kaart conflictkaart" data-k="${k}">
+      <div class="conflictkop"><h2>${titel(x)}</h2>${bekijk(x) ? `<a class="knop klein" href="${bekijk(x)}">Bekijken</a>` : ''}</div>
+      ${rec.conflict.versies.map((v, n) => (v.verwijderd
+    ? `<div class="conflictversie"><p>${I.let} <strong>Op een ander toestel verwijderd</strong> (${datumTijdNL(v.gewijzigd)}), terwijl hier nog iets werd gewijzigd.</p>
+          <div class="knoppen"><button type="button" class="knop primair" data-houd="${k}:${n}">Behouden</button><button type="button" class="knop gevaar" data-weg="${k}">Toch verwijderen</button></div></div>`
+    : `<div class="conflictversie" data-n="${n}">
+        <p><small>Hier: laatst gewijzigd door <strong>${wie(rec.gewijzigdDoor)}</strong> · andere versie: <strong>${wie(v.door)}</strong>, ${datumTijdNL(v.gewijzigd)}</small></p>
+        ${CF.verschillen(rec, v.data).map((d) => `<fieldset class="conflictveld"><legend>${esc(CF.veldNaam(d.veld))}</legend>
+          <label class="conflictoptie"><input type="radio" name="c-${k}-${n}-${esc(d.veld)}" value="huidig" checked>
+            <span><small>Deze versie · ${wie(rec.gewijzigdDoor)}</small>${esc(CF.waardeTekst(d.huidig))}</span></label>
+          <label class="conflictoptie"><input type="radio" name="c-${k}-${n}-${esc(d.veld)}" value="ander">
+            <span><small>Andere versie · ${wie(v.door)}</small>${esc(CF.waardeTekst(d.ander))}</span></label>
+          ${CF.kanBeide(d.huidig, d.ander) ? `<label class="conflictoptie"><input type="radio" name="c-${k}-${n}-${esc(d.veld)}" value="beide">
+            <span><small>Beide houden</small>${esc(CF.waardeTekst(CF.beide(d.huidig, d.ander)))}</span></label>` : ''}
+        </fieldset>`).join('') || '<p><small>Alleen administratieve verschillen; je kunt deze versie gewoon bevestigen.</small></p>'}
+        <div class="knoppen"><button type="button" class="knop primair" data-los="${k}:${n}">${I.vink} Keuze opslaan</button></div></div>`)).join('')}
+    </section>`;
+  };
+  app.innerHTML = `${mobiel ? `<div class="mkop"><a href="#/" class="mterug" aria-label="Terug">←</a><div><small>Synchronisatie</small><h1>Conflicten</h1></div></div>`
+    : '<div class="paginakop"><div><h1>Conflicten</h1></div></div>'}
+    <p class="hulptekst">Deze registraties zijn op twee toestellen tegelijk gewijzigd (bijvoorbeeld allebei offline). Er is niets verloren gegaan:
+      beide versies zijn bewaard. Kies per veld welke waarde blijft; bij teksten en foto's kun je ook beide houden.</p>
+    <div id="conflicten">${lijst.length ? lijst.map(kaart).join('') : leegKaart('Er zijn geen conflicten. Alles is in orde.', `<a class="knop" href="#/">Naar ${mobiel ? 'Vandaag' : 'het dashboard'}</a>`)}</div>`;
+  app.querySelector('#conflicten').addEventListener('click', async (e) => {
+    const los = e.target.closest('[data-los], [data-houd]');
+    const weg = e.target.closest('[data-weg]');
+    if (los) {
+      const [k, n] = (los.dataset.los ?? los.dataset.houd).split(':').map(Number);
+      const { store, rec } = lijst[k];
+      const keuzes = {};
+      app.querySelectorAll(`#conflicten input[name^="c-${k}-${n}-"]:checked`).forEach((i) => { keuzes[i.name.slice(`c-${k}-${n}-`.length)] = i.value; });
+      await db.bewaar(store, CF.oplossen(rec, n, keuzes, { door: ikEmail() }));
+      melding('Keuze opgeslagen');
+      conflictenPagina();
+    } else if (weg) {
+      const { store, rec } = lijst[Number(weg.dataset.weg)];
+      if (!(await bevestig(`${CONFLICT_LABEL[store] ?? 'Registratie'} toch verwijderen?\n\nDe wijziging op dit toestel gaat dan verloren.`))) return;
+      await db.verwijder(store, rec.id);
+      melding('Verwijderd');
+      conflictenPagina();
+    }
+  });
+}
+
 /** Aantal registraties dat op beoordeling wacht (voor de badge in het menu). */
 async function aantalTeBeoordelen() {
   const [werk, insp] = await Promise.all([inProject('werkzaamheden'), inProject('inspecties')]);
@@ -19467,6 +19559,7 @@ sync.start({
   fotosVooraf: () => instelling.lees('fotosVooraf', 'project') !== 'opvraag',
   // Nieuwe gegevens van een ander apparaat: scherm verversen, behalve tijdens het invullen van een formulier.
   naOphalen: async () => {
+    vergeetConflicten();
     await migreerZonderProject();
     if (!projectId()) {
       const eerste = (await zichtbareProjecten())[0];
@@ -19478,6 +19571,16 @@ sync.start({
   naProjecten: async () => {
     if (!projectId() && !/\/(nieuw|bewerken)/.test(location.hash) && !formulierGewijzigd) router();
   },
+});
+// Rol net bekend geworden (eerste synchronisatie na het inloggen): de pagina opnieuw tonen met de juiste rechten,
+// anders blijft bijv. "Alleen beheerders kunnen…" staan terwijl je beheerder bent.
+let bekendeRol; // undefined = nog niet gezien
+sync.opStatus((st) => {
+  const nu = st.rol ?? null;
+  if (bekendeRol === undefined) { bekendeRol = nu; return; } // beginstand (uit de opslag) bij het opstarten
+  if (nu === bekendeRol) return;
+  bekendeRol = nu;
+  if (nu && !formulierGewijzigd && sync.sessie()) { werkProjectkopBij().catch(() => {}); router(); }
 });
 // Zolang de projectenlijst nog wordt opgehaald staat er "Projecten worden opgehaald…"; daarna de echte stand tonen.
 sync.opStatus((st) => {
