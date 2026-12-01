@@ -1971,6 +1971,14 @@ Elke regel heeft ook `verwijderd`, `gewijzigd` en `sync_tijd`. **Parameters** (o
 van (`sync_tijd`, `id`); geef die twee van de laatste regel mee als `p_sinds` en `p_na_id` voor het volgende deel, en bewaar
 ze voor de volgende keer. Verwijderde regels komen mee met `verwijderd: true`.
 
+**Zelf testen met je sleutel:** `scripts/api_test.py` (alleen standaard-Python 3.8+). Het script vraagt de sleutel zonder
+hem te tonen (of leest `BOB_API_SLEUTEL`) en controleert verbinding, alle functies voor één project, ophalen in delen en
+dat een verkeerde of ontbrekende sleutel wordt geweigerd. Met `--alles --opslaan map` haalt het alles op als JSON.
+
+```bash
+python scripts/api_test.py --url https://<project>.supabase.co --anon <anon key> [--project <id>] [--alles --opslaan uitvoer]
+```
+
 Getest in `supabase/tests/015_api_test.sql` (29 controles: scheiding per bedrijf en project, alleen goedgekeurd, geen
 toegang zonder of met verkeerde/ingetrokken sleutel, `anon` kan de tabellen zelf niet lezen, ophalen in delen) en
 `tests/e2e/api.e2e.test.mjs` (sleutel maken, één keer tonen, intrekken).

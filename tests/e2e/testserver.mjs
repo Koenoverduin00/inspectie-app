@@ -78,7 +78,8 @@ export async function startTestserver({ poort = 0 } = {}) {
     if (p === '/auth/v1/user') { const e = emailUit(req.headers.authorization); return json(res, 200, { id: `u-${e}`, email: e, user_metadata: { naam: `Test ${e.split('@')[0]}`, organisatie: 'Testbedrijf' } }); }
 
     const auth = String(req.headers.authorization ?? '');
-    if (!auth.startsWith('Bearer tok-')) return json(res, 401, { message: 'unauthorized' });
+    const apiData = /^\/rest\/v1\/rpc\/api_(projecten|objecten|werkpakketten|werkzaamheden|inspecties|meldingen)$/.test(p); // met de anon key, zoals bij Supabase
+    if (!auth.startsWith('Bearer tok-') && !apiData) return json(res, 401, { message: 'unauthorized' });
     if (storing.tokenVerlopen) { storing.tokenVerlopen = false; verlopenTokens.add(auth); }
     if (verlopenTokens.has(auth)) { telling.verlopen += 1; return json(res, 401, { code: 'PGRST301', message: 'JWT expired' }); }
 
@@ -103,6 +104,30 @@ export async function startTestserver({ poort = 0 } = {}) {
       const b = JSON.parse((await lees(req)).toString() || '{}');
       const k = apiSleutels.get(b.p_id); if (!k) return json(res, 403, { message: 'Sleutel niet gevonden' });
       k.ingetrokken ??= new Date().toISOString(); return json(res, 200, true);
+    }
+    // Gegevensfuncties van de API (vereenvoudigd, zonder bedrijven): sleutel, projectbeperking, volgorde en delen.
+    const apiTabel = { api_projecten: 'projecten', api_objecten: 'objecten', api_werkpakketten: 'werkpakketten', api_werkzaamheden: 'werkzaamheden', api_inspecties: 'inspecties', api_meldingen: 'meldingen' }[p.slice(13)];
+    if (apiTabel) {
+      const b = req.method === 'POST' ? JSON.parse((await lees(req)).toString() || '{}') : Object.fromEntries(u.searchParams);
+      const ruw = b.p_sleutel || req.headers['x-api-key'];
+      if (!ruw) return json(res, 403, { code: '28000', message: 'API-sleutel ontbreekt: zet hem in de kop x-api-key.' });
+      const k = [...apiSleutels.values()].find((x) => x.sleutel === ruw && !x.ingetrokken);
+      if (!k) return json(res, 403, { code: '28000', message: 'API-sleutel ongeldig of ingetrokken.' });
+      k.aanroepen += 1; k.laatst_gebruikt = new Date().toISOString();
+      const mag = (pid) => !k.projecten || k.projecten.includes(pid);
+      let rijen = [...tabellen[apiTabel].values()].filter((r) => (apiTabel === 'projecten' ? mag(r.id) && !r.verwijderd : mag(r.project_id) && (!b.p_project || r.project_id === b.p_project)));
+      if (apiTabel === 'projecten') return json(res, 200, rijen.map((r) => ({ id: r.id, naam: r.data.naam, opdrachtgever: r.data.opdrachtgever ?? null, status: r.data.status ?? 'actief', omschrijving: r.data.omschrijving ?? null, gewijzigd: r.gewijzigd })));
+      if (apiTabel === 'inspecties') rijen = rijen.filter((r) => r.verwijderd || r.data.status === 'afgerond');
+      rijen.sort((x, y) => x.sync_tijd.localeCompare(y.sync_tijd) || x.id.localeCompare(y.id));
+      if (b.p_sinds) rijen = rijen.filter((r) => r.sync_tijd > b.p_sinds || (r.sync_tijd === b.p_sinds && r.id > (b.p_na_id ?? '')));
+      const lim = Math.min(Math.max(Number(b.p_limiet) || 1000, 1), 1000);
+      const veld = (r, ...namen) => Object.fromEntries(namen.map(([uit, inn]) => [uit, r.data[inn] ?? null]));
+      const velden = { objecten: [['code', 'code'], ['naam', 'naam'], ['type', 'type'], ['geometrie', 'geometrie'], ['kenmerken', 'kenmerken']],
+        werkpakketten: [['code', 'code'], ['naam', 'naam'], ['soort', 'soort'], ['status', 'status']],
+        werkzaamheden: [['object_id', 'objectId'], ['werkpakket_id', 'werkpakketId'], ['datum', 'datum'], ['soort', 'soort'], ['omschrijving', 'omschrijving'], ['uitvoerder', 'uitvoerder'], ['status', 'status']],
+        inspecties: [['object_id', 'objectId'], ['datum', 'datum'], ['soort', 'soort'], ['inspecteur', 'inspecteur'], ['status', 'status'], ['gebreken', 'gebreken']],
+        meldingen: [['nummer', 'nummer'], ['object_id', 'objectId'], ['type', 'type'], ['melding', 'melding'], ['urgentie', 'urgentie']] }[apiTabel];
+      return json(res, 200, rijen.slice(0, lim).map((r) => ({ id: r.id, project_id: r.project_id, ...veld(r, ...velden), verwijderd: Boolean(r.verwijderd), gewijzigd: r.gewijzigd, sync_tijd: r.sync_tijd })));
     }
     if (p.startsWith('/rest/v1/rpc/')) return json(res, 404, { code: 'PGRST202', message: `Could not find the function ${p.slice(13)}` });
 
