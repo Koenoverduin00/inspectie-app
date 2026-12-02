@@ -2842,3 +2842,56 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .dk-koppelbalk.actief { border-color: var(--primair); background: var(--primair-licht); }
 .dk-popupregel { margin-top: .3rem; }
 .linkknop.gevaar { color: #d1452f; }
+
+/* Decompositie inlezen: genummerde stappen, uitgelijnde velden */
+.dv { padding: 0; overflow: hidden; }
+.dv-kop { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--rand); background: var(--achtergrond); }
+.dv-kop small { text-transform: uppercase; letter-spacing: .04em; font-size: .72rem; color: var(--tekst-zacht); font-weight: 600; }
+.dv-kop h2 { margin: .1rem 0 0; font-size: 1.1rem; word-break: break-all; }
+.dv-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.dv-chips span { border: 1px solid var(--rand); border-radius: 999px; padding: .2rem .65rem; font-size: .82rem; background: var(--vlak); white-space: nowrap; }
+.dv > .fouttekst, .dv > p { margin: .75rem 1.25rem; }
+.dv-stap { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .9rem; padding: 1.1rem 1.25rem; border-bottom: 1px solid var(--rand); }
+.dv-nr { width: 2rem; height: 2rem; border-radius: 50%; background: var(--primair); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .95rem; }
+.dv-inhoud { min-width: 0; display: flex; flex-direction: column; gap: .6rem; }
+.dv-inhoud > h3 { margin: .25rem 0 0; font-size: 1.02rem; }
+.dv-inhoud > p, .dv-inhoud ul { margin: 0; }
+.dv-uitleg { font-size: .85rem; color: var(--tekst-zacht); margin: 0; line-height: 1.45; }
+.dv-uitleg .linkknop { margin-left: .25rem; }
+.dv-let { padding-left: 1.1rem; font-size: .88rem; }
+.dv .sdkeuze { margin: 0; }
+.dv-koppelvelden { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 1.25rem minmax(0, 1.3fr) minmax(0, 1fr); gap: .5rem .75rem; align-items: start; }
+.dv-koppelvelden > label { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+.dv-koppelvelden > label > span { font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--tekst-zacht); }
+.dv-koppelvelden select, .dv-koppelvelden input { width: 100%; min-width: 0; max-width: none; }
+.dv-koppelvelden small { font-size: .78rem; color: var(--tekst-zacht); min-height: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-koppelvelden small code { font-size: .74rem; }
+.dv-koppelvelden .koppelis { padding: 0; align-self: start; margin-top: 1.55rem; text-align: center; line-height: 2.2rem; }
+.dv-xyvelden { grid-template-columns: repeat(2, minmax(0, 16rem)); }
+.dv-xyklein { margin-top: .5rem; }
+.dv-defvelden { grid-template-columns: 9rem minmax(0, 22rem) auto; align-items: end; margin-top: .6rem; }
+.dv-opties { display: flex; flex-wrap: wrap; gap: .35rem 1.5rem; }
+.dv-opties .vink { margin: 0; }
+.tegels.klein.dv-tegels { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .5rem; margin: 0; }
+.dv-tegels .tegel { margin: 0; min-height: 0; padding: .55rem .7rem; }
+.dv-lijst { border: 1px solid var(--rand); border-radius: 8px; padding: 0; }
+.dv-lijst > summary { padding: .6rem .8rem; cursor: pointer; font-weight: 600; font-size: .9rem; }
+.dv-lijst > summary.let { color: #a35c00; }
+.dv-lijst[open] > summary { border-bottom: 1px solid var(--rand); }
+.dv-lijst > :not(summary) { margin: .6rem .8rem; }
+.dv-tabel { max-height: 320px; overflow: auto; }
+.dv-tabel table { font-size: .85rem; }
+.dv-tabel td, .dv-tabel th { vertical-align: top; }
+.dv-tabel .getal { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dv-kaartje { height: 280px; border: 1px solid var(--rand); border-radius: 8px; overflow: hidden; }
+.dv-versie { display: grid; grid-template-columns: 9rem minmax(0, 22rem); gap: .75rem; }
+.dv-versie label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; font-weight: 600; }
+.dv-versie small { font-weight: 400; color: var(--tekst-zacht); }
+.dv-versie[hidden] { display: none; }
+.dv-knoppen { padding: 1rem 1.25rem; margin: 0; background: var(--achtergrond); }
+@media (max-width: 760px) {
+  .dv-koppelvelden, .dv-xyvelden, .dv-defvelden, .dv-versie { grid-template-columns: minmax(0, 1fr); }
+  .dv-koppelvelden .koppelis { display: none; }
+  .dv-stap { grid-template-columns: minmax(0, 1fr); }
+  .dv-nr { width: 1.7rem; height: 1.7rem; }
+}

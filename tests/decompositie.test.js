@@ -440,3 +440,23 @@ test('bouwdelen zonder GIS-vlak op x/y als punt', () => {
   const p2 = D.xyPunten({ knopen: kn, objecten: [...alles, { id: 'h', code: 'H', decomp: b('B1').id }], projectId: 'p' });
   assert.deepEqual(p2.weg.map((o) => o.decomp), [b('B1').id]);
 });
+
+test('x/y-kolommen zelf kiezen en versienummer bij definitief maken', () => {
+  const kn = D.leesDecompositie([
+    ['Objectcode', 'Object', 'Elementcode', 'Element', 'Bouwdeelcode', 'Bouwdeel', 'Oost RD', 'Noord RD'],
+    ['O1', 'Brug', 'E1', 'Dek', 'B1', 'Dekplaat', '155000', '463000'],
+  ]).knopen;
+  const b1 = kn.find((k) => k.code === 'B1');
+  assert.equal(D.knoopPositie(b1), null, 'onbekende kolomnamen: niet automatisch');
+  assert.deepEqual(D.xyKolommenHerkend(['Oost RD', 'Noord RD']), { x: '', y: '' });
+  assert.deepEqual(D.xyKolommenHerkend(['Naam', 'X', 'Y']), { x: 'X', y: 'Y' });
+  assert.deepEqual(D.knoopPositie(b1, { x: 'Oost RD', y: 'Noord RD' }), { lat: 52.15517, lng: 5.387206 });
+  assert.equal(D.bouwdelenZonderGis(kn, [], { x: 'Oost RD', y: 'Noord RD' }).metXY.length, 1);
+  const dec = { knopen: kn };
+  const v1 = D.maakDefinitief(dec, { versie: 5, opmerking: 'levering opdrachtgever' });
+  assert.equal(v1.definitief.versie, 5);
+  assert.equal(v1.versies[0].opmerking, 'levering opdrachtgever');
+  assert.equal(D.volgendeVersie(v1), 6);
+  assert.equal(D.maakDefinitief(v1, { versie: 2 }).definitief.versie, 6, 'lager dan eerder → volgende');
+  assert.equal(D.maakDefinitief(dec).definitief.versie, 1);
+});

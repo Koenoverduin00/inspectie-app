@@ -1398,10 +1398,17 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
     op de kaart gezet: kolommen *X*/*Y* (RD New, herkend aan het bereik) of *lat*/*lon* in het decompositiebestand. Dat gebeurt bij
     *Overnemen* (vinkje in het voorbeeld) en via **Punten bijwerken**; krijgt een bouwdeel later een GIS-vlak, dan verdwijnt zijn punt.
     De punten zijn gewone objecten (type *Bouwdeel (x/y uit decompositie)*, `decompXY`), dus te kiezen in werkpakketten en inspecties.
-    Bouwdelen zonder GIS-vlak én zonder x/y worden apart gemeld.
+    Bouwdelen zonder GIS-vlak én zonder x/y worden apart gemeld. Heten de coördinaatkolommen anders (bijv. *Oost RD* / *Noord RD*), kies dan
+    zelf de **X-kolom** en **Y-kolom** (in het voorbeeld bij stap 3, of later op de decompositiepagina); de keuze wordt bewaard als
+    `decompositie.xyKolommen` en geldt ook voor *Punten bijwerken*.
   - Logica: `js/decompositie.js` (`knoopIdsVan`, `koppelVelden`, `wisselKoppeling`, `bouwdelenVanObject`, `knoopPositie`, `bouwdelenZonderGis`, `xyPunten`).
-- **Versies / definitief maken**: na het inlezen of aanpassen is de decompositie een *concept*. Met **Definitief maken als versie N** leg je
-  de boom vast als versie 1, 2, … (met datum en wie). Werkpakketten gebruiken altijd de laatste definitieve versie; wijzig je daarna iets (nieuwe
+- **Inleesscherm in vier stappen**: (1) *Bestand controleren* (systeemdelen, tabbladen, wat er bij een nieuwe levering verandert),
+  (2) *Koppelen met GIS* (uitgelijnde keuze Laag · GIS-kolom = Veld · Niveau, tegels met de uitkomst, en een **lijst van GIS-objecten zonder match**
+  met code, naam, type, laag en waarde, met een kaartje op verzoek), (3) *Bouwdelen zonder GIS-vlak* (tabel met code, naam, waar het onder hangt,
+  X, Y en of het op coördinaat wordt geplaatst, ook met kaartje) en (4) *Opslaan*, met optioneel **Direct definitief maken** met een eigen versienummer en opmerking.
+- **Versies / definitief maken**: na het inlezen of aanpassen is de decompositie een *concept*. Met **Definitief maken** leg je
+  de boom vast met een **versienummer** (standaard het volgende; je mag een hoger nummer kiezen, bijv. het versienummer van de opdrachtgever)
+  en een optionele opmerking (met datum en wie); de opmerking staat in de versiegeschiedenis. Werkpakketten gebruiken altijd de laatste definitieve versie; wijzig je daarna iets (nieuwe
   levering of aanpassing in de app), dan zie je *Concept: gewijzigd na versie N* en blijven werkpakketten op versie N tot je de nieuwe versie
   definitief maakt. De versiegeschiedenis staat op de decompositiepagina.
 - **Objecten kiezen in werkpakketten via de decompositie**: is er een definitieve versie, dan staat bij *Objecten samenstellen* de boom

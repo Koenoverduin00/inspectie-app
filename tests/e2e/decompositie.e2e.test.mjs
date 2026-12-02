@@ -7,7 +7,7 @@ import { chromium, toestel, projectMetVoorbeelddata, lokaal, wachtTot } from './
 
 const FOTO = process.env.SCHERMAFBEELDINGEN;
 const CSV = [
-  'Objectcode;Object;Elementcode;Element;Bouwdeelcode;Bouwdeel;GIS-code;X;Y',
+  'Objectcode;Object;Elementcode;Element;Bouwdeelcode;Bouwdeel;GIS-code;Oost RD;Noord RD',
   'O1;Brug Oude Gracht;E1;Dek;B1;Dekplaat;KW-001;;',
   'O1;Brug Oude Gracht;E1;Dek;B2;Slijtlaag;KW-001;;',
   'O1;Brug Oude Gracht;E2;Leuning;B3;Hekwerk;;136500;455800',
@@ -26,8 +26,23 @@ test('Decompositie: meer onderdelen per vlak, met de hand koppelen en punten op 
   await P.waitForSelector('#d-vb-koppel .tegels');
   assert.ok(await P.isChecked('[data-kpv=meerdere]'), 'meer onderdelen per vlak staat standaard aan');
   assert.match(await P.textContent('#d-vb-koppel'), /1 GIS-vlak hangt aan meer dan één onderdeel/);
-  assert.match(await P.textContent('#d-vb-koppel'), /1 bouwdeel zonder GIS-vlak op x\/y intekenen/);
-  assert.match(await P.textContent('#d-vb-koppel'), /1 bouwdeel heeft geen GIS-vlak en geen x\/y/);
+  // GIS-objecten zonder match staan in een lijst met naam, met een kaartje op verzoek
+  assert.ok(await P.isVisible('#d-zonder-match table tbody tr'), 'lijst GIS-objecten zonder match');
+  await P.click('#d-zonder-match [data-dv-kaart=match]');
+  await P.waitForSelector('[data-dv-kaartvak=match].leaflet-container');
+  // Kolomnamen Oost/Noord worden niet herkend: zelf kiezen
+  assert.match(await P.textContent('#d-zonder-vlak'), /0\s*op coördinaat/);
+  await P.selectOption('[data-xy=x]', 'Oost RD');
+  await P.selectOption('[data-xy=y]', 'Noord RD');
+  await wachtTot(async () => /1\s*op coördinaat/.test(await P.textContent('#d-zonder-vlak')), { wat: 'x/y gekozen' });
+  const rijen = await P.$$eval('#d-zonder-vlak tbody tr', (r) => r.map((x) => x.textContent));
+  assert.equal(rijen.length, 2);
+  assert.ok(rijen.some((x) => /Hekwerk/.test(x) && /136500/.test(x) && /op coördinaat/.test(x)));
+  assert.ok(rijen.some((x) => /Handregel/.test(x) && /geen coördinaat/.test(x)));
+  // Direct definitief met eigen versienummer
+  await P.check('#d-def');
+  await P.fill('#d-versie-nr', '3');
+  await P.fill('#d-versie-opm', 'Levering december');
   if (FOTO) await P.screenshot({ path: `${FOTO}/decomp-inlezen.png`, fullPage: true });
   await P.click('#d-overnemen');
   await P.waitForSelector('#d-xy');
@@ -40,6 +55,10 @@ test('Decompositie: meer onderdelen per vlak, met de hand koppelen en punten op 
   assert.equal(punt.decomp, kn('B3').id);
   assert.ok(Math.abs(punt.lat - 52.09) < 0.02 && Math.abs(punt.lng - 5.12) < 0.02, `RD omgerekend: ${punt.lat}, ${punt.lng}`);
   assert.match(await P.textContent('#d-xy'), /1 zonder x\/y/);
+  assert.deepEqual(pr.decompositie.xyKolommen, { x: 'Oost RD', y: 'Noord RD' });
+  assert.equal(pr.decompositie.definitief.versie, 3);
+  assert.equal(pr.decompositie.versies.at(-1).opmerking, 'Levering december');
+  assert.match(await P.textContent('#d-versie'), /Definitief versie 3/);
   // Met de hand ontkoppelen: B1 los van KW-001
   await P.click(`[data-knoop="${kn('B1').id}"]`).catch(async () => {
     await P.fill('#d-zoek', 'Dekplaat');

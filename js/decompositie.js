@@ -430,14 +430,20 @@ export function versieStatus(dec) {
 }
 
 /** Maakt de huidige boom definitief als volgende versie. */
-export function maakDefinitief(dec, { op = new Date().toISOString(), door = '' } = {}) {
-  const versie = (dec?.definitief?.versie ?? 0) + 1;
+export function maakDefinitief(dec, { op = new Date().toISOString(), door = '', versie: gekozen = null, opmerking = '' } = {}) {
+  const volgende = volgendeVersie(dec);
+  const versie = Number.isInteger(Number(gekozen)) && Number(gekozen) >= volgende ? Number(gekozen) : volgende;
   const t = telling(dec.knopen);
   return {
     ...dec,
-    definitief: { versie, op, door, knopen: dec.knopen.map((k) => ({ ...k })) },
-    versies: [...(dec.versies ?? []), { versie, op, door, bestand: dec.bestand ?? '', telling: t }],
+    definitief: { versie, op, door, ...(opmerking ? { opmerking } : {}), knopen: dec.knopen.map((k) => ({ ...k })) },
+    versies: [...(dec.versies ?? []), { versie, op, door, bestand: dec.bestand ?? '', telling: t, ...(opmerking ? { opmerking } : {}) }],
   };
+}
+
+/** Het laagst toegestane volgende versienummer (hoger dan alle eerdere). */
+export function volgendeVersie(dec) {
+  return Math.max(0, dec?.definitief?.versie ?? 0, ...(dec?.versies ?? []).map((v) => Number(v.versie) || 0)) + 1;
 }
 
 /** De boom die werkpakketten gebruiken: alleen de laatste definitieve versie, of null. */
@@ -887,8 +893,9 @@ const num = (v) => {
  * Positie (WGS84) van een onderdeel uit zijn x/y-kolommen (RD New of graden), of null.
  * RD wordt herkend aan het bereik (x 0–300 km, y 300–625 km).
  */
-export function knoopPositie(k) {
+export function knoopPositie(k, kolommen = null) {
   if (Number.isFinite(k?.lat) && Number.isFinite(k?.lng)) return { lat: k.lat, lng: k.lng };
+  if (kolommen?.x && kolommen?.y) return positieUit(num(k?.kenmerken?.[kolommen.x]), num(k?.kenmerken?.[kolommen.y]));
   const per = {};
   for (const [h, v] of Object.entries(k?.kenmerken ?? {})) {
     const n = kNorm(h);
@@ -897,7 +904,19 @@ export function knoopPositie(k) {
   const lat = Number.isFinite(per.lat) ? per.lat : NaN;
   const lng = Number.isFinite(per.lng) ? per.lng : NaN;
   if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
-  const { x, y } = per;
+  return positieUit(per.x, per.y);
+}
+
+/** Herkende x/y-kolommen in de kolommen van de decompositie: { x, y } (kolomnamen) of leeg. */
+export function xyKolommenHerkend(kolomNamen) {
+  const vind = (veld) => (kolomNamen ?? []).find((h) => XY_KOPPEN[veld].map(kNorm).includes(kNorm(h))) ?? '';
+  const x = vind('x') || vind('lng');
+  const y = vind('y') || vind('lat');
+  return x && y ? { x, y } : { x: '', y: '' };
+}
+
+/** x (oost/lengte) en y (noord/breedte) → WGS84; RD New wordt herkend aan het bereik. */
+export function positieUit(x, y) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   if (x > 0 && x < 300000 && y > 300000 && y < 625000) {
     const [lo, la] = rdNaarWgs84(x, y);
@@ -916,7 +935,7 @@ export const xyObjectId = (projectId, knoopId) => `xy-${projectId}-${knoopId}`;
  * met hun positie uit x/y. Puntobjecten die we zelf eerder hebben gemaakt tellen niet als GIS-vlak.
  * @returns {{ metXY: {knoop, positie}[], zonderXY: object[], gedekt: number }}
  */
-export function bouwdelenZonderGis(knopen, objecten) {
+export function bouwdelenZonderGis(knopen, objecten, xy = null) {
   const idx = index(knopen ?? []);
   const gekoppeld = new Set();
   for (const o of objecten ?? []) if (!o.decompXY && !o.verwijderd) knoopIdsVan(o).forEach((id) => gekoppeld.add(id));
@@ -926,7 +945,7 @@ export function bouwdelenZonderGis(knopen, objecten) {
   for (const k of knopen ?? []) {
     if (k.niveau !== 'bouwdeel') continue;
     if (pad(idx, k.id).some((x) => gekoppeld.has(x.id))) { gedekt += 1; continue; }
-    const positie = knoopPositie(k);
+    const positie = knoopPositie(k, xy);
     if (positie) metXY.push({ knoop: k, positie }); else zonderXY.push(k);
   }
   return { metXY, zonderXY, gedekt };
@@ -937,9 +956,9 @@ export function bouwdelenZonderGis(knopen, objecten) {
  * inmiddels wél een GIS-vlak hebben of zijn vervallen, komen in "weg".
  * @returns {{ nieuw: object[], bijgewerkt: object[], weg: object[] }}
  */
-export function xyPunten({ knopen, objecten, projectId, nu = new Date().toISOString() }) {
+export function xyPunten({ knopen, objecten, projectId, xy = null, nu = new Date().toISOString() }) {
   const idx = index(knopen ?? []);
-  const { metXY } = bouwdelenZonderGis(knopen, objecten);
+  const { metXY } = bouwdelenZonderGis(knopen, objecten, xy);
   const bestaand = new Map((objecten ?? []).filter((o) => o.decompXY).map((o) => [o.id, o]));
   const nieuw = [];
   const bijgewerkt = [];
