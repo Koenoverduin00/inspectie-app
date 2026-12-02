@@ -1430,7 +1430,8 @@ async function decompositiePagina(_, q) {
       <div class="dv-stap" id="d-zonder-vlak"><span class="dv-nr">3</span><div class="dv-inhoud"><h3>Bouwdelen zonder GIS-vlak</h3>
       ${zonderVlak.length ? `
         <p class="dv-uitleg">Deze bouwdelen hangen niet (zelf of via hun element of object) aan een GIS-vlak. Ze worden als punt op hun coördinaat geplaatst,
-          zodat ze in werkpakketten en inspecties te kiezen zijn. Kies de kolommen met de X- en Y-coördinaat (RD of graden worden herkend aan de waarden).</p>
+          zodat ze in werkpakketten en inspecties te kiezen zijn. Kies de kolommen met de X- en Y-coördinaat (RD of graden worden herkend aan de waarden).
+          Een coördinaat van 0 of buiten Nederland telt als <em>geen coördinaat</em>.</p>
         <div class="dv-koppelvelden dv-xyvelden">
           <label><span>X-kolom (oost / lengte)</span><select data-xy="x">${kolOpties(xy.x)}</select></label>
           <label><span>Y-kolom (noord / breedte)</span><select data-xy="y">${kolOpties(xy.y)}</select></label>
@@ -1443,7 +1444,7 @@ async function decompositiePagina(_, q) {
         <div class="tabelhouder dv-tabel"><table><thead><tr><th>Code</th><th>Bouwdeel</th><th>Hoort bij</th><th class="getal">X</th><th class="getal">Y</th><th>Plaatsing</th></tr></thead>
           <tbody>${zonderVlak.slice(0, 300).map(({ knoop: k, positie }) => `<tr><td><code>${esc(k.code ?? '')}</code></td><td>${esc(k.naam ?? '')}</td><td><small>${ouders(k)}</small></td>
             <td class="getal">${xy.x ? xyWaarde(k, xy.x) : ''}</td><td class="getal">${xy.y ? xyWaarde(k, xy.y) : ''}</td>
-            <td>${positie ? `<span class="label-status afgerond">op coördinaat</span>` : '<span class="label-status afgekeurd">geen coördinaat</span>'}</td></tr>`).join('')}</tbody></table></div>
+            <td>${positie ? `<span class="label-status afgerond">op coördinaat</span>` : `<span class="label-status afgekeurd">geen coördinaat</span>${xy.x && xy.y && String(k.kenmerken?.[xy.x] ?? '').trim() && String(k.kenmerken?.[xy.y] ?? '').trim() ? '<br><small class="zacht">0 of buiten Nederland</small>' : ''}`}</td></tr>`).join('')}</tbody></table></div>
         ${zonderVlak.length > 300 ? `<p><small>+ ${zonderVlak.length - 300} meer</small></p>` : ''}
         ${z.zonderXY.length ? `<p class="fouttekst dv-uitleg">${z.zonderXY.length} bouwde${z.zonderXY.length === 1 ? 'el heeft' : 'len hebben'} geen GIS-vlak en geen x/y. Kies hierboven de juiste kolommen, of koppel ze na het overnemen met de hand.</p>` : ''}`
     : `<p class="dv-uitleg">${I.vink} Elk bouwdeel hangt (zelf of via zijn element of object) aan een GIS-vlak.</p>`}

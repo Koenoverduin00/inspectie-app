@@ -460,3 +460,19 @@ test('x/y-kolommen zelf kiezen en versienummer bij definitief maken', () => {
   assert.equal(D.maakDefinitief(v1, { versie: 2 }).definitief.versie, 6, 'lager dan eerder → volgende');
   assert.equal(D.maakDefinitief(dec).definitief.versie, 1);
 });
+
+test('0/0 en coördinaten buiten Nederland tellen als zonder coördinaat', () => {
+  assert.equal(D.positieUit(0, 0), null);
+  assert.equal(D.positieUit(2.35, 48.85), null, 'Parijs');
+  assert.equal(D.positieUit(13.4, 52.5), null, 'Berlijn');
+  assert.equal(D.positieUit(155000, 0), null, 'y ontbreekt (0)');
+  assert.ok(D.positieUit(5.12, 52.09), 'Utrecht in graden');
+  assert.ok(D.positieUit(136500, 455800), 'Utrecht in RD');
+  const k = (x, y) => ({ id: x + '-' + y, niveau: 'bouwdeel', code: 'B', naam: 'B', ouder: null, kenmerken: { X: x, Y: y } });
+  assert.equal(D.knoopPositie(k('0', '0')), null);
+  assert.equal(D.knoopPositie({ lat: 0, lng: 0 }), null);
+  assert.equal(D.knoopPositie({ kenmerken: { lat: '40.7', lon: '-74' } }), null, 'New York');
+  const z = D.bouwdelenZonderGis([k('0', '0'), k('136500', '455800')], []);
+  assert.equal(z.metXY.length, 1);
+  assert.equal(z.zonderXY.length, 1);
+});

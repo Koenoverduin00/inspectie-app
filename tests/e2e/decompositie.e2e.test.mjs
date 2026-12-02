@@ -12,6 +12,7 @@ const CSV = [
   'O1;Brug Oude Gracht;E1;Dek;B2;Slijtlaag;KW-001;;',
   'O1;Brug Oude Gracht;E2;Leuning;B3;Hekwerk;;136500;455800',
   'O1;Brug Oude Gracht;E2;Leuning;B4;Handregel;;;',
+  'O1;Brug Oude Gracht;E2;Leuning;B5;Plint;;0;0',
 ].join('\n');
 
 test('Decompositie: meer onderdelen per vlak, met de hand koppelen en punten op x/y', { timeout: 180_000 }, async (t) => {
@@ -36,9 +37,10 @@ test('Decompositie: meer onderdelen per vlak, met de hand koppelen en punten op 
   await P.selectOption('[data-xy=y]', 'Noord RD');
   await wachtTot(async () => /1\s*op coördinaat/.test(await P.textContent('#d-zonder-vlak')), { wat: 'x/y gekozen' });
   const rijen = await P.$$eval('#d-zonder-vlak tbody tr', (r) => r.map((x) => x.textContent));
-  assert.equal(rijen.length, 2);
+  assert.equal(rijen.length, 3);
   assert.ok(rijen.some((x) => /Hekwerk/.test(x) && /136500/.test(x) && /op coördinaat/.test(x)));
   assert.ok(rijen.some((x) => /Handregel/.test(x) && /geen coördinaat/.test(x)));
+  assert.ok(rijen.some((x) => /Plint/.test(x) && /geen coördinaat/.test(x) && /0 of buiten Nederland/.test(x)), '0/0 telt als zonder coördinaat');
   // Direct definitief met eigen versienummer
   await P.check('#d-def');
   await P.fill('#d-versie-nr', '3');
@@ -54,7 +56,7 @@ test('Decompositie: meer onderdelen per vlak, met de hand koppelen en punten op 
   const punt = objecten.find((o) => o.decompXY);
   assert.equal(punt.decomp, kn('B3').id);
   assert.ok(Math.abs(punt.lat - 52.09) < 0.02 && Math.abs(punt.lng - 5.12) < 0.02, `RD omgerekend: ${punt.lat}, ${punt.lng}`);
-  assert.match(await P.textContent('#d-xy'), /1 zonder x\/y/);
+  assert.match(await P.textContent('#d-xy'), /2 zonder x\/y/);
   assert.deepEqual(pr.decompositie.xyKolommen, { x: 'Oost RD', y: 'Noord RD' });
   assert.equal(pr.decompositie.definitief.versie, 3);
   assert.equal(pr.decompositie.versies.at(-1).opmerking, 'Levering december');

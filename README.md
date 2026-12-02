@@ -1401,6 +1401,8 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
     Bouwdelen zonder GIS-vlak én zonder x/y worden apart gemeld. Heten de coördinaatkolommen anders (bijv. *Oost RD* / *Noord RD*), kies dan
     zelf de **X-kolom** en **Y-kolom** (in het voorbeeld bij stap 3, of later op de decompositiepagina); de keuze wordt bewaard als
     `decompositie.xyKolommen` en geldt ook voor *Punten bijwerken*.
+    Een coördinaat van **0/0 of buiten Nederland** (ruim genomen: 50,6–53,7° N en 3,2–7,3° O) telt als *geen coördinaat*: zo'n
+    bouwdeel komt niet op de kaart en staat in de tabel als *geen coördinaat · 0 of buiten Nederland*.
   - Logica: `js/decompositie.js` (`knoopIdsVan`, `koppelVelden`, `wisselKoppeling`, `bouwdelenVanObject`, `knoopPositie`, `bouwdelenZonderGis`, `xyPunten`).
 - **Inleesscherm in vier stappen**: (1) *Bestand controleren* (systeemdelen, tabbladen, wat er bij een nieuwe levering verandert),
   (2) *Koppelen met GIS* (uitgelijnde keuze Laag · GIS-kolom = Veld · Niveau, tegels met de uitkomst, en een **lijst van GIS-objecten zonder match**

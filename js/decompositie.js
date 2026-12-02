@@ -894,16 +894,14 @@ const num = (v) => {
  * RD wordt herkend aan het bereik (x 0–300 km, y 300–625 km).
  */
 export function knoopPositie(k, kolommen = null) {
-  if (Number.isFinite(k?.lat) && Number.isFinite(k?.lng)) return { lat: k.lat, lng: k.lng };
+  if (Number.isFinite(k?.lat) && Number.isFinite(k?.lng)) return inNederland(k.lat, k.lng) ? { lat: k.lat, lng: k.lng } : null;
   if (kolommen?.x && kolommen?.y) return positieUit(num(k?.kenmerken?.[kolommen.x]), num(k?.kenmerken?.[kolommen.y]));
   const per = {};
   for (const [h, v] of Object.entries(k?.kenmerken ?? {})) {
     const n = kNorm(h);
     for (const [veld, namen] of Object.entries(XY_KOPPEN)) if (per[veld] === undefined && namen.map(kNorm).includes(n)) per[veld] = num(v);
   }
-  const lat = Number.isFinite(per.lat) ? per.lat : NaN;
-  const lng = Number.isFinite(per.lng) ? per.lng : NaN;
-  if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  if (Number.isFinite(per.lat) && Number.isFinite(per.lng)) return inNederland(per.lat, per.lng) ? { lat: per.lat, lng: per.lng } : null;
   return positieUit(per.x, per.y);
 }
 
@@ -915,16 +913,22 @@ export function xyKolommenHerkend(kolomNamen) {
   return x && y ? { x, y } : { x: '', y: '' };
 }
 
-/** x (oost/lengte) en y (noord/breedte) → WGS84; RD New wordt herkend aan het bereik. */
+/** Ligt een WGS84-positie in (of vlak rond) Nederland? Ruim genomen, inclusief de kust en grensstreek. */
+export const inNederland = (lat, lng) => lat >= 50.6 && lat <= 53.7 && lng >= 3.2 && lng <= 7.3;
+
+/**
+ * x (oost/lengte) en y (noord/breedte) → WGS84; RD New wordt herkend aan het bereik.
+ * 0/0 en coördinaten buiten Nederland tellen als "geen coördinaat" (null).
+ */
 export function positieUit(x, y) {
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) return null;
   if (x > 0 && x < 300000 && y > 300000 && y < 625000) {
     const [lo, la] = rdNaarWgs84(x, y);
-    return { lat: Math.round(la * 1e7) / 1e7, lng: Math.round(lo * 1e7) / 1e7 };
+    const p = { lat: Math.round(la * 1e7) / 1e7, lng: Math.round(lo * 1e7) / 1e7 };
+    return inNederland(p.lat, p.lng) ? p : null;
   }
   // Graden in x (lengte) en y (breedte)
-  if (Math.abs(y) <= 90 && Math.abs(x) <= 180) return { lat: y, lng: x };
-  return null;
+  return inNederland(y, x) ? { lat: y, lng: x } : null;
 }
 
 /** Id van het puntobject voor een bouwdeel (stabiel, zodat opnieuw intekenen bijwerkt in plaats van verdubbelt). */
