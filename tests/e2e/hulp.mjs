@@ -65,10 +65,12 @@ export async function toestel(browser, server, { email = 'beheer@test.nl', optie
  * Nieuw project via de stappen (Algemeen → Functies → Team → Werkwijze → Controleren).
  * leden: [{ naam, email, org: 'opdrachtnemer'|'opdrachtgever', rol }]
  */
-export async function nieuwProject(pagina, { naam, opdrachtgever = 'Gemeente Proefstad', voorkeuze = 'basis', leden = [] }) {
+export async function nieuwProject(pagina, { naam, opdrachtgever = 'Gemeente Proefstad', voorkeuze = 'basis', leden = [], projectnummer = 'P-TEST-001', einddatum = '2030-12-31' }) {
   await pagina.goto(`${pagina.url().split('#')[0]}#/projecten/nieuw`);
   await pagina.waitForSelector('#f-naam');
   await pagina.fill('#f-naam', naam);
+  await pagina.fill('#f-projectnummer', projectnummer);
+  await pagina.fill('#f-einddatum', einddatum);
   await pagina.fill('#f-opdrachtgever', opdrachtgever);
   await pagina.click('#pw-form button[type=submit]');
   await pagina.waitForSelector('#f-functies');
@@ -94,6 +96,8 @@ export async function nieuwProject(pagina, { naam, opdrachtgever = 'Gemeente Pro
 export async function projectMetVoorbeelddata(pagina, naam = 'Testproject') {
   await pagina.goto(`${pagina.url().split('#')[0]}#/projecten/nieuw`);
   await nieuwProject(pagina, { naam, voorkeuze: 'alles' });
+  await pagina.waitForSelector('.stappenlijst'); // na aanmaken: het stappenplan
+  await pagina.goto(`${pagina.url().split('#')[0]}#/`);
   await pagina.waitForSelector('#demo');
   await pagina.$eval('#demo', (e) => e.click());
   await wachtTot(async () => (await lokaal(pagina, 'werkpakketten')).length > 0, { wat: 'voorbeelddata geladen' });

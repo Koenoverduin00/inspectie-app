@@ -29,12 +29,21 @@ test('Nieuw project in stappen, met team en rollen', { timeout: 150_000 }, async
   assert.equal(await P.textContent('#pw-form h2'), '1. Algemeen', 'zonder naam niet verder');
   await P.fill('#f-naam', 'Onderhoud Park Noord 2027');
   await P.click(S);
-  assert.equal(await P.textContent('#pw-form h2'), '1. Algemeen', 'zonder opdrachtgever niet verder');
+  assert.equal(await P.textContent('#pw-form h2'), '1. Algemeen', 'zonder projectnummer niet verder');
+  await P.fill('#f-projectnummer', 'P-2027-014');
+  await P.fill('#f-einddatum', '2020-01-01');
   await P.fill('#f-opdrachtgever', 'Gemeente Proefstad');
+  await P.click(S);
+  assert.equal(await P.textContent('#pw-form h2'), '1. Algemeen', 'einddatum in het verleden houdt tegen');
+  assert.equal(await P.isVisible('#uitleg-einddatum'), false);
+  await P.click('[data-uitleg="uitleg-einddatum"]');
+  assert.match(await P.textContent('#uitleg-einddatum'), /gearchiveerd/);
+  await P.fill('#f-einddatum', '2028-12-31');
   await P.click(S);
 
   // Stap 2: functies
   await P.waitForSelector('#f-functies');
+  assert.match(await P.textContent('.pw-intro'), /Welke vorm van het programma/);
   await P.click('label:has(input[name=fn-voorkeuze][value=beheer])');
   await P.click(S);
 
@@ -49,7 +58,7 @@ test('Nieuw project in stappen, met team en rollen', { timeout: 150_000 }, async
     if (rol) await rij().locator('[name=lid-rol]').selectOption(rol);
   };
   await bij('Piet Veld', 'piet@aannemer.nl', null, 'uitvoerder');
-  await bij('Ingrid Schouw', 'ingrid@aannemer', null, 'inspecteur');
+  await bij('Ingrid Schouw', 'ingrid@aannemer', 'onderaannemer', 'inspecteur');
   await bij('Olga Gemeente', 'olga@gemeente.nl', 'opdrachtgever');
   assert.match(await P.textContent('.pw-lid[data-lid="2"]'), /Kijkt mee via het dashboard/, 'opdrachtgever zonder rolkeuze');
   await P.click(S);
@@ -70,6 +79,11 @@ test('Nieuw project in stappen, met team en rollen', { timeout: 150_000 }, async
   // Stap 4: werkwijze (keuzekaarten)
   await P.waitForSelector('#pw-form h2:has-text("Werkwijze")');
   assert.ok(await P.$('input[name=planningswijze][value=afroep]'), 'afroep te kiezen (functie aan)');
+  assert.match(await P.textContent('#pw-planuitleg'), /Vooraf gepland/);
+  await P.click('label:has(input[name=planningswijze][value=afroep])');
+  assert.match(await P.textContent('#pw-planuitleg'), /Op afroep.*melding/s, 'uitleg wisselt mee');
+  assert.equal(await P.$$eval('.pw-werktdoor li', (x) => x.length), 8, 'kosten en uren: waar het doorwerkt');
+  assert.match(await P.textContent('#pw-form'), /Niet aangevinkt:/);
   await P.click('label:has(input[name=vgIngediend][value=wacht])');
   await P.click('label:has(input[name=urenTonen])');
   await P.click(S);
@@ -77,12 +91,23 @@ test('Nieuw project in stappen, met team en rollen', { timeout: 150_000 }, async
   // Stap 5: controleren en aanmaken
   await P.waitForSelector('.pw-samen');
   const samen = (await P.textContent('#pw-form')).replace(/\s+/g, ' ');
-  for (const w of ['Onderhoud Park Noord 2027', 'Gemeente Proefstad', 'Planning', 'Piet Veld', 'Uitvoerder', 'Inspecteur', 'Opdrachtgever', 'telt na goedkeuring', 'geen uren']) assert.ok(samen.includes(w), `samenvatting noemt ${w}`);
+  for (const w of ['Onderhoud Park Noord 2027', 'P-2027-014', '31 dec 2028', 'Onderaannemer', 'Gemeente Proefstad', 'Planning', 'Piet Veld', 'Uitvoerder', 'Inspecteur', 'Opdrachtgever', 'telt na goedkeuring', 'geen uren']) assert.ok(samen.includes(w), `samenvatting noemt ${w}`);
   await P.click(S);
-  await P.waitForSelector('#demo');
+  await P.waitForSelector('.stappenlijst');
+  assert.match(await P.textContent('.stappenlijst li:first-child'), /Compleet/, 'stap 1 van het stappenplan meteen groen');
+  assert.ok(await P.$('.stappenlijst li:first-child.klaar'), 'stap 1 klaar');
+  assert.equal(await P.$('#demo'), null, 'geen voorbeelddata in het stappenplan');
+  assert.ok(!(await P.textContent('.stappenlijst')).includes("Foto's en instellingen"), 'fotostap weg');
+  await P.click('.stappenlijst a[href*="stap=gis"]');
+  await P.waitForSelector('.stapdetail');
+  assert.match(await P.textContent('.stapdetail'), /directe koppeling is met het contract of de werkomschrijving/);
+  await P.click('.stappenlijst a[href*="stap=pakketten"]');
+  await P.waitForFunction(() => /Wat is een ronde/.test(document.querySelector('.stapdetail')?.textContent ?? ''));
   const pr = await wachtTot(async () => (await lokaal(P, 'projecten')).find((x) => x.naam === 'Onderhoud Park Noord 2027'), { wat: 'project opgeslagen' });
   assert.deepEqual(pr.leden, ['piet@aannemer.nl', 'ingrid@aannemer.nl', 'olga@gemeente.nl']);
   assert.equal(pr.opdrachtgever, 'Gemeente Proefstad');
+  assert.equal(pr.projectnummer, 'P-2027-014'); assert.equal(pr.einddatum, '2028-12-31');
+  assert.equal(pr.ledenInfo['ingrid@aannemer.nl'].rol, 'onderaannemer');
   assert.equal(pr.ledenInfo['olga@gemeente.nl'].rol, 'opdrachtgever');
   assert.equal(pr.ledenInfo['piet@aannemer.nl'].rechten.werk, true);
   assert.equal(pr.ledenInfo['piet@aannemer.nl'].rechten.inspectie, false);
@@ -99,6 +124,32 @@ test('Nieuw project in stappen, met team en rollen', { timeout: 150_000 }, async
   await P.locator('.pw-lid[data-lid="0"] [name=lid-rol]').selectOption('werkvoorbereider');
   await P.click('[data-opslaan]');
   await wachtTot(async () => (await lokaal(P, 'projecten')).find((x) => x.id === pr.id)?.ledenInfo['piet@aannemer.nl'].rechten.goedkeuren === true, { wat: 'rol gewijzigd' });
+
+  // Einddatum voorbij → in het archief
+  await P.goto(`${server.url}/#/projecten/${pr.id}/bewerken`);
+  await P.waitForSelector('#f-einddatum');
+  await P.fill('#f-einddatum', '2025-01-31');
+  await P.click('[data-opslaan]');
+  await P.waitForSelector('.projectarchief');
+  assert.match(await P.textContent('.projectarchief'), /Onderhoud Park Noord 2027.*Gearchiveerd 31 jan 2025/s, 'gearchiveerd project apart');
+
+  // Tweede project: collega zoeken in andere projecten, bekende gegevens worden overgenomen
+  await P.goto(`${server.url}/#/projecten/nieuw`);
+  await P.waitForSelector('#f-naam');
+  await P.fill('#f-naam', 'Tweede project'); await P.fill('#f-projectnummer', 'P-2'); await P.fill('#f-einddatum', '2029-06-30'); await P.fill('#f-opdrachtgever', 'X');
+  await P.click(S); await P.waitForSelector('#f-functies'); await P.click(S);
+  await P.waitForSelector('#pw-zoek');
+  await P.fill('#pw-zoek', 'ingr');
+  await P.waitForSelector('[data-voeg="ingrid@aannemer.nl"]');
+  assert.match(await P.textContent('#pw-zoekresultaat'), /Onderaannemer.*Inspecteur.*Onderhoud Park Noord 2027/s);
+  await P.fill('#pw-zoek', 'olga');
+  assert.equal(await P.$('[data-voeg="olga@gemeente.nl"]'), null, 'opdrachtgevers niet bij het zoeken naar uitvoerders');
+  await P.fill('#pw-zoek', 'ingr');
+  await P.click('[data-voeg="ingrid@aannemer.nl"]');
+  const rij = P.locator('.pw-lid[data-lid]').first();
+  assert.equal(await rij.locator('[name=lid-naam]').inputValue(), 'Ingrid Schouw');
+  assert.equal(await rij.locator('[name=lid-org]').inputValue(), 'onderaannemer');
+  assert.equal(await rij.locator('[name=lid-rol]').inputValue(), 'inspecteur');
   assert.deepEqual(a.fouten, []);
 });
 
@@ -112,6 +163,7 @@ test('Stappen passen op pc, tablet en telefoon (geen tekst buiten knoppen)', { t
     await P.goto(`${server.url}/#/projecten/nieuw`);
     await P.waitForSelector('#f-naam');
     await P.fill('#f-naam', 'Een project met een behoorlijk lange naam voor de proef');
+    await P.fill('#f-projectnummer', 'P-2027-LANG-001'); await P.fill('#f-einddatum', '2030-01-31');
     await P.fill('#f-opdrachtgever', 'Hoogheemraadschap van de Lange Namen');
     for (let i = 0; i < 5; i += 1) {
       if (i === 2) { await P.click('#pw-lid-bij'); await P.locator('.pw-lid[data-lid] [name=lid-email]').last().fill('a@b.nl'); }

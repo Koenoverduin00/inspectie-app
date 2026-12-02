@@ -218,16 +218,22 @@ Excel-import blijven de afroepen van een pakket op afroep ongemoeid.
 ## Nieuw project in stappen
 
 Een nieuw project (en een project bewerken) gaat in vijf stappen, met bovenaan een stappenbalk waarop je terug kunt
-klikken: **Algemeen** (projectnaam en opdrachtgever verplicht, omschrijving) → **Functies** → **Team en rollen** →
+klikken: **Algemeen** (projectnaam, projectnummer, geplande einddatum en opdrachtgever verplicht, omschrijving) → **Functies** → **Team en rollen** →
 **Werkwijze** → **Controleren**. Volgende kan pas als de stap compleet is; bij bewerken spring je vrij tussen de stappen
 en kun je op elke stap opslaan. Op de telefoon toont de balk genummerde rondjes met "Stap 3 van 5: …".
 
-- **Team en rollen:** per regel naam, e-mailadres (met suggesties uit andere projecten), organisatie (opdrachtnemer of
-  opdrachtgever) en rol. Rollen zijn vaste sets rechten: *Uitvoerder en inspecteur*, *Uitvoerder*, *Inspecteur*,
+- **Geplande einddatum:** vanaf die datum is het project gearchiveerd (uitlegknopje ?): het staat dan onder
+  *Gearchiveerde projecten* in de projectenlijst en wordt niet meer automatisch gekozen. Alles blijft bewaard.
+- **Functies:** met uitleg welke vorm van het programma bij welk soort contract past (Basis, Beheer en onderhoud, Alles).
+- **Team en rollen:** zoeken op naam of e-mail in je andere projecten; bekende gegevens (naam, organisatie, rol) worden
+  overgenomen (opdrachtgevers worden daarbij niet voorgesteld). Per regel naam, e-mailadres, organisatie (opdrachtnemer,
+  **onderaannemer** of opdrachtgever) en rol. Rollen zijn vaste sets rechten: *Uitvoerder en inspecteur*, *Uitvoerder*, *Inspecteur*,
   *Werkvoorbereider* (ook goedkeuren en planning bewerken); een opdrachtgever kijkt mee via het dashboard. Per persoon
   en per werkpakket aanpassen blijft mogelijk bij Toewijzen; afwijkende rechten tonen dan als *Eigen rechten*.
   Controle op ongeldige en dubbele e-mailadressen.
-- **Werkwijze:** planningswijze (alleen als Werk op afroep aan staat), kosten en uren, voortgang en goedkeuring,
+- **Werkwijze:** planningswijze met uitleg die meewisselt met de keuze (alleen als Werk op afroep aan staat), kosten en uren
+  met per keuze vier voorbeelden van waar het doorwerkt (formulier, dashboard, rapport, export; grijs als het uit staat),
+  planning vastzetten met uitleg wat er gebeurt als het niet is aangevinkt, voortgang en goedkeuring,
   planning (alleen als Planning aan staat), BVC-locatie (alleen als BVC aan staat) en bevindingen als taak, als
   keuzekaarten in plaats van keuzelijsten.
 - **Controleren:** alles op een rij met per onderdeel *Wijzigen*.
@@ -236,6 +242,12 @@ en kun je op elke stap opslaan. Op de telefoon toont de balk genummerde rondjes 
   en geen zijwaarts scrollen op pc, tablet en telefoon).
 
 ## Project inrichten (stappenplan)
+
+Na het aanmaken van een project opent het stappenplan. Stap 1 (Projectgegevens) staat dan al op groen, want die is bij het
+aanmaken ingevuld. De stap voor het fotoformaat is weg: foto's zijn altijd **Compact** (1280 px, ± 150 kB) en dat is niet in
+te stellen. Bij *Objecten inladen* staat als tip dat de GIS-bestanden een directe koppeling met het contract of de
+werkomschrijving moeten hebben; bij *Werkpakketten* en *Rondes inplannen* staat uitgelegd wat een **ronde** is.
+
 
 Na het aanmaken van een project opent het **stappenplan** (ook via de balk op het dashboard en *Project inrichten*).
 Tien stappen, met per stap *wat je nodig hebt*, *zo gaat het snel* en *zo doe je het goed (voor later)*; de app ziet zelf

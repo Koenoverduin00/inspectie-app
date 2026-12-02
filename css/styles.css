@@ -2743,3 +2743,48 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .pw-keuzes .fn-voorkeuze { font-size: 1rem; font-weight: 400; margin: 0; }
 .pw-keuzes .fn-voorkeuze strong { font-weight: 600; }
 .pw-keuzes .fn-voorkeuze small { font-size: .85rem; }
+
+/* Uitlegknopje (?) met inklapbare tekst */
+.uitlegknop { display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; margin-left: .3rem; padding: 0; vertical-align: .05em;
+  border: 1px solid var(--rand); border-radius: 50%; background: var(--vlak); color: var(--primair); font: 700 .8rem/1 inherit; cursor: pointer; }
+.uitlegknop[aria-expanded="true"] { background: var(--primair); border-color: var(--primair); color: #fff; }
+.uitlegtekst { margin: .4rem 0 0; padding: .55rem .7rem; border-left: 3px solid var(--primair); border-radius: 0 8px 8px 0; background: var(--primair-licht); font-size: .9rem; line-height: 1.45; }
+
+/* Project in stappen: uitleg, zoeken, planningswijze, doorwerking */
+.pw-intro { margin-bottom: 1rem; }
+.pw-intro p { margin: 0 0 .5rem; }
+.pw-intro ul { margin: .25rem 0 0; padding-left: 1.2rem; display: grid; gap: .2rem; }
+.pw-zoek { display: grid; gap: .3rem; margin: 0 0 1rem; padding: .75rem; border: 1px solid var(--rand); border-radius: 12px; background: var(--achtergrond); position: relative; }
+.pw-zoek label { font-weight: 600; display: flex; gap: .4rem; align-items: center; }
+.pw-zoek label svg { width: 1.1em; height: 1.1em; }
+.pw-zoek small { color: var(--tekst-zacht); }
+.pw-zoekresultaat { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.pw-zoekresultaat:empty { display: none; }
+.pw-voeg { width: 100%; display: flex; gap: .75rem; align-items: center; justify-content: space-between; text-align: left; padding: .55rem .7rem;
+  border: 1px solid var(--rand); border-radius: 10px; background: var(--vlak); color: var(--tekst); font: inherit; cursor: pointer; }
+.pw-voeg:hover, .pw-voeg:focus-visible { border-color: var(--primair); }
+.pw-voeg > span:first-child { display: grid; min-width: 0; }
+.pw-voeg small { overflow-wrap: anywhere; }
+.pw-voegplus { flex: 0 0 auto; color: var(--primair); font-weight: 600; white-space: nowrap; }
+.pw-planuitleg { margin: .6rem 0 0; padding: .7rem .85rem; border-radius: 10px; background: var(--primair-licht); line-height: 1.5; }
+.pw-doorwerk { display: grid; gap: .75rem; }
+.pw-doorwerkblok { border: 1px solid var(--rand); border-radius: 12px; padding: .4rem .6rem .7rem; }
+.pw-doorwerkblok > label.vink { border: 0; background: none; padding-left: .2rem; }
+.pw-werktdoor { padding: 0 .3rem; transition: opacity .15s ease; }
+.pw-doorwerkblok:has(input[type=checkbox]:not(:checked)) .pw-werktdoor { opacity: .4; filter: grayscale(1); }
+.pw-werktdoorkop { display: block; color: var(--tekst-zacht); margin: .1rem 0 .35rem; }
+.pw-werktdoor ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; counter-reset: wd; }
+.pw-werktdoor li { display: flex; gap: .5rem; align-items: flex-start; padding: .5rem .6rem; border-radius: 10px; background: var(--achtergrond); border: 1px solid var(--rand); min-width: 0; }
+.pw-werktdoor li > span:last-child { display: grid; min-width: 0; }
+.pw-werktdoor small { color: var(--tekst-zacht); overflow-wrap: anywhere; }
+.pw-wdicoon { flex: 0 0 auto; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 8px; background: var(--primair-licht); color: var(--primair); }
+.pw-wdicoon svg { width: 1.05rem; height: 1.05rem; }
+.pw-wdvb { margin-top: .2rem; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--primair); font-size: .9rem; }
+
+/* Projecten: archief */
+.projectarchief { margin-top: 1.25rem; }
+.projectarchief summary { cursor: pointer; font-weight: 600; }
+.project.gearchiveerd { opacity: .75; }
+
+/* Stappenplan: begrip */
+.stapblok.begrip { background: var(--primair-licht); }
