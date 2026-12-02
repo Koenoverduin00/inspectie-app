@@ -2,6 +2,7 @@
 // GIS-objecten worden op elk niveau aan een knoop gekoppeld; alleen bouwdelen krijgen een conditiescore
 // (er wordt niets opgeteld naar element of object). Puur en testbaar: geen DOM, geen opslag.
 import { gebrekScore } from './nen2767.js';
+import { rdNaarWgs84 } from './gis.js';
 
 // Systeemdeel is een optionele groepering boven de objecten (bijv. "Kunstwerken", "Verharding"); objecten mogen ook zonder.
 export const NIVEAUS = ['systeemdeel', 'object', 'element', 'bouwdeel'];
@@ -517,7 +518,7 @@ export const STANDAARD_KOPPELING = { kolom: 'code', veld: 'auto', niveau: '', la
  * @returns {{ wijzigingen: Map<string,string>, nieuw: {object, knoop, was}[], alGoed: number, anders: {object, knoop, was}[],
  *            dubbel: {waarde: string, knopen: object[]}[], zonderMatch: object[], zonderWaarde: number, knopenZonderGis: object[] }}
  */
-export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto', niveau = '', laag = '', overschrijven = false } = {}) {
+export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto', niveau = '', laag = '', overschrijven = false, meerdere = false } = {}) {
   const perId = new Map(knopen.map((k) => [k.id, k]));
   const kand = knopen.filter((k) => !niveau || k.niveau === niveau);
   const opWaarde = new Map();
@@ -540,6 +541,7 @@ export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto',
   const anders = [];
   const zonderMatch = [];
   const gekoppeld = new Set();
+  const meervoudig = [];
   let alGoed = 0;
   let zonderWaarde = 0;
   for (const o of objs) {
@@ -547,18 +549,21 @@ export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto',
     if (!w) { zonderWaarde += 1; continue; }
     const l = opWaarde.get(w);
     if (!l) { zonderMatch.push(o); continue; }
-    if (l.length > 1) continue; // dubbele waarde: niet automatisch kiezen
+    if (l.length > 1 && !meerdere) continue; // dubbele waarde: niet automatisch kiezen (tenzij meerdere per GIS-vlak mag)
     const k = l[0];
-    gekoppeld.add(k.id);
-    if (o.decomp === k.id) { alGoed += 1; continue; }
-    const was = o.decomp && perId.has(o.decomp) ? perId.get(o.decomp) : null;
-    if (was && !overschrijven) { anders.push({ object: o, knoop: k, was }); continue; }
-    wijzigingen.set(o.id, k.id);
-    nieuw.push({ object: o, knoop: k, was });
+    l.forEach((x) => gekoppeld.add(x.id));
+    const huidig = knoopIdsVan(o).filter((id) => perId.has(id));
+    const doel = l.map((x) => x.id);
+    if (huidig.length === doel.length && doel.every((id) => huidig.includes(id))) { alGoed += 1; continue; }
+    const was = huidig.length ? perId.get(huidig[0]) : null;
+    if (was && !overschrijven) { anders.push({ object: o, knoop: k, knopen: l, was }); continue; }
+    wijzigingen.set(o.id, l.length > 1 ? doel : k.id);
+    nieuw.push({ object: o, knoop: k, knopen: l, was });
+    if (l.length > 1) meervoudig.push({ object: o, knopen: l });
   }
-  for (const o of objecten) if (o.decomp && perId.has(o.decomp)) gekoppeld.add(o.decomp);
+  for (const o of objecten) for (const id of knoopIdsVan(o)) if (perId.has(id)) gekoppeld.add(id);
   const knopenZonderGis = kand.filter((k) => !gekoppeld.has(k.id));
-  return { wijzigingen, nieuw, alGoed, anders, dubbel, zonderMatch, zonderWaarde, knopenZonderGis };
+  return { wijzigingen, nieuw, alGoed, anders, dubbel, zonderMatch, zonderWaarde, knopenZonderGis, meervoudig };
 }
 
 /** Is dit een inspectie per bouwdeel (uit de decompositie)? */
@@ -826,4 +831,135 @@ export function leesBladen(bladen) {
     if (!beste || r.knopen.length > beste.res.knopen.length) beste = { b, res: r };
   }
   return { ...beste.res, bladen: lijst.map((b) => ({ naam: b.naam, niveau: null, rijen: b === beste.b ? beste.res.knopen.length : 0, gebruikt: b === beste.b })) };
+}
+
+// ---------------------------------------------------------------------------
+// Vrije koppeling GIS ↔ decompositie
+// Een GIS-object kan aan meer dan één onderdeel hangen: o.decomp (het eerste) plus o.decompMeer (de rest).
+// Bouwdelen zonder GIS-vlak kunnen op hun x/y-coördinaten als punt op de kaart worden gezet.
+// ---------------------------------------------------------------------------
+
+/** Alle onderdelen (knoop-id's) waaraan een GIS-object hangt. */
+export function knoopIdsVan(o) {
+  return [...new Set([o?.decomp, ...(Array.isArray(o?.decompMeer) ? o.decompMeer : [])].filter(Boolean))];
+}
+
+/** Velden voor een GIS-object met deze koppeling (id of lijst van id's; leeg = ontkoppelen). */
+export function koppelVelden(ids) {
+  const l = [...new Set((Array.isArray(ids) ? ids : [ids]).filter(Boolean))];
+  return { decomp: l[0] ?? '', decompMeer: l.slice(1) };
+}
+
+/** Een onderdeel toevoegen aan of weghalen bij de koppeling van een GIS-object. */
+export function wisselKoppeling(o, knoopId) {
+  const huidig = knoopIdsVan(o);
+  return koppelVelden(huidig.includes(knoopId) ? huidig.filter((x) => x !== knoopId) : [...huidig, knoopId]);
+}
+
+/** Alle bouwdelen onder de onderdelen van een GIS-object (zonder dubbelen). */
+export function bouwdelenVanObject(idx, o) {
+  if (!idx) return [];
+  const gezien = new Set();
+  return knoopIdsVan(o).filter((id) => idx.perId.has(id)).flatMap((id) => bouwdelenOnder(idx, id)).filter((b) => !gezien.has(b.id) && gezien.add(b.id));
+}
+
+/** Map knoopId → GIS-objecten die er direct aan hangen. */
+export function objectenPerKnoop(objecten, idx = null) {
+  const m = new Map();
+  for (const o of objecten ?? []) for (const id of knoopIdsVan(o)) if (!idx || idx.perId.has(id)) m.set(id, [...(m.get(id) ?? []), o]);
+  return m;
+}
+
+const XY_KOPPEN = {
+  x: ['x', 'x coordinaat', 'x coördinaat', 'xcoord', 'x rd', 'rd x', 'coord x', 'coordinaat x', 'x waarde', 'easting'],
+  y: ['y', 'y coordinaat', 'y coördinaat', 'ycoord', 'y rd', 'rd y', 'coord y', 'coordinaat y', 'y waarde', 'northing'],
+  lat: ['lat', 'latitude', 'breedtegraad', 'n', 'wgs84 lat'],
+  lng: ['lon', 'lng', 'long', 'longitude', 'lengtegraad', 'e', 'wgs84 lon', 'wgs84 lng'],
+};
+const kNorm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const num = (v) => {
+  const s = String(v ?? '').trim().replace(/\s/g, '');
+  if (!s) return NaN;
+  return Number(s.includes(',') && !s.includes('.') ? s.replace(',', '.') : s.replace(/,/g, ''));
+};
+
+/**
+ * Positie (WGS84) van een onderdeel uit zijn x/y-kolommen (RD New of graden), of null.
+ * RD wordt herkend aan het bereik (x 0–300 km, y 300–625 km).
+ */
+export function knoopPositie(k) {
+  if (Number.isFinite(k?.lat) && Number.isFinite(k?.lng)) return { lat: k.lat, lng: k.lng };
+  const per = {};
+  for (const [h, v] of Object.entries(k?.kenmerken ?? {})) {
+    const n = kNorm(h);
+    for (const [veld, namen] of Object.entries(XY_KOPPEN)) if (per[veld] === undefined && namen.map(kNorm).includes(n)) per[veld] = num(v);
+  }
+  const lat = Number.isFinite(per.lat) ? per.lat : NaN;
+  const lng = Number.isFinite(per.lng) ? per.lng : NaN;
+  if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  const { x, y } = per;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (x > 0 && x < 300000 && y > 300000 && y < 625000) {
+    const [lo, la] = rdNaarWgs84(x, y);
+    return { lat: Math.round(la * 1e7) / 1e7, lng: Math.round(lo * 1e7) / 1e7 };
+  }
+  // Graden in x (lengte) en y (breedte)
+  if (Math.abs(y) <= 90 && Math.abs(x) <= 180) return { lat: y, lng: x };
+  return null;
+}
+
+/** Id van het puntobject voor een bouwdeel (stabiel, zodat opnieuw intekenen bijwerkt in plaats van verdubbelt). */
+export const xyObjectId = (projectId, knoopId) => `xy-${projectId}-${knoopId}`;
+
+/**
+ * Bouwdelen die niet via een GIS-vlak bereikbaar zijn (niet zelf gekoppeld en ook niet via een element of object erboven),
+ * met hun positie uit x/y. Puntobjecten die we zelf eerder hebben gemaakt tellen niet als GIS-vlak.
+ * @returns {{ metXY: {knoop, positie}[], zonderXY: object[], gedekt: number }}
+ */
+export function bouwdelenZonderGis(knopen, objecten) {
+  const idx = index(knopen ?? []);
+  const gekoppeld = new Set();
+  for (const o of objecten ?? []) if (!o.decompXY && !o.verwijderd) knoopIdsVan(o).forEach((id) => gekoppeld.add(id));
+  const metXY = [];
+  const zonderXY = [];
+  let gedekt = 0;
+  for (const k of knopen ?? []) {
+    if (k.niveau !== 'bouwdeel') continue;
+    if (pad(idx, k.id).some((x) => gekoppeld.has(x.id))) { gedekt += 1; continue; }
+    const positie = knoopPositie(k);
+    if (positie) metXY.push({ knoop: k, positie }); else zonderXY.push(k);
+  }
+  return { metXY, zonderXY, gedekt };
+}
+
+/**
+ * Puntobjecten voor bouwdelen zonder GIS-vlak (op x/y). Bestaande punten worden bijgewerkt; punten van bouwdelen die
+ * inmiddels wél een GIS-vlak hebben of zijn vervallen, komen in "weg".
+ * @returns {{ nieuw: object[], bijgewerkt: object[], weg: object[] }}
+ */
+export function xyPunten({ knopen, objecten, projectId, nu = new Date().toISOString() }) {
+  const idx = index(knopen ?? []);
+  const { metXY } = bouwdelenZonderGis(knopen, objecten);
+  const bestaand = new Map((objecten ?? []).filter((o) => o.decompXY).map((o) => [o.id, o]));
+  const nieuw = [];
+  const bijgewerkt = [];
+  const houden = new Set();
+  for (const { knoop: k, positie } of metXY) {
+    const id = xyObjectId(projectId, k.id);
+    houden.add(id);
+    const ouders = pad(idx, k.id).slice(0, -1);
+    const obj = ouders.find((x) => x.niveau === 'object');
+    const velden = {
+      code: k.code || k.naam, naam: k.naam, type: 'Bouwdeel (x/y uit decompositie)', lat: positie.lat, lng: positie.lng,
+      locatie: obj ? `${obj.code ? `${obj.code} ` : ''}${obj.naam}` : '', decomp: k.id, decompMeer: [], decompXY: true, laagId: '',
+    };
+    const oud = bestaand.get(id);
+    if (!oud) nieuw.push({ id, projectId, ...velden, kenmerken: { ...(k.kenmerken ?? {}) }, aangemaakt: nu, gewijzigd: nu });
+    else if (oud.verwijderd || oud.lat !== velden.lat || oud.lng !== velden.lng || oud.code !== velden.code || oud.naam !== velden.naam || oud.locatie !== velden.locatie) {
+      const { verwijderd, ...rest } = oud;
+      bijgewerkt.push({ ...rest, ...velden, gewijzigd: nu });
+    }
+  }
+  const weg = [...bestaand.values()].filter((o) => !o.verwijderd && !houden.has(o.id));
+  return { nieuw, bijgewerkt, weg };
 }

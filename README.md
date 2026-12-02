@@ -1388,6 +1388,18 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
   tabblad is de bouwdeelcode. Bij één tabblad met de hele decompositie neemt de app het tabblad met de meeste onderdelen. Je ziet eerst een voorbeeld met aantallen en meldingen; pas na "Overnemen" verandert er iets.
   Onderdelen houden een vaste id op basis van hun code, dus bij een nieuwe levering blijven koppelingen en scores behouden.
   Onderdelen zonder eigen code worden bij het bijwerken herkend op hun naam en plaats in de boom.
+- **Vrije koppeling met GIS**: GIS en decompositie hoeven niet één op één overeen te komen (al heeft dat de voorkeur).
+  - *Meer onderdelen per GIS-vlak*: bij het inlezen staat **Meer onderdelen per GIS-vlak toestaan** standaard aan. Komt de koppelwaarde
+    vaker voor in de decompositie, dan hangt het vlak aan al die onderdelen (`decomp` + `decompMeer` op het GIS-object). Een inspectie op
+    dat vlak scoort alle bouwdelen eronder; de objectpagina toont alle onderdelen. Uitgezet: dubbele waarden worden niet gekoppeld (zoals voorheen).
+  - *Met de hand*: kies in de boom een onderdeel → **Koppelen op de kaart** → klik een GIS-vlak → **Koppelen** / **Ontkoppelen**. Bij de lijst
+    *Direct gekoppeld* ontkoppel je met ×.
+  - *Bouwdelen zonder GIS-vlak* (niet zelf gekoppeld en ook niet via een element of object erboven) worden op hun **x/y-coördinaten** als punt
+    op de kaart gezet: kolommen *X*/*Y* (RD New, herkend aan het bereik) of *lat*/*lon* in het decompositiebestand. Dat gebeurt bij
+    *Overnemen* (vinkje in het voorbeeld) en via **Punten bijwerken**; krijgt een bouwdeel later een GIS-vlak, dan verdwijnt zijn punt.
+    De punten zijn gewone objecten (type *Bouwdeel (x/y uit decompositie)*, `decompXY`), dus te kiezen in werkpakketten en inspecties.
+    Bouwdelen zonder GIS-vlak én zonder x/y worden apart gemeld.
+  - Logica: `js/decompositie.js` (`knoopIdsVan`, `koppelVelden`, `wisselKoppeling`, `bouwdelenVanObject`, `knoopPositie`, `bouwdelenZonderGis`, `xyPunten`).
 - **Versies / definitief maken**: na het inlezen of aanpassen is de decompositie een *concept*. Met **Definitief maken als versie N** leg je
   de boom vast als versie 1, 2, … (met datum en wie). Werkpakketten gebruiken altijd de laatste definitieve versie; wijzig je daarna iets (nieuwe
   levering of aanpassing in de app), dan zie je *Concept: gewijzigd na versie N* en blijven werkpakketten op versie N tot je de nieuwe versie

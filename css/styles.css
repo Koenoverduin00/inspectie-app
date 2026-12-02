@@ -2836,3 +2836,9 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .ex-problemen ul { max-height: 16rem; overflow: auto; margin: .4rem 0 0; }
 .externlabel { background: #e8eefc; color: #1f3f8f; }
 @media (max-width: 760px) { .ex-raster { grid-template-columns: 1fr; } }
+
+/* Decompositie: met de hand koppelen */
+.dk-koppelbalk { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin: .5rem 0; padding: .45rem .6rem; border: 1px dashed var(--rand); border-radius: 8px; }
+.dk-koppelbalk.actief { border-color: var(--primair); background: var(--primair-licht); }
+.dk-popupregel { margin-top: .3rem; }
+.linkknop.gevaar { color: #d1452f; }

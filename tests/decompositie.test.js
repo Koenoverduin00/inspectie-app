@@ -384,3 +384,59 @@ test('versies: definitief maken, concept na wijziging, werkpakketten gebruiken d
   const obj = dec.knopen.find((k) => k.niveau === 'object');
   assert.equal(D.deelboom(idx, obj.id).size, 7);
 });
+
+test('vrije koppeling: meerdere onderdelen per GIS-vlak', () => {
+  const kn = D.leesDecompositie(D.SJABLOON).knopen;
+  const idx = D.index(kn);
+  const bd = kn.filter((k) => k.niveau === 'bouwdeel');
+  const [a, b] = bd;
+  // Twee decompositieregels met dezelfde koppelwaarde → met "meerdere" beide aan één vlak
+  const kn2 = kn.map((k) => (k.id === a.id || k.id === b.id ? { ...k, kenmerken: { ...k.kenmerken, vlak: 'V-1' } } : k));
+  const o = [{ id: 'v', code: 'V-1', kenmerken: { vlak: 'v-1' } }];
+  let r = D.koppelOpKolom(kn2, o, { kolom: 'kenmerk:vlak', veld: 'kenmerk:vlak' });
+  assert.equal(r.wijzigingen.size, 0, 'standaard: dubbel niet koppelen');
+  r = D.koppelOpKolom(kn2, o, { kolom: 'kenmerk:vlak', veld: 'kenmerk:vlak', meerdere: true });
+  assert.deepEqual(r.wijzigingen.get('v'), [a.id, b.id]);
+  assert.equal(r.meervoudig.length, 1);
+  const obj = { id: 'v', ...D.koppelVelden(r.wijzigingen.get('v')) };
+  assert.deepEqual(D.knoopIdsVan(obj), [a.id, b.id]);
+  assert.deepEqual(D.bouwdelenVanObject(idx, obj).map((x) => x.id), [a.id, b.id]);
+  assert.equal(D.koppelOpKolom(kn2, [obj], { kolom: 'kenmerk:vlak', veld: 'kenmerk:vlak', meerdere: true }).alGoed, 0, 'kenmerk ontbreekt op obj');
+  assert.equal(D.koppelOpKolom(kn2, [{ ...obj, kenmerken: { vlak: 'V-1' } }], { kolom: 'kenmerk:vlak', veld: 'kenmerk:vlak', meerdere: true }).alGoed, 1);
+  // Handmatig wisselen
+  const w = D.wisselKoppeling(obj, a.id);
+  assert.deepEqual(D.knoopIdsVan(w), [b.id]);
+  assert.deepEqual(D.knoopIdsVan(D.wisselKoppeling(w, a.id)), [b.id, a.id]);
+  assert.deepEqual(D.koppelVelden(''), { decomp: '', decompMeer: [] });
+  assert.equal(D.objectenPerKnoop([obj]).get(b.id).length, 1);
+});
+
+test('bouwdelen zonder GIS-vlak op x/y als punt', () => {
+  const kn = D.leesDecompositie([
+    ['Objectcode', 'Object', 'Elementcode', 'Element', 'Bouwdeelcode', 'Bouwdeel', 'X', 'Y'],
+    ['O1', 'Brug', 'E1', 'Dek', 'B1', 'Dekplaat', '155000', '463000'],
+    ['O1', 'Brug', 'E1', 'Dek', 'B2', 'Voeg', '', ''],
+    ['O1', 'Brug', 'E2', 'Leuning', 'B3', 'Hek', '5,12', '52,1'],
+    ['O2', 'Duiker', 'E3', 'Wand', 'B4', 'Wand', '160000', '470000'],
+  ]).knopen;
+  const b = (code) => kn.find((k) => k.code === code);
+  assert.deepEqual(D.knoopPositie(b('B1')), { lat: 52.15517, lng: 5.387206 });
+  assert.deepEqual(D.knoopPositie(b('B3')), { lat: 52.1, lng: 5.12 });
+  assert.equal(D.knoopPositie(b('B2')), null);
+  // O2 hangt aan een GIS-vlak → B4 is gedekt
+  const objecten = [{ id: 'g', code: 'G', decomp: kn.find((k) => k.code === 'O2').id }];
+  const z = D.bouwdelenZonderGis(kn, objecten);
+  assert.deepEqual(z.metXY.map((x) => x.knoop.code), ['B1', 'B3']);
+  assert.deepEqual(z.zonderXY.map((k) => k.code), ['B2']);
+  assert.equal(z.gedekt, 1);
+  const p = D.xyPunten({ knopen: kn, objecten, projectId: 'p', nu: 't' });
+  assert.equal(p.nieuw.length, 2);
+  assert.equal(p.nieuw[0].decomp, b('B1').id);
+  assert.equal(p.nieuw[0].decompXY, true);
+  assert.match(p.nieuw[0].locatie, /Brug/);
+  // Opnieuw: niets nieuw; B1 krijgt een GIS-vlak → punt weg
+  const alles = [...objecten, ...p.nieuw];
+  assert.equal(D.xyPunten({ knopen: kn, objecten: alles, projectId: 'p' }).nieuw.length, 0);
+  const p2 = D.xyPunten({ knopen: kn, objecten: [...alles, { id: 'h', code: 'H', decomp: b('B1').id }], projectId: 'p' });
+  assert.deepEqual(p2.weg.map((o) => o.decomp), [b('B1').id]);
+});

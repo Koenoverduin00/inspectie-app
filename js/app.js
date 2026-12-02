@@ -512,9 +512,10 @@ async function laadAlles() {
 
 function objectStatus(object, inspecties) {
   // Een GIS-object dat aan een bouwdeel is gekoppeld, telt ook inspecties mee die dat bouwdeel scoorden.
-  const bd = object.decomp && decompIndex()?.perId.get(object.decomp)?.niveau === 'bouwdeel' ? object.decomp : null;
-  const dekt = (i) => i.objectId === object.id || (bd && (i.bouwdelen ?? []).some((b) => b.id === bd && !b.nietGeinspecteerd));
-  const conditieVan = (i) => (TY.oordeelVan(i) ? null : D.perBouwdeel(i) ? (bd ? laatsteScores(inspecties).get(bd)?.score ?? null : null) : inspectieScore(i));
+  const bds = D.knoopIdsVan(object).filter((id) => decompIndex()?.perId.get(id)?.niveau === 'bouwdeel');
+  const bd = bds.length ? bds : null;
+  const dekt = (i) => i.objectId === object.id || (bd && (i.bouwdelen ?? []).some((b) => bd.includes(b.id) && !b.nietGeinspecteerd));
+  const conditieVan = (i) => (TY.oordeelVan(i) ? null : D.perBouwdeel(i) ? (bd ? Math.max(0, ...bd.map((id) => laatsteScores(inspecties).get(id)?.score ?? 0)) || null : null) : inspectieScore(i));
   const laatste = inspecties
     .filter((i) => dekt(i) && i.status === 'afgerond')
     .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
@@ -557,8 +558,7 @@ function laatsteScores(inspecties) {
 }
 /** De bouwdelen die bij een GIS-object horen: het bouwdeel zelf, of alle bouwdelen onder het element/object. */
 function bouwdelenVanObject(o, idx = decompIndex()) {
-  if (!idx || !o?.decomp || !idx.perId.has(o.decomp)) return [];
-  return D.bouwdelenOnder(idx, o.decomp);
+  return D.bouwdelenVanObject(idx, o);
 }
 const NIVEAU_KLEUR = { systeemdeel: '#b0417a', object: '#7d5ba6', element: '#c27c1e', bouwdeel: '#2f8f5b' };
 /** "Objectcode = GIS-code (bouwdelen)" – leesbare beschrijving van een koppelinstelling. */
@@ -950,19 +950,18 @@ async function decompositiePagina(_, q) {
   let voorbeeld = null;
   let bewerk = null; // { modus: 'bewerk', id } | { modus: 'nieuw', ouder }
 
-  const gekoppeld = () => {
-    const m = new Map();
-    for (const o of objecten) if (o.decomp && idx.perId.has(o.decomp)) m.set(o.decomp, [...(m.get(o.decomp) ?? []), o]);
-    return m;
-  };
+  const gekoppeld = () => D.objectenPerKnoop(objecten, idx);
+  const ids = (o) => D.knoopIdsVan(o).filter((id) => idx.perId.has(id));
+  let koppelModus = false; // handmatig GIS-vlakken aan het gekozen onderdeel koppelen via de kaart
   const onderGekozen = () => new Set(gekozen ? [gekozen, ...alleOnder(gekozen)] : []);
   const alleOnder = (id) => (idx.kinderen.get(id) ?? []).flatMap((k) => [k.id, ...alleOnder(k.id)]);
   const kleurVan = (o) => {
-    const k = o.decomp ? idx.perId.get(o.decomp) : null;
-    if (!k) return '#b4bcc4';
-    if (o.decomp === gekozen) return '#1f6feb';
-    if (gekozen && onderGekozen().has(o.decomp)) return '#7fb0ff';
-    return NIVEAU_KLEUR[k.niveau];
+    const l = ids(o);
+    if (!l.length) return '#b4bcc4';
+    if (l.includes(gekozen)) return '#1f6feb';
+    if (gekozen && l.some((id) => onderGekozen().has(id))) return '#7fb0ff';
+    if (o.decompXY) return '#c2185b';
+    return NIVEAU_KLEUR[idx.perId.get(l[0]).niveau];
   };
   const bewaarProject = async (decompositie) => {
     const p = await actiefProject();
@@ -977,12 +976,25 @@ async function decompositiePagina(_, q) {
     const lijst = [];
     for (const [oid, kid] of wijzigingen) {
       const o = objecten.find((x) => x.id === oid);
-      if (!o || (o.decomp ?? '') === kid) continue;
-      o.decomp = kid;
+      if (!o) continue;
+      const v = D.koppelVelden(kid);
+      if (D.knoopIdsVan(o).join() === D.knoopIdsVan(v).join()) continue;
+      Object.assign(o, v);
       lijst.push({ ...o, gewijzigd: nu });
     }
     if (lijst.length) await db.bewaarVeel('objecten', lijst);
     return lijst.length;
+  };
+  // Bouwdelen zonder GIS-vlak (ook niet via een element of object erboven) als punt op hun x/y-coördinaten.
+  const zetXYPunten = async () => {
+    const r = D.xyPunten({ knopen, objecten, projectId: projectId() });
+    if (r.nieuw.length || r.bijgewerkt.length) await db.bewaarVeel('objecten', [...r.nieuw, ...r.bijgewerkt]);
+    if (r.weg.length) await db.verwijderVeel('objecten', r.weg.map((o) => o.id));
+    const weg = new Set(r.weg.map((o) => o.id));
+    for (const o of r.bijgewerkt) { const i = objecten.findIndex((x) => x.id === o.id); if (i >= 0) objecten[i] = o; }
+    objecten.push(...r.nieuw);
+    for (let i = objecten.length - 1; i >= 0; i -= 1) if (weg.has(objecten[i].id)) objecten.splice(i, 1);
+    return { nieuw: r.nieuw.length, bijgewerkt: r.bijgewerkt.length, weg: r.weg.length };
   };
 
   const t = () => D.telling(knopen);
@@ -1011,7 +1023,8 @@ async function decompositiePagina(_, q) {
         anders kunnen gegevens niet worden bijgewerkt of ingelezen.${project.decompositie?.kolommen?.length ? ` Kolommen: ${project.decompositie.kolommen.map((k) => `<code>${esc(k)}</code>`).join(' ')}` : ''}
         Bij het bijwerken kies je welke code hetzelfde is gebleven; daarop worden de onderdelen herkend.</small></p>
       <p class="decompkolommen"><small>${I.kaart} <strong>Koppeling met GIS:</strong> ${esc(koppelTekst(project.decompositie?.koppeling ?? D.STANDAARD_KOPPELING))}.
-        De koppeling wordt alleen bij het inlezen gemaakt. Wil je haar aanpassen, lees het bestand dan opnieuw in en kies een andere kolom.</small></p>
+        Een GIS-vlak mag aan meer onderdelen hangen. Aanpassen kan bij het opnieuw inlezen, of met de hand: kies links een onderdeel en daarna <strong>Koppelen op de kaart</strong>.</small></p>
+      <div class="decompkolommen" id="d-xy"></div>
       ${project.decompositie?.systeemdeelKolom?.kolom ? `<p class="decompkolommen"><small>${I.lijst} <strong>Systeemdelen:</strong> ${project.decompositie.systeemdeelKolom.kolom === '-' ? 'geen'
     : `uit de kolom <code>${esc(project.decompositie.systeemdeelKolom.kolom)}</code>${project.decompositie.systeemdeelKolom.naam ? `, naam uit <code>${esc(project.decompositie.systeemdeelKolom.naam)}</code>` : ''}`}. Aanpassen doe je bij het opnieuw inlezen.</small></p>` : ''}
     </section>
@@ -1025,7 +1038,7 @@ async function decompositiePagina(_, q) {
       <div>
         <section class="kaart" id="d-selectie"></section>
         <section class="kaart" style="padding:.5rem">
-          <div class="kaartlegenda"><span style="--k:#1f6feb">gekozen</span><span style="--k:#7fb0ff">eronder</span>
+          <div class="kaartlegenda"><span style="--k:#1f6feb">gekozen</span><span style="--k:#7fb0ff">eronder</span><span style="--k:#c2185b">punt op x/y</span>
             <span style="--k:${NIVEAU_KLEUR.systeemdeel}">systeemdeel</span><span style="--k:${NIVEAU_KLEUR.object}">object</span><span style="--k:${NIVEAU_KLEUR.element}">element</span>
             <span style="--k:${NIVEAU_KLEUR.bouwdeel}">bouwdeel</span><span style="--k:#b4bcc4">niet gekoppeld</span></div>
           ${metGeom.length ? '<div id="d-kaart" class="kaartvlak" style="height:520px"></div>' : '<p class="leeg">Nog geen GIS-objecten in dit project. Laad eerst een GIS-bestand in via Kaart & GIS.</p>'}
@@ -1047,7 +1060,8 @@ async function decompositiePagina(_, q) {
       <p><strong>Let op:</strong> gebruik bij elke volgende levering precies dezelfde kolomnamen als in het eerste bestand. Alleen dan kan de app gegevens
         bijwerken en nieuwe onderdelen inlezen. Geef elk onderdeel een vaste code: daarop herkent de app het onderdeel bij een nieuwe levering.</p>
       <p>Bij het inlezen kies je welke kolom uit het GIS-bestand overeenkomt met welke kolom uit de decompositie; daarop worden de GIS-vlakken gekoppeld.
-        De koppeling wordt alleen bij het inlezen gemaakt, niet op de kaart.</p>
+        Een GIS-vlak mag aan meer onderdelen hangen, en je kunt koppelingen daarna met de hand op de kaart aanpassen. De voorkeur blijft één op één.</p>
+      <p>Bouwdelen die aan geen enkel GIS-vlak hangen, worden op hun <strong>x/y-coördinaten</strong> (kolommen <em>X</em> en <em>Y</em> in RD, of <em>lat</em>/<em>lon</em>) als punt op de kaart gezet.</p>
     </section>`}`;
 
   const tekenBoom = () => {
@@ -1079,7 +1093,7 @@ async function decompositiePagina(_, q) {
     };
     const top = (idx.kinderen.get(null) ?? []).filter((k) => !zichtbaar || zichtbaar.has(k.id));
     el.innerHTML = top.length ? `<ul class="dk-boom">${top.map(rij).join('')}</ul>` : '<p class="leeg">Niets gevonden.</p>';
-    const aantal = objecten.filter((o) => o.decomp && idx.perId.has(o.decomp)).length;
+    const aantal = objecten.filter((o) => ids(o).length).length;
     const tel = app.querySelector('#d-gekoppeld');
     if (tel) tel.textContent = `${aantal} / ${objecten.length}`;
   };
@@ -1119,14 +1133,14 @@ async function decompositiePagina(_, q) {
     }
     if (!k) {
       el.innerHTML = `<p style="margin:0">${I.punaise} <strong>Kies links een systeemdeel, object, element of bouwdeel.</strong> De kaart toont dan alleen de GIS-vlakken
-        die daar (hiërarchisch) onder hangen. De koppeling met GIS pas je aan door de decompositie opnieuw in te lezen.</p>`;
+        die daar (hiërarchisch) onder hangen. Koppelen of ontkoppelen kan daarna met de hand op de kaart, of door de decompositie opnieuw in te lezen.</p>`;
       return;
     }
     const g = gekoppeld();
     const eigen = g.get(k.id) ?? [];
     const onder = alleOnder(k.id).flatMap((id) => (g.get(id) ?? []).map((o) => [o, idx.perId.get(id)]));
     const bd = D.bouwdelenOnder(idx, k.id);
-    const objKnop = (o) => `<button type="button" class="linkknop" data-zoom="${esc(o.id)}">${esc(o.code)}${o.naam && o.naam !== o.code ? ` – ${esc(o.naam)}` : ''}</button>`;
+    const objKnop = (o) => `<button type="button" class="linkknop" data-zoom="${esc(o.id)}">${esc(o.code)}${o.naam && o.naam !== o.code ? ` – ${esc(o.naam)}` : ''}</button>${o.decompXY ? ' <small class="zacht">(punt op x/y)</small>' : ''}${ids(o).length > 1 ? ` <small class="zacht">(+${ids(o).length - 1} ander onderdeel)</small>` : ''}`;
     const s = k.niveau === 'bouwdeel' ? scores.get(k.id) : null;
     el.innerHTML = `
       <p style="margin:0 0 .25rem"><small>${D.pad(idx, k.id).slice(0, -1).map(knoopNaam).join(' › ') || 'Hoogste niveau'}</small></p>
@@ -1142,16 +1156,19 @@ async function decompositiePagina(_, q) {
       ${Object.keys(k.kenmerken ?? {}).length ? `<details class="knoopkenmerken"><summary><small>Alle kolommen uit het bestand (${Object.keys(k.kenmerken).length})</small></summary>
         <dl class="gegevens">${Object.entries(k.kenmerken).map(([h, v]) => `<dt>${esc(h)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></details>` : ''}
       <h3 style="margin:.75rem 0 .25rem">Op de kaart (${eigen.length + onder.length} GIS-object${eigen.length + onder.length === 1 ? '' : 'en'})</h3>
-      ${eigen.length ? `<p style="margin:.25rem 0 0"><small>Direct gekoppeld:</small></p><ul class="dk-objecten">${eigen.map((o) => `<li>${objKnop(o)}</li>`).join('')}</ul>` : ''}
+      ${metGeom.length ? `<div class="dk-koppelbalk${koppelModus ? ' actief' : ''}"><button type="button" class="knop klein ${koppelModus ? 'primair' : ''}" data-actie="koppelmodus">${I.kaart} ${koppelModus ? 'Klaar met koppelen' : 'Koppelen op de kaart'}</button>
+        <small>${koppelModus ? `Klik op de kaart op een GIS-vlak en kies <strong>Koppelen</strong> of <strong>Ontkoppelen</strong>. Een vlak mag aan meer onderdelen hangen.` : 'GIS-vlakken met de hand aan dit onderdeel koppelen of ervan losmaken.'}</small></div>` : ''}
+      ${eigen.length ? `<p style="margin:.25rem 0 0"><small>Direct gekoppeld:</small></p><ul class="dk-objecten">${eigen.map((o) => `<li>${objKnop(o)}${o.decompXY ? '' : ` <button type="button" class="linkknop gevaar" data-ontkoppel="${esc(o.id)}" title="Ontkoppelen van dit onderdeel">${I.kruis}</button>`}</li>`).join('')}</ul>` : ''}
       ${onder.length ? `<details ${onder.length <= 15 ? 'open' : ''}><summary><small>Gekoppeld aan onderdelen eronder (${onder.length})</small></summary>
         <ul class="dk-objecten">${onder.slice(0, 300).map(([o, kn]) => `<li>${objKnop(o)} <small class="zacht">${niveauChip(kn.niveau)} ${esc(kn.naam)}</small></li>`).join('')}</ul>
         ${onder.length > 300 ? `<p><small>+ ${onder.length - 300} meer</small></p>` : ''}</details>` : ''}
-      ${eigen.length + onder.length ? '' : '<p class="leeg" style="margin:0">Hieronder hangen geen GIS-objecten. De koppeling maak je bij het inlezen van de decompositie.</p>'}`;
+      ${eigen.length + onder.length ? '' : `<p class="leeg" style="margin:0">Hieronder hangen geen GIS-objecten.${k.niveau === 'bouwdeel' ? (D.knoopPositie(k) ? ' Dit bouwdeel heeft x/y-coördinaten en staat als punt op de kaart.' : ' Dit bouwdeel heeft ook geen x/y-coördinaten, dus het staat niet op de kaart.') : ''} Koppel met de hand via <strong>Koppelen op de kaart</strong>.</p>`}`;
   };
 
   const kies = (id) => {
     gekozen = id;
     bewerk = null;
+    if (!id) koppelModus = false;
     if (id) openPad(id);
     tekenBoom();
     tekenSelectie();
@@ -1163,8 +1180,9 @@ async function decompositiePagina(_, q) {
     kaartObj.herkleur();
     if (!gekozen) { kaartObj.toon(metGeom.map((o) => o.id), { inzoomen }); return; }
     const onder = onderGekozen();
-    const ids = metGeom.filter((o) => onder.has(o.decomp)).map((o) => o.id);
-    kaartObj.toon(ids, { inzoomen: inzoomen && ids.length > 0 });
+    // In koppelmodus alle vlakken tonen, zodat je ook nog niet gekoppelde vlakken kunt aanklikken.
+    const zicht = koppelModus ? metGeom.map((o) => o.id) : metGeom.filter((o) => ids(o).some((id) => onder.has(id))).map((o) => o.id);
+    kaartObj.toon(zicht, { inzoomen: inzoomen && zicht.length > 0 });
   };
 
 
@@ -1198,8 +1216,8 @@ async function decompositiePagina(_, q) {
     if (bijwerk && res.knopen.length && !geblokkeerd) r = D.bijwerken(knopen, res.knopen, vb.sleutel);
     const nieuweKnopen = r ? r.knopen : res.knopen;
     const nieuweIds = new Set(nieuweKnopen.map((k) => k.id));
-    const vervallenObj = objecten.filter((o) => o.decomp && !nieuweIds.has(o.decomp));
-    const basisObjecten = objecten.map((o) => (o.decomp && !nieuweIds.has(o.decomp) ? { ...o, decomp: '' } : o));
+    const vervallenObj = objecten.filter((o) => D.knoopIdsVan(o).some((id) => !nieuweIds.has(id)));
+    const basisObjecten = objecten.map((o) => (D.knoopIdsVan(o).some((id) => !nieuweIds.has(id)) ? { ...o, ...D.koppelVelden(D.knoopIdsVan(o).filter((id) => nieuweIds.has(id))) } : o));
     const verlorenScores = r ? r.vervallen.filter((k) => scores.has(k.id)).length : 0;
     Object.assign(vb, { r, nieuweKnopen, vervallenObj, basisObjecten });
     const telMatch = (s) => D.bijwerken(knopen, res.knopen, s).knopen.length - D.bijwerken(knopen, res.knopen, s).toegevoegd.length;
@@ -1258,14 +1276,15 @@ async function decompositiePagina(_, q) {
     const over = el.querySelector('#d-overnemen');
     if (over) over.onclick = async () => {
       if (vb.vervallenObj.length && !(await bevestig(`${vb.vervallenObj.length} GIS-koppeling(en) vervallen omdat het onderdeel niet meer in het bestand staat. Doorgaan?`))) return;
-      const koppeling = { kolom: kp.kolom, veld: kp.veld, niveau: kp.niveau, laag: kp.laag };
+      const koppeling = { kolom: kp.kolom, veld: kp.veld, niveau: kp.niveau, laag: kp.laag, meerdere: kp.meerdere };
       const auto = koppelRes?.wijzigingen ?? new Map();
       await bewaarProject({ knopen: vb.nieuweKnopen, bestand: vb.bestand, op: new Date().toISOString(), kolommen: project.decompositie?.kolommen?.length ? project.decompositie.kolommen : res.kop, sleutel: vb.sleutel, koppeling, systeemdeelKolom: vb.sd,
         ...(project.decompositie?.definitief ? { definitief: project.decompositie.definitief, versies: project.decompositie.versies ?? [] } : {}) });
-      const w = new Map(vb.vervallenObj.map((o) => [o.id, '']));
+      const w = new Map(vb.vervallenObj.map((o) => [o.id, D.knoopIdsVan(o).filter((id) => vb.nieuweKnopen.some((k) => k.id === id))]));
       for (const [oid, kid] of auto) w.set(oid, kid);
       const n = await bewaarKoppelingen(w);
-      melding(`Decompositie ${bijwerk ? 'bijgewerkt' : 'overgenomen'}${n ? ` · ${n} koppeling${n === 1 ? '' : 'en'} bijgewerkt` : ''}`);
+      const xy = vb.xyIntekenen !== false ? await zetXYPunten() : null;
+      melding(`Decompositie ${bijwerk ? 'bijgewerkt' : 'overgenomen'}${n ? ` · ${n} koppeling${n === 1 ? '' : 'en'} bijgewerkt` : ''}${xy?.nieuw ? ` · ${xy.nieuw} bouwde${xy.nieuw === 1 ? 'el' : 'len'} op x/y ingetekend` : ''}`);
       decompositiePagina(_, q);
     };
   };
@@ -1300,7 +1319,7 @@ async function decompositiePagina(_, q) {
   });
   // Koppelen op kolom, alleen bij het inlezen: zelf kiezen welke GIS-kolom overeenkomt met welk veld van de (nieuwe) decompositie.
   const lagen = await inProject('lagen');
-  let kp = { ...D.STANDAARD_KOPPELING, overschrijven: false, ...(project.decompositie?.koppeling ?? {}) };
+  let kp = { ...D.STANDAARD_KOPPELING, overschrijven: false, meerdere: true, ...(project.decompositie?.koppeling ?? {}) };
   let koppelRes = null;
   const tekenKoppel = () => {
     const el = app.querySelector('#d-vb-koppel');
@@ -1318,11 +1337,12 @@ async function decompositiePagina(_, q) {
     const r = koppelRes;
     const tegel = (n, l, k = '') => `<span class="tegel ${k}"><strong>${n}</strong><span>${l}</span></span>`;
     const regel = (x) => `<tr><td><code>${esc(D.gisWaarde(x.object, kp.kolom))}</code></td><td>${esc(x.object.code)}${x.object.naam && x.object.naam !== x.object.code ? ` – ${esc(x.object.naam)}` : ''}</td>
-      <td>${niveauChip(x.knoop.niveau)} ${knoopNaam(x.knoop)}</td><td>${x.was ? `<small>was: ${knoopNaam(x.was)}</small>` : ''}</td></tr>`;
+      <td>${(x.knopen ?? [x.knoop]).map((k) => `${niveauChip(k.niveau)} ${knoopNaam(k)}`).join('<br>')}</td><td>${x.was ? `<small>was: ${knoopNaam(x.was)}</small>` : ''}</td></tr>`;
     el.innerHTML = `
       <h3 style="margin:.75rem 0 .25rem">${I.kaart} GIS-vlakken koppelen</h3>
       <p style="margin:.1rem 0 .75rem"><small>Kies welke kolom uit het GIS-bestand overeenkomt met welke kolom uit de decompositie (hoofdletters, spaties en streepjes tellen niet mee).
-        De koppeling wordt alleen hier, bij het inlezen, gemaakt en pas toegepast na <strong>Overnemen</strong>. De keuze wordt onthouden voor een volgende levering.</small></p>
+        De koppeling wordt toegepast na <strong>Overnemen</strong> en de keuze wordt onthouden voor een volgende levering. Daarna kun je per onderdeel nog met de hand koppelen op de kaart.
+        Voorkeur: één GIS-vlak per bouwdeel.</small></p>
       <div class="koppelregel">
         <label>Laag<select data-kpv="laag"><option value="">Alle lagen</option>${lagen.map((l) => optie(l.id, l.naam, kp.laag)).join('')}${objecten.some((o) => !o.laagId) ? optie('-', 'Losse objecten', kp.laag) : ''}</select></label>
         <label>GIS-kolom<select data-kpv="kolom">${optie('code', 'Objectcode', kp.kolom)}${optie('naam', 'Naam', kp.kolom)}
@@ -1335,24 +1355,35 @@ async function decompositiePagina(_, q) {
           <small>bijv. ${decVb}</small></label>
         <label>Niveau<select data-kpv="niveau">${optie('', 'Alle niveaus', kp.niveau)}${D.NIVEAUS.map((n) => optie(n, D.NIVEAU_LABEL[n], kp.niveau)).join('')}</select></label>
         <label class="vink"><input type="checkbox" data-kpv="overschrijven" ${kp.overschrijven ? 'checked' : ''}><span>Bestaande koppelingen overschrijven</span></label>
+        <label class="vink"><input type="checkbox" data-kpv="meerdere" ${kp.meerdere ? 'checked' : ''}><span>Meer onderdelen per GIS-vlak toestaan<small>Komt een waarde vaker voor in de decompositie, dan hangt het vlak aan al die onderdelen.</small></span></label>
       </div>
       <div class="tegels" style="margin:.75rem 0">
         ${tegel(r.nieuw.length, 'worden gekoppeld', r.nieuw.length ? 'goed' : '')}${tegel(r.alGoed, 'staan al goed')}
         ${tegel(r.anders.length, 'al anders gekoppeld', r.anders.length ? 'let' : '')}${tegel(r.zonderMatch.length, 'geen match', r.zonderMatch.length ? 'let' : '')}
-        ${tegel(r.dubbel.length, 'dubbele waarden', r.dubbel.length ? 'slecht' : '')}${tegel(r.knopenZonderGis.length, 'onderdelen zonder GIS-vlak')}</div>
+        ${kp.meerdere ? tegel(r.meervoudig.length, 'vlakken aan meer onderdelen', r.meervoudig.length ? 'let' : '') : tegel(r.dubbel.length, 'dubbele waarden', r.dubbel.length ? 'slecht' : '')}${tegel(r.knopenZonderGis.length, 'onderdelen zonder GIS-vlak')}</div>
+      ${(() => {
+    const na = objecten.map((o) => (r.wijzigingen.has(o.id) ? { ...o, ...D.koppelVelden(r.wijzigingen.get(o.id)) } : o));
+    const z = D.bouwdelenZonderGis(knopen, na);
+    if (!z.metXY.length && !z.zonderXY.length) return '<p><small>Elk bouwdeel hangt (via zichzelf of erboven) aan een GIS-vlak. Voorkeur: één op één.</small></p>';
+    return `<label class="vink"><input type="checkbox" id="d-xy-teken" ${voorbeeld.xyIntekenen !== false ? 'checked' : ''}><span><strong>${z.metXY.length} bouwde${z.metXY.length === 1 ? 'el' : 'len'} zonder GIS-vlak op x/y intekenen</strong>
+      <small>Als punt op de kaart, zodat ze in werkpakketten en inspecties te kiezen zijn.${z.zonderXY.length ? ` <span class="fouttekst">${z.zonderXY.length} bouwde${z.zonderXY.length === 1 ? 'el heeft' : 'len hebben'} geen GIS-vlak en geen x/y</span> (kolommen X en Y, of lat/lon).` : ''}</small></span></label>`;
+  })()}
+      ${r.meervoudig.length ? `<details><summary>${r.meervoudig.length} GIS-vla${r.meervoudig.length === 1 ? 'k hangt' : 'kken hangen'} aan meer dan één onderdeel</summary>
+        <ul>${r.meervoudig.slice(0, 30).map((m) => `<li><small><code>${esc(m.object.code)}</code>: ${m.knopen.map(knoopNaam).join(', ')}</small></li>`).join('')}</ul></details>` : ''}
       ${r.nieuw.length ? `<div class="tabelhouder" style="max-height:280px;overflow:auto"><table><thead><tr><th>Waarde</th><th>GIS-object</th><th>Wordt gekoppeld aan</th><th></th></tr></thead>
         <tbody>${r.nieuw.slice(0, 200).map(regel).join('')}</tbody></table></div>${r.nieuw.length > 200 ? `<p><small>+ ${r.nieuw.length - 200} meer</small></p>` : ''}` : ''}
       ${r.anders.length ? `<details><summary>${r.anders.length} al aan een ander onderdeel gekoppeld${kp.overschrijven ? '' : ' (vink "overschrijven" aan om ze te verplaatsen)'}</summary>
         <div class="tabelhouder"><table><tbody>${r.anders.slice(0, 100).map(regel).join('')}</tbody></table></div></details>` : ''}
       ${r.zonderMatch.length ? `<details><summary>${r.zonderMatch.length} GIS-object${r.zonderMatch.length === 1 ? '' : 'en'} zonder match</summary>
         <p><small>${r.zonderMatch.slice(0, 60).map((o) => `<code>${esc(D.gisWaarde(o, kp.kolom))}</code>`).join(' ')}${r.zonderMatch.length > 60 ? ' …' : ''}</small></p></details>` : ''}
-      ${r.dubbel.length ? `<details><summary>${r.dubbel.length} waarde${r.dubbel.length === 1 ? '' : 'n'} komen in de decompositie meer dan eens voor (niet gekoppeld)</summary>
+      ${r.dubbel.length && !kp.meerdere ? `<details><summary>${r.dubbel.length} waarde${r.dubbel.length === 1 ? '' : 'n'} komen in de decompositie meer dan eens voor (niet gekoppeld)</summary>
         <ul>${r.dubbel.slice(0, 30).map((d) => `<li><small><code>${esc(d.waarde)}</code>: ${d.knopen.map(knoopNaam).join(', ')}</small></li>`).join('')}</ul></details>` : ''}
       ${r.knopenZonderGis.length ? `<details><summary>${r.knopenZonderGis.length} onderde${r.knopenZonderGis.length === 1 ? 'el heeft' : 'len hebben'} (nog) geen GIS-vlak</summary>
         <p><small>${r.knopenZonderGis.slice(0, 60).map(knoopNaam).join(' · ')}${r.knopenZonderGis.length > 60 ? ' …' : ''}</small></p></details>` : ''}
       ${r.zonderWaarde ? `<p><small>${r.zonderWaarde} GIS-object${r.zonderWaarde === 1 ? ' heeft' : 'en hebben'} geen waarde in deze kolom.</small></p>` : ''}`;
   };
   app.querySelector('#d-voorbeeld').addEventListener('change', (e) => {
+    if (e.target.id === 'd-xy-teken') { voorbeeld.xyIntekenen = e.target.checked; return; }
     const v = e.target.dataset.kpv;
     if (!v) return;
     kp = { ...kp, [v]: e.target.type === 'checkbox' ? e.target.checked : e.target.value };
@@ -1388,8 +1419,9 @@ async function decompositiePagina(_, q) {
   tekenVersie();
   app.querySelector('#d-wis')?.addEventListener('click', async () => {
     if (!(await bevestig(`De decompositie en alle koppelingen met GIS-objecten verwijderen?${project.decompositie?.definitief ? ' Ook de definitieve versies vervallen; werkpakketten houden hun objecten.' : ''} Afgeronde inspecties behouden hun bouwdeelscores.`))) return;
-    await bewaarKoppelingen(new Map(objecten.filter((o) => o.decomp).map((o) => [o.id, ''])));
+    await bewaarKoppelingen(new Map(objecten.filter((o) => D.knoopIdsVan(o).length).map((o) => [o.id, ''])));
     await bewaarProject(null);
+    await zetXYPunten();
     melding('Decompositie verwijderd');
     decompositiePagina(_, q);
   });
@@ -1412,6 +1444,7 @@ async function decompositiePagina(_, q) {
     const a = app.querySelector('#d-aangepast');
     if (a) a.textContent = ` · handmatig aangepast ${datumNL(vandaag())}`;
     kaartObj?.herkleur();
+    tekenXY();
     tekenBoom();
     tekenSelectie();
   };
@@ -1446,17 +1479,30 @@ async function decompositiePagina(_, q) {
   app.querySelector('#d-selectie')?.addEventListener('click', async (e) => {
     const actie = e.target.closest('[data-actie]')?.dataset.actie;
     if (actie === 'annuleer') { bewerk = null; return tekenSelectie(); }
+    if (actie === 'koppelmodus') { koppelModus = !koppelModus; tekenSelectie(); toonOpKaart(koppelModus); return; }
+    const ok = e.target.closest('[data-ontkoppel]');
+    if (ok) {
+      const o = objecten.find((x) => x.id === ok.dataset.ontkoppel);
+      await bewaarKoppelingen(new Map([[o.id, D.knoopIdsVan(o).filter((id) => id !== gekozen)]]));
+      melding(`${o.code} ontkoppeld`);
+      const xy = await zetXYPunten();
+      if (xy.nieuw || xy.weg) return decompositiePagina(_, q);
+      naWijziging();
+      toonOpKaart(false);
+      return;
+    }
     if (actie === 'bewerk') { bewerk = { modus: 'bewerk', id: gekozen }; return tekenSelectie(); }
     if (actie === 'kind') { bewerk = { modus: 'nieuw', ouder: gekozen }; return tekenSelectie(); }
     if (actie === 'verwijder') {
       const k = idx.perId.get(gekozen);
       const { knopen: rest, weg } = D.verwijderKnoop(knopen, gekozen);
-      const los = objecten.filter((o) => weg.has(o.decomp));
+      const los = objecten.filter((o) => D.knoopIdsVan(o).some((id) => weg.has(id)));
       const metScore = [...weg].filter((id) => scores.has(id)).length;
       if (!(await bevestig(`${D.NIVEAU_LABEL[k.niveau]} "${k.naam}" verwijderen${weg.size > 1 ? `, met ${weg.size - 1} onderdeel/onderdelen eronder` : ''}?`
         + `${los.length ? `\n${los.length} GIS-koppeling(en) vervallen.` : ''}${metScore ? `\n${metScore} bouwdeel/bouwdelen hebben een conditiescore; afgeronde inspecties blijven bewaard.` : ''}`))) return;
-      await bewaarKoppelingen(new Map(los.map((o) => [o.id, ''])));
+      await bewaarKoppelingen(new Map(los.map((o) => [o.id, D.knoopIdsVan(o).filter((id) => !weg.has(id))])));
       await bewaarKnopen(rest);
+      await zetXYPunten();
       gekozen = k.ouder && idx.perId.has(k.ouder) ? k.ouder : null;
       melding(`${k.naam} verwijderd`);
       return naWijziging();
@@ -1466,13 +1512,42 @@ async function decompositiePagina(_, q) {
   });
   // Alleen bekijken: de popup toont bij welk onderdeel een vlak hoort en kiest dat onderdeel.
   const kaartPopup = (o) => {
-    const kn = o.decomp ? idx.perId.get(o.decomp) : null;
+    const kns = ids(o).map((id) => idx.perId.get(id));
+    const k = gekozen ? idx.perId.get(gekozen) : null;
     const div = document.createElement('div');
-    div.innerHTML = `<strong>${esc(o.code)}</strong>${o.naam && o.naam !== o.code ? `<br>${esc(o.naam)}` : ''}<br>
-      ${kn ? `<small>${esc(D.padTekst(idx, kn.id))}</small><br><button type="button" class="knop klein" style="margin-top:.35rem">${niveauChip(kn.niveau)} Toon in decompositie</button>` : '<small class="zacht">Niet gekoppeld</small>'}`;
-    div.querySelector('button')?.addEventListener('click', () => { kaartObj?.map.closePopup(); kies(kn.id); });
+    div.innerHTML = `<strong>${esc(o.code)}</strong>${o.naam && o.naam !== o.code ? `<br>${esc(o.naam)}` : ''}${o.decompXY ? '<br><small class="zacht">Punt op x/y uit de decompositie</small>' : ''}<br>
+      ${kns.length ? kns.map((kn) => `<div class="dk-popupregel"><small>${esc(D.padTekst(idx, kn.id))}</small><br><button type="button" class="knop klein" data-toon="${esc(kn.id)}">${niveauChip(kn.niveau)} Toon</button></div>`).join('') : '<small class="zacht">Niet gekoppeld</small>'}
+      ${koppelModus && k && !o.decompXY ? `<button type="button" class="knop klein primair" data-wissel style="margin-top:.4rem">${ids(o).includes(k.id) ? `${I.kruis} Ontkoppelen van ${esc(k.code || k.naam)}` : `＋ Koppelen aan ${esc(k.code || k.naam)}`}</button>` : ''}`;
+    div.querySelectorAll('[data-toon]').forEach((b) => b.addEventListener('click', () => { kaartObj?.map.closePopup(); kies(b.dataset.toon); }));
+    div.querySelector('[data-wissel]')?.addEventListener('click', async () => {
+      kaartObj?.map.closePopup();
+      await bewaarKoppelingen(new Map([[o.id, D.knoopIdsVan(D.wisselKoppeling(o, k.id))]]));
+      melding(ids(o).includes(k.id) ? `${o.code} gekoppeld aan ${k.code || k.naam}` : `${o.code} ontkoppeld`);
+      const xy = await zetXYPunten();
+      if (xy.nieuw || xy.weg) return decompositiePagina(_, q);
+      naWijziging();
+      toonOpKaart(false);
+    });
     return div;
   };
+  const tekenXY = () => {
+    const el = app.querySelector('#d-xy');
+    if (!el) return;
+    const z = D.bouwdelenZonderGis(knopen, objecten);
+    const n = z.metXY.length + z.zonderXY.length;
+    const punten = objecten.filter((o) => o.decompXY).length;
+    el.innerHTML = `<small>${I.punaise} <strong>Bouwdelen zonder GIS-vlak:</strong> ${n ? `${n} van ${D.telling(knopen).bouwdeel}.
+      ${z.metXY.length ? `${z.metXY.length} met x/y-coördinaten${punten ? ` (${punten} als punt op de kaart)` : ''}` : ''}${z.metXY.length && z.zonderXY.length ? ', ' : ''}${z.zonderXY.length ? `<span class="fouttekst">${z.zonderXY.length} zonder x/y</span> (niet op de kaart)` : ''}.`
+    : 'geen; elk bouwdeel hangt (via zichzelf of erboven) aan een GIS-vlak.'}
+      ${z.metXY.length !== punten || objecten.some((o) => o.decompXY) ? ' <button type="button" class="linkknop" id="d-xy-bij">Punten bijwerken</button>' : ''}</small>
+      ${z.zonderXY.length ? `<details><summary><small>Bouwdelen zonder GIS-vlak en zonder x/y (${z.zonderXY.length})</small></summary><p><small>${z.zonderXY.slice(0, 80).map(knoopNaam).join(' · ')}${z.zonderXY.length > 80 ? ' …' : ''}</small></p></details>` : ''}`;
+    el.querySelector('#d-xy-bij')?.addEventListener('click', async () => {
+      const r = await zetXYPunten();
+      melding(r.nieuw + r.bijgewerkt + r.weg ? `Punten bijgewerkt: ${r.nieuw} nieuw, ${r.bijgewerkt} verplaatst, ${r.weg} weg` : 'Alle punten staan al goed');
+      decompositiePagina(_, q);
+    });
+  };
+  tekenXY();
   tekenBoom();
   tekenSelectie();
   const kaartEl = app.querySelector('#d-kaart');
@@ -2763,9 +2838,8 @@ function koppelObjectKeuze(root, objecten, { idVeld = 'f-object' } = {}) {
 /** Keuzevenster met tabbladen Zoeken / Kaart / Decompositie; geeft het gekozen object-id of null. */
 async function kiesObject(objecten, { modus = 'zoek', huidig = '' } = {}) {
   const idx = decompIndex();
-  const metDecomp = idx && objecten.some((x) => x.decomp && idx.perId.has(x.decomp));
-  const perKnoop = new Map();
-  if (metDecomp) for (const o of objecten) if (o.decomp && idx.perId.has(o.decomp)) perKnoop.set(o.decomp, [...(perKnoop.get(o.decomp) ?? []), o]);
+  const metDecomp = idx && objecten.some((x) => D.knoopIdsVan(x).some((id) => idx.perId.has(id)));
+  const perKnoop = metDecomp ? D.objectenPerKnoop(objecten, idx) : new Map();
   const d = document.createElement('dialog');
   d.className = 'dialoog objectkies';
   d.innerHTML = `<div class="paginakop" style="margin:0 0 .5rem"><h2 style="margin:0">Object kiezen</h2>
@@ -6035,8 +6109,9 @@ async function objectDetail(id) {
   const maatregelenOpen = alleMaatregelen(eigen, objectMap).filter((m) => m.gebrek.maatregelStatus !== 'uitgevoerd');
   const heeftLocatie = o.lat !== '' && o.lat != null && o.lng !== '' && o.lng != null;
   const dIdx = decompIndex();
-  const dKnoop = dIdx && o.decomp ? dIdx.perId.get(o.decomp) : null;
-  const dBouwdelen = dKnoop ? D.bouwdelenOnder(dIdx, dKnoop.id) : [];
+  const dKnopen = dIdx ? D.knoopIdsVan(o).map((x) => dIdx.perId.get(x)).filter(Boolean) : [];
+  const dKnoop = dKnopen[0] ?? null;
+  const dBouwdelen = dIdx ? D.bouwdelenVanObject(dIdx, o) : [];
 
   app.innerHTML = `
     <div class="paginakop">
@@ -6071,7 +6146,7 @@ async function objectDetail(id) {
           ${o.geometrie ? `<dt>GIS</dt><dd>${geometrieInfo(o)}${laag ? ` · laag ${magBeheren() ? `<a href="#/kaart">${esc(laag.naam)}</a>` : esc(laag.naam)}` : ''}</dd>` : ''}
           <dt>Coördinaten</dt><dd>${heeftLocatie ? `${esc(o.lat)}, ${esc(o.lng)} · <a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(o.lat)}&mlon=${encodeURIComponent(o.lng)}#map=18/${encodeURIComponent(o.lat)}/${encodeURIComponent(o.lng)}" target="_blank" rel="noopener">kaart</a>` : '–'}</dd>
           <dt>Status</dt><dd>${esc(o.status || '–')}</dd>
-          ${dIdx ? `<dt>Decompositie</dt><dd>${dKnoop ? `${niveauChip(dKnoop.niveau)} ${esc(D.padTekst(dIdx, dKnoop.id))}` : 'Niet gekoppeld'}
+          ${dIdx ? `<dt>Decompositie</dt><dd>${dKnopen.length ? dKnopen.map((k) => `${niveauChip(k.niveau)} ${esc(D.padTekst(dIdx, k.id))}`).join('<br>') : 'Niet gekoppeld'}${o.decompXY ? ' <small class="zacht">(punt op x/y uit de decompositie)</small>' : ''}
             ${dKnoop && magBeheren() && !isMobiel() ? ` · <a href="#/decompositie?object=${encodeURIComponent(id)}">bekijken</a>` : ''}</dd>` : ''}
         </dl>
         ${o.notities ? `<h3 style="margin-top:1rem">Notities</h3><p style="white-space:pre-wrap">${esc(o.notities)}</p>` : ''}
@@ -17068,7 +17143,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
   const objOnder = new Map();
   if (decBoom) {
     const perKnoop = new Map();
-    for (const o of objecten) if (o.decomp && decIdx.perId.has(o.decomp)) perKnoop.set(o.decomp, [...(perKnoop.get(o.decomp) ?? []), o.id]);
+    for (const o of objecten) for (const id of D.knoopIdsVan(o)) if (decIdx.perId.has(id)) perKnoop.set(id, [...(perKnoop.get(id) ?? []), o.id]);
     const verzamel = (k) => {
       const ids = [...(perKnoop.get(k.id) ?? []), ...(decIdx.kinderen.get(k.id) ?? []).flatMap(verzamel)];
       objOnder.set(k.id, ids);
@@ -17140,7 +17215,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     const toonKeuze = $('#z-toon').value;
     const inDecomp = decFilter ? D.deelboom(decIdx, decFilter) : null;
     zichtbaar = filterObjecten(objecten, filters(), { status })
-      .filter((o) => !inDecomp || inDecomp.has(o.decomp))
+      .filter((o) => !inDecomp || D.knoopIdsVan(o).some((id) => inDecomp.has(id)))
       .filter((o) => (toonKeuze === 'in' ? gekozen.has(o.id) : toonKeuze === 'uit' ? !gekozen.has(o.id) : true));
     tekenDecomp();
     const max = 500;
