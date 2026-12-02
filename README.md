@@ -1039,6 +1039,19 @@ staan drie knoppen in plaats van een lange keuzelijst:
 
 Binnen een werkpakket zie je alleen de objecten van dat pakket.
 
+## Werksoorten per project
+
+Bij het inrichten (stappenplan, stap **Werksoorten vaststellen**, of Instellingen → **Werksoorten**) stel je de keuzelijst
+"soort werk" voor het project vast. Je begint met de standaardlijst (Klein onderhoud, Reparatie, Reiniging, Groenonderhoud,
+Conserveren / schilderen, Vervangen onderdeel, Voegen / kitwerk, Afwatering vrijmaken, Graffiti verwijderen, Storing verholpen,
+Calamiteit / noodmaatregel, Overig); "Afzetting / verkeersmaatregel" staat er niet meer in. Toevoegen, weghalen, volgorde en
+hernoemen kan; per soort zie je hoe vaak hij al gebruikt is. Hernoemen past werkpakketten (rondes, afroep) en formuliervelden
+("alleen bij") mee aan; eerdere registraties houden de soort waarmee ze zijn vastgelegd en blijven filterbaar.
+
+Waar je de werksoorten terugziet (zo werken ze als snelle filter): het werkformulier (pc en telefoon), werkpakketten/rondes/afroepen,
+het filter in de lijst Werkzaamheden, het dashboard (per werksoort en het kaartblok), extra formuliervelden, object overslaan
+("verkeerde onderhoudsactiviteit") en de Excel-exports. Logica: `js/werksoorten.js`; projectveld `werksoorten` (lijst met namen).
+
 ## Eigen dashboard
 
 Op het dashboard (pc) kiest iedereen zelf wat hij ziet: **Dashboard aanpassen**. Blokken toevoegen of weghalen, de volgorde bepalen

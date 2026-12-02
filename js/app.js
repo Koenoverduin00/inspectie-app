@@ -43,6 +43,7 @@ import * as SC from './scope.js';
 import * as RP from './rapport.js';
 import * as FT from './feitjes.js';
 import * as FN from './functies.js';
+import * as WS from './werksoorten.js';
 import * as CF from './conflict.js';
 import * as KP from './koppeling.js';
 import * as IMP from './gisimport.js';
@@ -150,6 +151,7 @@ const ROUTES = [
   [/^\/bedrijven$/, 'bedrijven', bedrijvenPagina],
   [/^\/toewijzen$/, 'toewijzen', toewijzenPagina],
   [/^\/decompositie$/, 'decompositie', decompositiePagina],
+  [/^\/werksoorten$/, 'werksoorten', werksoortenPagina],
   [/^\/inspectietypen$/, 'inspectietypen', inspectietypenPagina],
   [/^\/inspectietypen\/([^/]+)$/, 'inspectietypen', (id) => inspectietypeEditor(id)],
   [/^\/bibliotheek$/, 'bibliotheek', bibliotheekPagina],
@@ -166,13 +168,13 @@ const ROUTES = [
 ];
 
 // Het hoofdmenu is compact: onderdelen vallen onder een hoofdgroep en hebben daar een tabblad.
-const NAV_GROEP = { inspecties: 'werkpakketten', werkzaamheden: 'werkpakketten', maatregelen: 'werkpakketten', taken: 'planning', kaart: 'instellingen', personen: 'instellingen', decompositie: 'instellingen', eisen: 'instellingen', inspectietypen: 'instellingen', bibliotheek: 'instellingen', rapporten: 'instellingen', functies: 'instellingen', api: 'instellingen', koppelschema: 'werkpakketten', doorzetten: 'werkpakketten', toewijzen: 'werkpakketten' };
+const NAV_GROEP = { inspecties: 'werkpakketten', werkzaamheden: 'werkpakketten', maatregelen: 'werkpakketten', taken: 'planning', kaart: 'instellingen', personen: 'instellingen', decompositie: 'instellingen', eisen: 'instellingen', inspectietypen: 'instellingen', werksoorten: 'instellingen', bibliotheek: 'instellingen', rapporten: 'instellingen', functies: 'instellingen', api: 'instellingen', koppelschema: 'werkpakketten', doorzetten: 'werkpakketten', toewijzen: 'werkpakketten' };
 const TABBLADEN = {
   werkpakketten: () => [['#/werkpakketten', I.pakket + ' Werkpakketten'], ['#/inspecties', I.inspectie + ' Inspecties'], ['#/werkzaamheden', I.werk + ' Werkzaamheden'], ['#/maatregelen', I.let + ' Maatregelen'], ...(magBeheren() || magGoedkeuren() ? [['#/doorzetten', I.door + ' Doorzetbak']] : []), ...(magBeheren() ? [['#/koppelschema', I.lagen + ' Koppelschema'], ['#/toewijzen', I.personen + ' Toewijzen']] : [])],
-  instellingen: () => (magBeheren() ? [['#/instellingen', I.instellingen + ' Algemeen'], ['#/functies', I.vink + ' Functies'], ['#/personen', I.personen + ' Personen'], ['#/kaart', I.kaart + ' Kaart & GIS'], ['#/inspectietypen', I.inspectie + ' Inspectietypen'], ['#/bibliotheek', I.lijst + ' Bibliotheek'], ['#/decompositie', I.lagen + ' Decompositie'], ['#/eisen', I.taak + ' Eisen'], ['#/rapporten', I.bestand + ' Rapporten'], ['#/api', I.extern + ' API']] : []),
+  instellingen: () => (magBeheren() ? [['#/instellingen', I.instellingen + ' Algemeen'], ['#/functies', I.vink + ' Functies'], ['#/personen', I.personen + ' Personen'], ['#/kaart', I.kaart + ' Kaart & GIS'], ['#/werksoorten', I.werk + ' Werksoorten'], ['#/inspectietypen', I.inspectie + ' Inspectietypen'], ['#/bibliotheek', I.lijst + ' Bibliotheek'], ['#/decompositie', I.lagen + ' Decompositie'], ['#/eisen', I.taak + ' Eisen'], ['#/rapporten', I.bestand + ' Rapporten'], ['#/api', I.extern + ' API']] : []),
 };
 // Alleen de overzichtspagina's krijgen tabbladen (geen formulieren of details).
-const TAB_PAGINAS = /^\/(werkpakketten|inspecties|werkzaamheden|maatregelen|toewijzen|instellingen|personen|bedrijven|kaart|decompositie|inspectietypen|bibliotheek|eisen|rapporten|functies|api|koppelschema|doorzetten)$/;
+const TAB_PAGINAS = /^\/(werkpakketten|inspecties|werkzaamheden|maatregelen|toewijzen|instellingen|personen|bedrijven|kaart|decompositie|werksoorten|inspectietypen|bibliotheek|eisen|rapporten|functies|api|koppelschema|doorzetten)$/;
 
 function tabbalk(pad, groep) {
   const tabs = TABBLADEN[groep]?.() ?? [];
@@ -1488,6 +1490,8 @@ async function decompositiePagina(_, q) {
 const PROTOCOLLEN = [BV.BVC_SOORT, ST.STOWA_SOORT];
 const isBibliotheek = (p) => p?.soort === 'bibliotheek';
 const inspectieTypen = (p = huidigProject, opties = {}) => TY.typenVan(p, INSPECTIESOORTEN, PROTOCOLLEN, opties);
+/** Werksoorten van het project (bij het inrichten vast te stellen; anders de standaardlijst). */
+const werkSoorten = (p = huidigProject) => WS.vanProject(p);
 /** Alle kiesbare inspectiesoorten: de typen van het project plus de vaste protocollen. */
 const inspectieSoorten = (p = huidigProject) => [...inspectieTypen(p).map((t) => t.naam), ...PROTOCOLLEN.filter((x) => FN.aan(p, x === BV.BVC_SOORT ? 'bvc' : 'stowa'))];
 /**
@@ -1562,6 +1566,109 @@ async function soortGebruik(naam) {
     || (p.rondes ?? []).some((r) => r.inspectiesoort === naam));
   const inspecties = (await inProject('inspecties')).filter((i) => i.soort === naam);
   return { pakketten, inspecties };
+}
+
+/** Waar de werksoorten in de app terugkomen (uitleg bij het inrichten en op de pagina Werksoorten). */
+const WERKSOORT_PLEKKEN = [
+  ['Werkzaamheid registreren', 'de keuzelijst "Soort" op de pc en op de telefoon; vanuit een werkpakket is hij al ingevuld.'],
+  ['Werkpakketten, rondes en afroepen', 'per ronde of afroep kies je welk werk er gebeurt.'],
+  ['Lijst Werkzaamheden', 'filter "Alle soorten" om in één keer alleen bijv. alle reiniging te zien.'],
+  ['Dashboard', 'het blok Uitgevoerde werkzaamheden telt per werksoort, en in het kaartblok kies je een werksoort om alleen die objecten te kleuren.'],
+  ['Extra formuliervelden', 'een veld kan alleen bij bepaalde werksoorten verschijnen, zodat formulieren kort blijven.'],
+  ['Object overslaan', 'bij "verkeerde onderhoudsactiviteit gekoppeld" kies je de juiste werksoort.'],
+  ['Exports', 'de Excel-overzichten van werkpakketten en uitkomsten hebben een kolom werksoort om op te filteren.'],
+];
+const werksoortPlekkenHtml = () => `<ul class="ws-plekken">${WERKSOORT_PLEKKEN.map(([w, t]) => `<li><strong>${esc(w)}</strong>: ${esc(t)}</li>`).join('')}</ul>`;
+
+async function werksoortenPagina() {
+  if (!magBeheren()) { app.innerHTML = leegKaart('Alleen beheerders kunnen de werksoorten instellen.'); return; }
+  const project = await actiefProject();
+  if (!project) { app.innerHTML = leegKaart('Kies eerst een project.'); return; }
+  const [werkzaamheden, pakketten] = await Promise.all([inProject('werkzaamheden'), inProject('werkpakketten')]);
+  const gebruik = WS.gebruik({ werkzaamheden, pakketten });
+  let rijen = werkSoorten(project).map((naam) => ({ naam, oud: naam }));
+  const ingesteld = WS.ingesteld(project);
+  const gebruikTekst = (naam) => {
+    const g = gebruik.get(naam);
+    return g ? [g.werk ? `${g.werk} registratie${g.werk === 1 ? '' : 's'}` : '', g.pakketten ? `${g.pakketten} werkpakket${g.pakketten === 1 ? '' : 'ten'}` : ''].filter(Boolean).join(' · ') : 'nog niet gebruikt';
+  };
+  const teken = () => {
+    app.querySelector('#ws-lijst').innerHTML = rijen.map((r, i) => `<li class="ws-rij">
+      <input type="text" value="${esc(r.naam)}" data-ws-naam="${i}" aria-label="Werksoort ${i + 1}" maxlength="80">
+      <small class="zacht">${esc(gebruikTekst(r.oud || r.naam))}</small>
+      <span class="knoppen"><button type="button" class="knop klein" data-ws="op" data-i="${i}" aria-label="Omhoog" ${i ? '' : 'disabled'}>↑</button>
+        <button type="button" class="knop klein" data-ws="neer" data-i="${i}" aria-label="Omlaag" ${i < rijen.length - 1 ? '' : 'disabled'}>↓</button>
+        <button type="button" class="knop klein gevaar" data-ws="weg" data-i="${i}" aria-label="Verwijderen">${I.kruis}</button></span></li>`).join('');
+  };
+  app.innerHTML = `
+    <div class="paginakop"><div><h1>Werksoorten</h1>
+      <p>De keuzelijst "soort werk" voor dit project. ${ingesteld ? 'Eigen lijst voor dit project.' : 'Nu de standaardlijst; pas hem aan en sla op om hem voor dit project vast te leggen.'}</p></div></div>
+    <div class="ws-raster">
+      <form class="kaart" id="ws-form">
+        <h2>Lijst</h2>
+        <ol class="ws-lijst" id="ws-lijst"></ol>
+        <div class="ws-erbij"><input type="text" id="ws-nieuw" placeholder="Nieuwe werksoort, bijv. Maaien gazons" aria-label="Nieuwe werksoort" maxlength="80">
+          <button type="button" class="knop" id="ws-bij">+ Toevoegen</button></div>
+        <div class="knoppen formknoppen"><button type="button" class="knop" id="ws-standaard">Standaardlijst</button>
+          <button type="submit" class="knop primair">${I.vink} Opslaan</button></div>
+        <p><small class="zacht">Een naam wijzigen past ook de werkpakketten en formuliervelden aan. Eerdere registraties houden de soort waarmee ze zijn vastgelegd.</small></p>
+      </form>
+      <section class="kaart ws-uitleg"><h2>${I.lijst} Waar zie je de werksoorten?</h2>
+        <p>Een werksoort is een <strong>snelle manier om te filteren</strong>: kies hem en je ziet in één keer alleen dat soort werk, op de kaart en in de lijsten.</p>
+        ${werksoortPlekkenHtml()}
+        <p><small>Tip: neem de namen over uit het bestek of de werkomschrijving en houd de lijst kort (10–15). Gebruik "Overig" voor wat er niet in past.</small></p></section>
+    </div>`;
+  teken();
+  const lees = () => app.querySelectorAll('[data-ws-naam]').forEach((x) => { rijen[Number(x.dataset.wsNaam)].naam = x.value; });
+  const bij = () => {
+    lees();
+    const v = app.querySelector('#ws-nieuw').value.trim();
+    if (!v) return;
+    if (rijen.some((r) => r.naam.trim().toLowerCase() === v.toLowerCase())) { melding('Deze werksoort staat al in de lijst.', 'fout'); return; }
+    rijen.push({ naam: v, oud: '' });
+    app.querySelector('#ws-nieuw').value = '';
+    teken();
+    app.querySelector('#ws-nieuw').focus();
+  };
+  app.querySelector('#ws-bij').addEventListener('click', bij);
+  app.querySelector('#ws-nieuw').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); bij(); } });
+  app.querySelector('#ws-standaard').addEventListener('click', () => {
+    lees();
+    const oud = new Map(rijen.map((r) => [r.oud, r]));
+    rijen = WS.STANDAARD.map((naam) => ({ naam, oud: oud.has(naam) ? naam : '' }));
+    teken();
+  });
+  app.querySelector('#ws-lijst').addEventListener('click', (e) => {
+    const k = e.target.closest('[data-ws]');
+    if (!k) return;
+    lees();
+    const i = Number(k.dataset.i);
+    if (k.dataset.ws === 'weg') rijen.splice(i, 1);
+    else { const j = k.dataset.ws === 'op' ? i - 1 : i + 1; [rijen[i], rijen[j]] = [rijen[j], rijen[i]]; }
+    teken();
+  });
+  app.querySelector('#ws-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    lees();
+    const lijst = WS.schoon(rijen.map((r) => r.naam));
+    if (!lijst.length) { melding('Houd minstens één werksoort over.', 'fout'); return; }
+    const hernoemd = rijen.filter((r) => r.oud && r.naam.trim() && r.naam.trim() !== r.oud).map((r) => [r.oud, r.naam.trim()]);
+    const blijft = new Set([...lijst, ...hernoemd.map(([o]) => o)]);
+    const weg = [...gebruik.keys()].filter((n) => werkSoorten(project).includes(n) && !blijft.has(n) && gebruik.get(n).pakketten);
+    if (weg.length && !(await bevestig(`${weg.join(', ')} ${weg.length === 1 ? 'wordt' : 'worden'} nog gebruikt in werkpakketten. Die houden de oude naam tot je ze aanpast. Toch opslaan?`))) return;
+    const nu = new Date().toISOString();
+    for (const [oud, nieuw] of hernoemd) {
+      const bij2 = (await inProject('werkpakketten')).map((p) => WS.hernoemInPakket(p, oud, nieuw)).filter(Boolean).map((p) => ({ ...p, gewijzigd: nu }));
+      if (bij2.length) await db.bewaarVeel('werkpakketten', bij2);
+    }
+    await bewaarActiefProject((p) => ({
+      werksoorten: lijst,
+      velden: (p.velden ?? []).map((d) => (d.alleenBij?.some((x) => hernoemd.some(([o]) => o === x))
+        ? { ...d, alleenBij: d.alleenBij.map((x) => hernoemd.find(([o]) => o === x)?.[1] ?? x) } : d)),
+    }));
+    melding(`Werksoorten opgeslagen (${lijst.length})`);
+    werksoortenPagina();
+  });
 }
 
 async function inspectietypenPagina() {
@@ -3713,6 +3820,19 @@ const INRICHTING = [
       const typen = new Set(objecten.map((o) => o.type).filter(Boolean)).size;
       return zonder ? `${zonder} object${zonder === 1 ? '' : 'en'} zonder type` : `${typen} objecttype${typen === 1 ? '' : 'n'}, alle objecten ingedeeld`;
     },
+  },
+  {
+    id: 'werksoorten', titel: 'Werksoorten vaststellen', icoon: 'werk', verplicht: true,
+    begrip: { titel: 'Waar zie je de werksoorten?', tekst: `Een werksoort is een snelle manier om te filteren: kies hem en je ziet in één keer alleen dat soort werk. Je ziet ze terug bij: ${WERKSOORT_PLEKKEN.map(([w, t]) => `${w.toLowerCase()} (${t.replace(/\.$/, '')})`).join('; ')}.` },
+    doel: 'De keuzelijst "soort werk" voor dit project. Daarop filter je op de kaart, in de lijsten, op het dashboard en in de exports.',
+    nodig: ['De soorten werk uit het bestek of de werkomschrijving (bijv. maaien, snoeien, reinigen, klein onderhoud)'],
+    snel: 'Begin met de standaardlijst: haal weg wat je niet doet en voeg toe wat ontbreekt. Opslaan legt de lijst vast voor dit project.',
+    best: ['Gebruik dezelfde namen als het bestek; dan sluiten rapportages en exports aan bij wat de opdrachtgever kent.',
+      'Houd de lijst kort (10–15 soorten). Te veel soorten maakt filteren onoverzichtelijk; "Overig" vangt de rest op.',
+      'Stel de werksoorten vast vóór je de werkpakketten maakt: elke ronde krijgt een werksoort uit deze lijst.'],
+    actie: () => ['#/werksoorten', 'Werksoorten instellen'],
+    klaar: ({ p }) => WS.ingesteld(p),
+    status: ({ p }) => (WS.ingesteld(p) ? `${WS.vanProject(p).length} werksoorten vastgesteld` : `Standaardlijst (${WS.STANDAARD.length} soorten), nog niet vastgesteld`),
   },
   {
     id: 'inspectietypen', titel: 'Inspectietypen kiezen', icoon: 'inspectie', verplicht: false,
@@ -8950,7 +9070,7 @@ async function werkzaamhedenLijst() {
     </div>
     <div class="filters">
       <input type="search" id="zoek" placeholder="Zoek op object, uitvoerder, omschrijving…" aria-label="Zoeken">
-      <select id="soort" aria-label="Soort"><option value="">Alle soorten</option>${WERKSOORTEN.map((s) => optie(s, s)).join('')}</select>
+      <select id="soort" aria-label="Soort"><option value="">Alle soorten</option>${[...new Set([...werkSoorten(), ...werk.map((w) => w.soort).filter(Boolean)])].map((s) => optie(s, s)).join('')}</select>
       <select id="status" aria-label="Status"><option value="">Alle statussen</option>${Object.entries(WERKSTATUS).map(([k, v]) => optie(k, v)).join('')}</select>
       <select id="maand" aria-label="Maand"><option value="">Alle maanden</option>
         ${maanden.map((m) => optie(m, new Date(`${m}-01T00:00:00`).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' }))).join('')}</select>
@@ -9329,7 +9449,7 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
     ${objectVeld}
     ${storingVelden}
     <div class="veld breed"><label for="f-soort" class="vereist">Soort werkzaamheid</label>
-      <select id="f-soort" name="soort" required><option value="">– kies –</option>${[...new Set([...(isStoring ? [STORING_SOORT] : []), ...WERKSOORTEN, ...(w.soort ? [w.soort] : [])])].map((s) => optie(s, s, w.soort)).join('')}</select></div>
+      <select id="f-soort" name="soort" required><option value="">– kies –</option>${[...new Set([...(isStoring ? [STORING_SOORT] : []), ...werkSoorten(), ...(w.soort ? [w.soort] : [])])].map((s) => optie(s, s, w.soort)).join('')}</select></div>
     <div class="veld"><label for="f-datum" class="vereist">Startdatum</label><input id="f-datum" name="datum" type="date" required value="${esc(w.datum)}"></div>
     <div class="veld"><label for="f-eind" class="vereist">Einddatum</label><input id="f-eind" name="eindDatum" type="date" required value="${esc(w.eindDatum || (datumsGelijk ? w.datum : ''))}" min="${esc(w.datum)}">
       ${datumsGelijk ? '<small class="zacht">Gaat standaard mee met de startdatum.</small>' : ''}</div>
@@ -15056,7 +15176,7 @@ async function extraDetailHtml(record, formulier) {
 // Formuliervelden instellen (beheerder, per project)
 // ---------------------------------------------------------------------------
 const SOORTEN_PER_FORMULIER = {
-  werk: () => WERKSOORTEN,
+  werk: () => werkSoorten(),
   inspectie: () => inspectieSoorten(),
   taak: () => ['inspectie', 'werk'],
 };
@@ -15113,7 +15233,7 @@ async function formulierveldenPagina(id, q) {
 
   // Voorbeeld: telefoon of computer, en (zonder vast type) bij welke soort.
   let vbApparaat = instelling.lees('vbApparaat', 'telefoon') === 'pc' ? 'pc' : 'telefoon';
-  let vbSoort = formulier === 'werk' ? WERKSOORTEN[0] : standaardInspectiesoort();
+  let vbSoort = formulier === 'werk' ? werkSoorten()[0] : standaardInspectiesoort();
   const tekenVoorbeeld = () => {
     const el = app.querySelector('#vb');
     if (!el) return;
@@ -15186,7 +15306,7 @@ async function formulierveldenPagina(id, q) {
           <div class="vb-paneelkop"><h2>Zo ziet het formulier eruit</h2>
             ${segment('vbApparaat', vbApparaat, [['telefoon', 'Telefoon'], ['pc', 'Computer']], 'data-vb-apparaat')}</div>
           ${!bib && !scopeType && formulier !== 'taak' ? `<div class="veld vb-soortkeuze"><label for="vb-soort">Voorbeeld bij soort</label><select id="vb-soort">
-            ${(formulier === 'werk' ? WERKSOORTEN : inspectieSoorten().filter((x) => x !== BV.BVC_SOORT && x !== ST.STOWA_SOORT)).map((x) => optie(x, x, vbSoort)).join('')}</select></div>` : ''}
+            ${(formulier === 'werk' ? werkSoorten() : inspectieSoorten().filter((x) => x !== BV.BVC_SOORT && x !== ST.STOWA_SOORT)).map((x) => optie(x, x, vbSoort)).join('')}</select></div>` : ''}
           <p class="vb-legenda"><span class="vb-l-vast">vast veld</span><span class="vb-l-eigen">eigen vraag</span><span class="vb-l-actief">wordt bewerkt</span> · klik op een eigen vraag om hem te bewerken</p>
           <div id="vb" class="vb-scherm"></div>
         </section>
@@ -15918,7 +16038,7 @@ function overslaanDialoog(object, groep = null, { activiteit = '', inProjectSoor
           <label for="d-activiteit" class="vereist">Welke activiteit is hier wel nodig?</label>
           <select id="d-activiteit" name="juisteActiviteit"><option value="">– kies –</option>
             ${inProjectSoorten.filter((w) => w && w !== activiteit).length ? `<optgroup label="Activiteiten in dit project">${[...new Set(inProjectSoorten)].filter((w) => w && w !== activiteit).sort((x, y) => x.localeCompare(y, 'nl')).map((w) => optie(w, w)).join('')}</optgroup>` : ''}
-            <optgroup label="Alle activiteiten">${WERKSOORTEN.filter((w) => w !== activiteit && !inProjectSoorten.includes(w)).map((w) => optie(w, w)).join('')}</optgroup>
+            <optgroup label="Alle activiteiten">${werkSoorten().filter((w) => w !== activiteit && !inProjectSoorten.includes(w)).map((w) => optie(w, w)).join('')}</optgroup>
             <optgroup label="Anders">${optie(ACTIVITEIT_GEEN, ACTIVITEIT_GEEN)}${optie(ACTIVITEIT_ONBEKEND, ACTIVITEIT_ONBEKEND)}</optgroup></select></div>
         <div class="veld" style="margin-top:.75rem"><label for="d-toelichting">Toelichting</label>
           <textarea id="d-toelichting" name="toelichting" maxlength="500" style="min-height:70px"></textarea></div>
@@ -16557,7 +16677,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
             <div class="veld"><label for="f-afroepsoort">Soort afroepen</label><select id="f-afroepsoort" name="afroepSoort">
               ${optie('werk', 'Werkzaamheid', p.afroepSoort ?? 'werk')}${optie('inspectie', 'Inspectie / schouw', p.afroepSoort ?? 'werk')}</select></div>
             <div class="veld pw-werk"><label for="f-afroepwerk">Werksoort</label><select id="f-afroepwerk" name="afroepWerksoort"><option value="">– kies bij de afroep –</option>
-              ${WERKSOORTEN.map((s) => optie(s, s, p.afroepWerksoort)).join('')}</select></div>
+              ${WS.keuzes(werkSoorten(), p.afroepWerksoort).map((s) => optie(s, s, p.afroepWerksoort)).join('')}</select></div>
             <div class="veld pw-insp"><label for="f-afroepinsp">Inspectiesoort</label><select id="f-afroepinsp" name="afroepInspectiesoort">
               ${inspectieSoorten().filter((s) => s !== CALAMITEIT).map((s) => optie(s, s, p.afroepInspectiesoort ?? 'Schouw')).join('')}</select></div>
             <div class="veld"><label for="f-reactietijd">Standaard reactietijd (dagen)</label>
@@ -16643,7 +16763,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
             ${r.soort === 'inspectie'
     ? `<select data-r="${i}" data-veld="inspectiesoort">${[...new Set([...inspectieSoorten(), ...(r.inspectiesoort ? [r.inspectiesoort] : [])])].map((s) => optie(s, s, r.inspectiesoort)).join('')}</select>
               <small>Kies "${BV.BVC_SOORT}" voor een bomeninspectie: uitvoerders openen dan het BVC-formulier volgens het RWS-protocol.</small>`
-    : `<select data-r="${i}" data-veld="werksoort"><option value="">– vrij te kiezen –</option>${WERKSOORTEN.map((s) => optie(s, s, r.werksoort)).join('')}</select>`}</div>
+    : `<select data-r="${i}" data-veld="werksoort"><option value="">– vrij te kiezen –</option>${WS.keuzes(werkSoorten(), r.werksoort).map((s) => optie(s, s, r.werksoort)).join('')}</select>`}</div>
           <div class="veld"><label>Duur</label><div class="duurveld">
             <input type="number" min="1" max="${r.duurEenheid === 'dagen' ? 365 : 52}" data-r="${i}" data-duur="aantal" value="${esc(r.duurEenheid === 'dagen' ? PL.duurVan(r) : Math.max(1, Math.round(PL.duurVan(r) / 7)))}">
             <select data-r="${i}" data-duur="eenheid">${optie('weken', 'weken', r.duurEenheid === 'dagen' ? 'dagen' : 'weken')}${optie('dagen', 'dagen', r.duurEenheid === 'dagen' ? 'dagen' : 'weken')}</select></div></div>
@@ -17067,7 +17187,7 @@ async function afroepFormulier(id, q = new URLSearchParams()) {
             <small>${p.reactietijd !== '' && p.reactietijd != null ? `Reactietijd volgens het pakket: ${p.reactietijd} dagen.` : 'Standaard over 7 dagen.'}</small></div>
           <div class="veld"><label for="a-soort">Soort</label><select id="a-soort" name="soort">${optie('werk', 'Werkzaamheid', soort)}${optie('inspectie', 'Inspectie / schouw', soort)}</select></div>
           <div class="veld a-werk"><label for="a-werksoort">Werksoort</label><select id="a-werksoort" name="werksoort"><option value="">– vrij te kiezen –</option>
-            ${WERKSOORTEN.map((s) => optie(s, s, p.afroepWerksoort)).join('')}</select></div>
+            ${WS.keuzes(werkSoorten(), p.afroepWerksoort).map((s) => optie(s, s, p.afroepWerksoort)).join('')}</select></div>
           <div class="veld a-insp"><label for="a-inspectiesoort">Inspectiesoort</label><select id="a-inspectiesoort" name="inspectiesoort">
             ${inspectieSoorten().filter((s) => s !== CALAMITEIT).map((s) => optie(s, s, p.afroepInspectiesoort ?? 'Schouw')).join('')}</select></div>
           <div class="veld breed"><label class="vink"><input type="checkbox" name="spoed"><span><strong>Spoed</strong><small>Wordt bovenaan en in rood getoond bij de uitvoerders.</small></span></label></div>
@@ -17574,7 +17694,7 @@ async function herstelLijst(pakketId, q = new URLSearchParams()) {
         <div class="veld breed" data-bij="bestaand" hidden><select id="d-bestaand">${herstelRondes.map(({ p2, r2 }) => `<option value="${esc(p2.id)}|${esc(r2.id)}">${esc(metCode(p2))} · R${esc(r2.nummer)} ${esc(r2.naam)} (${(r2.herstel?.items ?? []).length})</option>`).join('')}</select></div>` : ''}
         ${anderePakketten.length ? `<label class="vink"><input type="radio" name="doel" value="ander"><span><strong>Nieuwe ronde in een ander werkpakket</strong><small>Bijvoorbeeld een apart meerwerkpakket. Ontbrekende objecten worden aan dat pakket toegevoegd.</small></span></label>
         <div class="veld breed" data-bij="ander" hidden><select id="d-ander">${anderePakketten.map((p2) => `<option value="${esc(p2.id)}">${esc(metCode(p2))}</option>`).join('')}</select></div>` : ''}
-        <div class="veld breed"><label for="d-werksoort">Soort werk</label><select id="d-werksoort">${['Herstel gebreken', ...WERKSOORTEN].map((w) => optie(w, w, 'Herstel gebreken')).join('')}</select></div>
+        <div class="veld breed"><label for="d-werksoort">Soort werk</label><select id="d-werksoort">${['Herstel gebreken', ...werkSoorten()].map((w) => optie(w, w, 'Herstel gebreken')).join('')}</select></div>
         <label class="vink"><input type="checkbox" id="d-actief"><span><strong>Meteen op actief zetten</strong><small>Anders staat de ronde op gepland en plan je hem in de planning in.</small></span></label>
       </div>
       <div class="formvoet"><button class="knop" type="button" data-weg>Annuleren</button><button class="knop primair" type="submit">${I.vink} Doorzetten</button></div></form>`;
@@ -17844,7 +17964,7 @@ async function excelContext() {
   ]);
   return {
     project, objecten, lagen, pakketten, leden: (project?.leden ?? []).map((l) => String(l).toLowerCase()),
-    werksoorten: WERKSOORTEN, inspectiesoorten: inspectieSoorten(),
+    werksoorten: werkSoorten(), inspectiesoorten: inspectieSoorten(),
   };
 }
 
@@ -19307,7 +19427,7 @@ async function vrijgaveFormulier(id, q = new URLSearchParams(), { mobiel = false
         <div class="velden" style="margin-top:.75rem">
           <div class="veld breed"><label for="v-werk" class="vereist">Geplande werkzaamheden</label>
             <input id="v-werk" data-v="werkzaamheid" list="werksoorten" value="${esc(v.werkzaamheid)}" placeholder="bijv. Maaien bermen en taluds">
-            <datalist id="werksoorten">${WERKSOORTEN.map((s) => `<option value="${esc(s)}">`).join('')}</datalist></div>
+            <datalist id="werksoorten">${werkSoorten().map((s) => `<option value="${esc(s)}">`).join('')}</datalist></div>
           <div class="veld breed"><label for="v-act" class="vereist">Activiteit volgens de gedragscode</label>
             <select id="v-act" data-v="activiteit"><option value="">– kies –</option>
               <optgroup label="Beheer en Onderhoud (hfst. 4)">${rijen(eco.ACTIVITEITEN_BO)}</optgroup>

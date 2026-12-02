@@ -35,8 +35,9 @@ export const GEBREKEN = [
 
 export const WEER = ['Droog', 'Bewolkt', 'Lichte regen', 'Regen', 'Vorst', 'Sneeuw', 'Harde wind', 'Mist'];
 
+/** Standaardlijst werksoorten; per project aan te passen bij het inrichten (zie werksoorten.js). */
 export const WERKSOORTEN = [
   'Klein onderhoud', 'Reparatie', 'Reiniging', 'Groenonderhoud', 'Conserveren / schilderen', 'Vervangen onderdeel',
   'Voegen / kitwerk', 'Afwatering vrijmaken', 'Graffiti verwijderen', 'Storing verholpen', 'Calamiteit / noodmaatregel',
-  'Afzetting / verkeersmaatregel', 'Overig',
+  'Overig',
 ];

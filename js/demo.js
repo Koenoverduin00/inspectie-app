@@ -75,7 +75,7 @@ export function demoData() {
       soort: 'Afwatering vrijmaken', uren: 1.5, omschrijving: 'In- en uitstroomopening ontdaan van vuil en takken.',
     }),
     werk(fietsbrug, datumGeleden(0, 1), {
-      soort: 'Afzetting / verkeersmaatregel', uren: 2, status: 'vervolg',
+      soort: 'Klein onderhoud', uren: 2, status: 'vervolg',
       omschrijving: 'Aangetaste dekplanken tijdelijk afgedekt met rijplaat; brug half afgezet.',
       vervolg: 'Dekplanken vervangen (zie inspectie).', materiaal: 'Rijplaat 2×1 m, afzethekken (4)',
     }),
