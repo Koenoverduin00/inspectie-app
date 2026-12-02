@@ -61,13 +61,39 @@ export async function toestel(browser, server, { email = 'beheer@test.nl', optie
   return { context, pagina, fouten };
 }
 
-/** Nieuw project met alle functies aan en de voorbeelddata; wacht tot alles op de server staat. */
-export async function projectMetVoorbeelddata(pagina, naam = 'Testproject') {
+/**
+ * Nieuw project via de stappen (Algemeen → Functies → Team → Werkwijze → Controleren).
+ * leden: [{ naam, email, org: 'opdrachtnemer'|'opdrachtgever', rol }]
+ */
+export async function nieuwProject(pagina, { naam, opdrachtgever = 'Gemeente Proefstad', voorkeuze = 'basis', leden = [] }) {
   await pagina.goto(`${pagina.url().split('#')[0]}#/projecten/nieuw`);
   await pagina.waitForSelector('#f-naam');
   await pagina.fill('#f-naam', naam);
-  await pagina.click('label:has(input[name=fn-voorkeuze][value=alles])');
-  await pagina.click('#form button[type=submit]');
+  await pagina.fill('#f-opdrachtgever', opdrachtgever);
+  await pagina.click('#pw-form button[type=submit]');
+  await pagina.waitForSelector('#f-functies');
+  await pagina.click(`label:has(input[name=fn-voorkeuze][value=${voorkeuze}])`);
+  await pagina.click('#pw-form button[type=submit]');
+  await pagina.waitForSelector('#pw-lid-bij');
+  for (const l of leden) {
+    await pagina.click('#pw-lid-bij');
+    const rij = pagina.locator('.pw-lid[data-lid]').last();
+    await rij.locator('[name=lid-naam]').fill(l.naam ?? '');
+    await rij.locator('[name=lid-email]').fill(l.email);
+    if (l.org && l.org !== 'opdrachtnemer') { await rij.locator('[name=lid-org]').selectOption(l.org); }
+    if (l.rol) await pagina.locator('.pw-lid[data-lid]').last().locator('[name=lid-rol]').selectOption(l.rol);
+  }
+  await pagina.click('#pw-form button[type=submit]');
+  await pagina.waitForSelector('#pw-form h2:has-text("Werkwijze")');
+  await pagina.click('#pw-form button[type=submit]');
+  await pagina.waitForSelector('#pw-form h2:has-text("Controleren")');
+  await pagina.click('#pw-form button[type=submit]');
+}
+
+/** Nieuw project met alle functies aan en de voorbeelddata; wacht tot alles op de server staat. */
+export async function projectMetVoorbeelddata(pagina, naam = 'Testproject') {
+  await pagina.goto(`${pagina.url().split('#')[0]}#/projecten/nieuw`);
+  await nieuwProject(pagina, { naam, voorkeuze: 'alles' });
   await pagina.waitForSelector('#demo');
   await pagina.$eval('#demo', (e) => e.click());
   await wachtTot(async () => (await lokaal(pagina, 'werkpakketten')).length > 0, { wat: 'voorbeelddata geladen' });

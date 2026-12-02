@@ -188,6 +188,7 @@ test('10. Twee toestellen wijzigen offline dezelfde registratie: beide versies b
   await b.pagina.goto(`${server.url}/#/projecten`);
   await b.pagina.click(`text=${project.naam}`);
   await wachtTot(async () => (await lokaal(b.pagina, 'werkzaamheden')).some((x) => x.id === w.id), { tijd: 40_000, wat: 'B heeft de registratie' });
+  await wachtOpSync(b.pagina); // eerste synchronisatie van B helemaal klaar (anders tekent die het formulier opnieuw)
   await a.context.setOffline(true); await b.context.setOffline(true);
   const wijzig = async (x, tekst) => {
     await x.pagina.goto(`${server.url}/#/werkzaamheden/${w.id}/bewerken`);
@@ -241,6 +242,7 @@ test('10b. Ophalen terwijl er nog een eigen wijziging wacht: niets weggooien', {
   await b.pagina.goto(`${server.url}/#/projecten`);
   await b.pagina.click(`text=${project.naam}`);
   await wachtTot(async () => (await lokaal(b.pagina, 'werkzaamheden')).some((x) => x.id === w.id), { tijd: 40_000, wat: 'B heeft de registratie' });
+  await wachtOpSync(b.pagina); // eerste synchronisatie van B helemaal klaar (anders tekent die het formulier opnieuw)
   // A wijzigt en verstuurt; B wijzigt terwijl het versturen voor B steeds mislukt (server weigert B's verzoek).
   await b.context.setOffline(true);
   await b.pagina.goto(`${server.url}/#/werkzaamheden/${w.id}/bewerken`);

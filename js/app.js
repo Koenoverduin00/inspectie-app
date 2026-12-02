@@ -11255,6 +11255,25 @@ async function projectenPagina() {
   });
 }
 
+// Rollen voor projectleden: een vaste set rechten (zie RECHTEN). Bij Toewijzen blijft alles per persoon aan te passen.
+const ROLPROFIELEN = {
+  veldwerker: { naam: 'Uitvoerder en inspecteur', uitleg: 'Alles in het veld: werk registreren, schouwen en inspecteren, overslaan, flora en fauna, storingen en incidenten.', rechten: ['werk', 'inspectie', 'overslaan', 'vrijgave', 'storing', 'incident'] },
+  uitvoerder: { naam: 'Uitvoerder', uitleg: 'Werk registreren, overslaan, storingen oplossen en incidenten melden.', rechten: ['werk', 'overslaan', 'storing', 'incident'] },
+  inspecteur: { naam: 'Inspecteur', uitleg: 'Schouwen en inspecteren, flora en fauna, overslaan, storingen en incidenten.', rechten: ['inspectie', 'overslaan', 'vrijgave', 'storing', 'incident'] },
+  werkvoorbereider: { naam: 'Werkvoorbereider', uitleg: 'Alles in het veld, plus registraties goedkeuren en de planning bewerken.', rechten: ['werk', 'inspectie', 'overslaan', 'vrijgave', 'storing', 'incident', 'goedkeuren', 'plannen'] },
+};
+const rechtenVanProfiel = (k) => Object.fromEntries(Object.keys(RECHTEN).map((r) => [r, ROLPROFIELEN[k].rechten.includes(r)]));
+/** Welke rol past bij deze rechten? '' als het een eigen samenstelling is (bijv. aangepast bij Toewijzen). */
+function profielVanRechten(rechten) {
+  if (!rechten) return '';
+  const effectief = Object.fromEntries(Object.keys(RECHTEN).map((r) => [r, rechten[r] ?? !RECHTEN[r].standaardUit]));
+  return Object.keys(ROLPROFIELEN).find((k) => Object.keys(RECHTEN).every((r) => effectief[r] === ROLPROFIELEN[k].rechten.includes(r))) ?? '';
+}
+
+/**
+ * Nieuw project of project bewerken, in stappen: Algemeen → Functies → Team en rollen → Werkwijze → Controleren.
+ * Elke stap controleert of alles is ingevuld voordat je verder kunt; bij bewerken spring je vrij tussen de stappen.
+ */
 async function projectFormulier(id) {
   const bestaand = id ? await db.haal('projecten', id) : null;
   if (id && !bestaand) {
@@ -11266,106 +11285,262 @@ async function projectFormulier(id) {
     return;
   }
   const p = bestaand ?? { naam: '', opdrachtgever: '', omschrijving: '', status: 'actief', leden: [] };
-  const vgRegel = voortgangRegel(p);
-  app.innerHTML = `
-    <div class="paginakop"><div><p><a href="#/projecten">← Projecten</a></p>
-      <h1>${bestaand ? `Project bewerken: ${esc(p.naam)}` : 'Nieuw project'}</h1></div></div>
-    <form id="form" class="kaart" novalidate>
-      <div class="velden">
-        <div class="veld"><label for="f-naam" class="vereist">Projectnaam</label><input id="f-naam" name="naam" required maxlength="120" value="${esc(p.naam)}"></div>
-        <div class="veld"><label for="f-opdrachtgever">Opdrachtgever</label><input id="f-opdrachtgever" name="opdrachtgever" maxlength="120" value="${esc(p.opdrachtgever)}"></div>
-        <div class="veld"><label for="f-status">Status</label><select id="f-status" name="status">
-          ${optie('actief', 'Actief', p.status)}${optie('afgerond', 'Afgerond', p.status)}</select></div>
-        <div class="veld breed"><label for="f-planningswijze">Planningswijze van dit contract</label><select id="f-planningswijze" name="planningswijze">
-          ${optie('gepland', 'Vooraf gepland – vaste rondes met data', p.planningswijze ?? 'gepland')}
-          ${optie('afroep', 'Op afroep – correctief, na afstemming of na omstandigheden', p.planningswijze ?? 'gepland')}
-          ${optie('gemengd', 'Gemengd – deels gepland, deels op afroep', p.planningswijze ?? 'gepland')}</select>
-          <small>Bepaalt de standaard voor nieuwe werkpakketten; per pakket kun je altijd afwijken.</small></div>
-        <div class="veld breed"><label for="f-omschrijving">Omschrijving</label>
-          <textarea id="f-omschrijving" name="omschrijving" maxlength="2000">${esc(p.omschrijving)}</textarea></div>
-        <div class="veld breed" id="f-functies"><label>Functies</label>
-          <small>De basis staat altijd aan. Kies welke uitgebreide functies dit project gebruikt; dit kan later altijd nog bij Instellingen → Functies.</small>
-          ${functiesBlok(p, { nieuw: !bestaand })}</div>
-        <div class="veld breed"><label>Kosten en uren</label><div class="vinkjes-onder">
-          <label class="vink"><input type="checkbox" name="kostenTonen" ${p.kostenTonen === false ? '' : 'checked'}>
-            <span><strong>Kostenramingen gebruiken</strong><small>Raming per gebrek of maatregel, totalen in overzichten, dashboard, rapporten en exports.</small></span></label>
-          <label class="vink"><input type="checkbox" name="urenTonen" ${p.urenTonen === false ? '' : 'checked'}>
-            <span><strong>Uren registreren</strong><small>Veld Uren bij werkzaamheden en uren op het dashboard, in overzichten en exports.</small></span></label></div>
-          <small>Loopt dit bij jullie via een ander proces (bijv. het ERP- of urensysteem)? Zet het uit: dan wordt het niet gevraagd en nergens getoond. Al ingevulde waarden blijven bewaard.</small></div>
-        <div class="veld breed"><label>Voortgang en goedkeuring</label>
-          <small>Wanneer telt een registratie mee voor de voortgang (kaarten, percentages, dashboard, planning en exports)?</small>
-          <div class="velden" style="margin-top:.4rem">
-            <div class="veld"><label for="f-vg-afgekeurd">Afgekeurde registratie</label><select id="f-vg-afgekeurd" name="vgAfgekeurd">
-              ${optie('teDoen', 'Telt niet: object weer te doen (aanbevolen)', vgRegel.afgekeurd)}${optie('telt', 'Telt toch als gedaan', vgRegel.afgekeurd)}</select></div>
-            <div class="veld"><label for="f-vg-kleur">Weergave van afgekeurd</label><select id="f-vg-kleur" name="vgKleur">
-              ${optie('ja', 'Eigen kleur: rood, “afgekeurd – opnieuw doen”', vgRegel.afgekeurdKleur ? 'ja' : 'nee')}${optie('nee', 'Gewoon als “te doen”', vgRegel.afgekeurdKleur ? 'ja' : 'nee')}</select></div>
-            <div class="veld breed"><label for="f-vg-ingediend">Ingediende registratie (nog niet beoordeeld)</label><select id="f-vg-ingediend" name="vgIngediend">
-              ${optie('telt', 'Telt meteen als gedaan (standaard)', vgRegel.ingediend)}${optie('wacht', 'Telt pas na goedkeuring: eigen kleur “wacht op beoordeling”', vgRegel.ingediend)}</select></div>
-          </div>
-          <small>Gaat het om de opdrachtgever: die ziet altijd alleen goedgekeurd werk, ongeacht deze instelling.</small></div>
-        <div class="veld breed"><label>Planning</label><div class="vinkjes-onder">
-          <label class="vink"><input type="checkbox" name="planningAlleenBeheer" ${p.planningAlleenBeheer === false ? '' : 'checked'}>
-            <span><strong>Alleen beheerders mogen de planning bewerken</strong><small>Uit: ook projectleden met het recht <em>Planning bewerken</em> (in te stellen bij Toewijzen) kunnen rondes inplannen en verschuiven.</small></span></label>
-          <label class="vink"><input type="checkbox" name="planningVastzetten" ${p.planningVastzetten ? 'checked' : ''}>
-            <span><strong>Planning vastzetten met versienummers</strong><small>Een beheerder zet de planning vast als versie 1, 2, 3 … Vastgezet kan niemand hem wijzigen tot hij wordt vrijgegeven voor de volgende versie. Afwijkingen ten opzichte van de laatste versie zijn zichtbaar in de planning.</small></span></label></div></div>
-        <div class="veld breed"><label for="f-locatieMaatregel">Exacte locatie bij maatregelen (BVC)</label><select id="f-locatieMaatregel" name="locatieMaatregel">
-          ${optie('vlaklijn', 'Verplicht bij vlakken en lijnen (standaard)', p.locatieMaatregel ?? 'vlaklijn')}
-          ${optie('altijd', 'Altijd verplicht', p.locatieMaatregel ?? 'vlaklijn')}
-          ${optie('nooit', 'Niet verplicht (wel mogelijk)', p.locatieMaatregel ?? 'vlaklijn')}</select>
-          <small>Zo vind je het gebrek terug als je een vlak of lijn (laan, bosvak) inspecteert. Bij een losse boom is het object zelf de locatie.</small></div>
-        <div class="veld breed"><label class="vink"><input type="checkbox" name="bevindingenAlsTaak" ${p.bevindingenAlsTaak ? 'checked' : ''}>
-          <span><strong>Alle bevindingen automatisch als taak</strong><small>Standaard uit: bevindingen uit inspecties worden pas een taak als je ze doorzet
-          (vanuit de inspectie of het maatregelenoverzicht). Aan: elke bevinding met een maatregel of urgentie verschijnt meteen als taak.</small></span></label></div>
-        <div class="veld breed"><label for="f-leden">Projectleden (één e-mailadres per regel)</label>
-          <textarea id="f-leden" name="leden" placeholder="inspecteur@bedrijf.nl">${esc((p.leden ?? []).join('\n'))}</textarea>
-          <small>Projectleden zien en bewerken alleen de inhoud van dit project. Beheerders zien alle projecten.
-          Een collega maakt zelf een account aan (of krijgt een uitnodiging) met hetzelfde e-mailadres.</small></div>
+  const vg = voortgangRegel(p);
+  // Bekende personen (uit andere projecten) als suggestie bij het e-mailadres.
+  const bekend = new Map();
+  for (const x of await zichtbareProjecten()) for (const e of x.leden ?? []) { const em = String(e).toLowerCase(); if (!bekend.get(em)) bekend.set(em, x.ledenInfo?.[e]?.naam || x.ledenInfo?.[em]?.naam || ''); }
+  const st = {
+    naam: p.naam ?? '', opdrachtgever: p.opdrachtgever ?? '', omschrijving: p.omschrijving ?? '', status: p.status ?? 'actief',
+    functies: bestaand ? (p.functies ?? FN.keuze(FN.FUNCTIES.map((f) => f.id))) : FN.keuze(FN.VOORKEUZES.basis.aan),
+    leden: (p.leden ?? []).map((e) => {
+      const info = p.ledenInfo?.[e] ?? p.ledenInfo?.[String(e).toLowerCase()] ?? {};
+      const org = info.rol === 'opdrachtgever' ? 'opdrachtgever' : info.rol === 'demo' ? 'demo' : 'opdrachtnemer';
+      return { email: String(e).toLowerCase(), naam: info.naam ?? '', org, profiel: org === 'opdrachtnemer' ? (profielVanRechten(info.rechten) || (info.rechten ? 'eigen' : 'veldwerker')) : '' };
+    }),
+    planningswijze: p.planningswijze ?? 'gepland', kostenTonen: p.kostenTonen !== false, urenTonen: p.urenTonen !== false,
+    vgAfgekeurd: vg.afgekeurd, vgKleur: vg.afgekeurdKleur ? 'ja' : 'nee', vgIngediend: vg.ingediend,
+    planningAlleenBeheer: p.planningAlleenBeheer !== false, planningVastzetten: Boolean(p.planningVastzetten),
+    locatieMaatregel: p.locatieMaatregel ?? 'vlaklijn', bevindingenAlsTaak: Boolean(p.bevindingenAlsTaak),
+  };
+  const fnAan = (f) => FN.aan({ functies: st.functies }, f);
+  const STAPPEN = [
+    { id: 'algemeen', titel: 'Algemeen', uitleg: 'Naam en opdrachtgever' },
+    { id: 'functies', titel: 'Functies', uitleg: 'Wat dit project gebruikt' },
+    { id: 'team', titel: 'Team en rollen', uitleg: 'Wie werkt mee en wat mag iemand' },
+    { id: 'werkwijze', titel: 'Werkwijze', uitleg: 'Planning, voortgang, kosten en uren' },
+    { id: 'controle', titel: 'Controleren', uitleg: bestaand ? 'Alles op een rij' : 'En project aanmaken' },
+  ];
+  let stap = 0;
+  let verst = bestaand ? STAPPEN.length - 1 : 0; // tot waar je al bent gekomen (nieuw project)
+
+  const keuzes = (naam, opties, huidig) => `<div class="pw-keuzes" role="radiogroup">${opties.map(([w, t, u]) => `<label class="fn-voorkeuze">
+    <input type="radio" name="${naam}" value="${esc(w)}" ${w === huidig ? 'checked' : ''}><span><strong>${esc(t)}</strong>${u ? `<small>${esc(u)}</small>` : ''}</span></label>`).join('')}</div>`;
+  const vink = (naam, aan, titel, uitleg) => `<label class="vink"><input type="checkbox" name="${naam}" ${aan ? 'checked' : ''}><span><strong>${titel}</strong><small>${uitleg}</small></span></label>`;
+
+  const inhoud = {
+    algemeen: () => `<div class="velden">
+        <div class="veld breed"><label for="f-naam" class="vereist">Projectnaam</label><input id="f-naam" name="naam" required maxlength="120" value="${esc(st.naam)}" placeholder="bijv. Onderhoud openbare ruimte Utrecht 2027"></div>
+        <div class="veld breed"><label for="f-opdrachtgever" class="vereist">Opdrachtgever</label><input id="f-opdrachtgever" name="opdrachtgever" required maxlength="120" value="${esc(st.opdrachtgever)}" placeholder="bijv. Gemeente Utrecht"></div>
+        <div class="veld breed"><label for="f-omschrijving">Omschrijving</label><textarea id="f-omschrijving" name="omschrijving" maxlength="2000" placeholder="Waar gaat het contract over? (niet verplicht)">${esc(st.omschrijving)}</textarea></div>
+        ${bestaand ? `<div class="veld breed"><label>Status</label>${keuzes('status', [['actief', 'Actief', 'Het project loopt.'], ['afgerond', 'Afgerond', 'Het contract is klaar; alles blijft te bekijken.']], st.status)}</div>` : ''}
       </div>
-      <div class="formvoet">
-        ${bestaand ? '<button type="button" class="knop gevaar" id="verwijder" style="margin-right:auto">Project verwijderen</button>' : ''}
-        <a class="knop" href="#/projecten">Annuleren</a>
-        <button class="knop primair" type="submit">Opslaan</button>
+      ${bestaand ? '<div class="pw-gevaar"><button type="button" class="knop gevaar" id="verwijder">Project verwijderen</button></div>' : ''}`,
+    functies: () => `<div id="f-functies">${functiesBlok({ functies: st.functies })}</div>`,
+    team: () => {
+      const rijen = st.leden.length ? st.leden : [];
+      return `<p class="hulptekst">Voeg per regel een persoon toe. Een collega maakt zelf een account aan (of krijgt een uitnodiging via Personen) met hetzelfde e-mailadres. Beheerders zien altijd alle projecten.</p>
+      <div class="pw-leden" role="table" aria-label="Projectleden">
+        ${rijen.length ? `<div class="pw-lid pw-lidkop" role="row"><span>Naam</span><span>E-mailadres *</span><span>Organisatie</span><span>Rol</span><span></span></div>` : ''}
+        ${rijen.map((l, i) => `<div class="pw-lid" role="row" data-lid="${i}">
+          <input name="lid-naam" value="${esc(l.naam)}" placeholder="Naam" aria-label="Naam" maxlength="80">
+          <input name="lid-email" type="email" value="${esc(l.email)}" placeholder="naam@bedrijf.nl" aria-label="E-mailadres" list="pw-bekend" autocomplete="off" required>
+          <select name="lid-org" aria-label="Organisatie">${optie('opdrachtnemer', 'Opdrachtnemer', l.org)}${optie('opdrachtgever', 'Opdrachtgever', l.org)}${l.org === 'demo' ? optie('demo', 'Demo', l.org) : ''}</select>
+          ${l.org === 'opdrachtnemer' ? `<select name="lid-rol" aria-label="Rol">${l.profiel === 'eigen' ? optie('eigen', 'Eigen rechten (Toewijzen)', l.profiel) : ''}${Object.entries(ROLPROFIELEN).map(([k, r]) => optie(k, r.naam, l.profiel)).join('')}</select>`
+    : `<span class="pw-rolvast">${l.org === 'demo' ? 'Demo-account' : 'Kijkt mee via het dashboard'}</span>`}
+          <button type="button" class="knop klein pw-weg" data-lid-weg="${i}" aria-label="${esc(l.naam || l.email || 'Regel')} verwijderen" title="Verwijderen">${I.kruis}</button>
+        </div>`).join('')}
+        ${rijen.length ? '' : '<p class="leeg">Nog niemand toegevoegd. Zonder projectleden zien alleen beheerders dit project.</p>'}
       </div>
-    </form>`;
-  const form = app.querySelector('#form');
-  form.addEventListener('input', () => { formulierGewijzigd = true; });
-  koppelFunctiesBlok(form.querySelector('#f-functies'));
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    const d = formulierData(form);
-    if (!d.naam) return melding('Vul een projectnaam in.', 'fout');
-    const leden = [...new Set(form.elements.leden.value.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
-    const fout = leden.find((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
-    if (fout) return melding(`Ongeldig e-mailadres: ${fout}`, 'fout');
-    // Nieuwe projectleden horen bij dit bedrijf (een e-mailadres van een ander bedrijf wordt geweigerd).
-    const nieuweLeden = leden.filter((x) => !(bestaand?.leden ?? []).map((y) => String(y).toLowerCase()).includes(x));
-    try { for (const em of nieuweLeden) await koppelAanBedrijf(em); } catch (f) { return melding(`${f.message}`, 'fout'); }
+      <button type="button" class="knop" id="pw-lid-bij">＋ Persoon toevoegen</button>
+      <datalist id="pw-bekend">${[...bekend].map(([e, n]) => `<option value="${esc(e)}">${esc(n)}</option>`).join('')}</datalist>
+      <details class="pw-rollen"><summary>Wat mag elke rol?</summary><dl>
+        ${Object.values(ROLPROFIELEN).map((r) => `<dt>${esc(r.naam)}</dt><dd>${esc(r.uitleg)}</dd>`).join('')}
+        <dt>Opdrachtgever</dt><dd>Ziet het dashboard en alleen goedgekeurde registraties; registreert zelf niets.</dd></dl>
+        <p><small>Per persoon en per werkpakket aanpassen kan later bij Werkpakketten → Toewijzen.</small></p></details>`;
+    },
+    werkwijze: () => `
+      <h3>Planningswijze</h3>
+      ${fnAan('afroep') ? keuzes('planningswijze', [['gepland', 'Vooraf gepland', 'Vaste rondes met data.'], ['afroep', 'Op afroep', 'Correctief, na afstemming of na omstandigheden.'], ['gemengd', 'Gemengd', 'Deels gepland, deels op afroep.']], st.planningswijze)
+    : '<p class="hulptekst">Vooraf gepland: vaste rondes met data. (Werk op afroep staat uit bij Functies.)</p>'}
+      <h3>Kosten en uren</h3>
+      <div class="vinkjes-onder">${vink('kostenTonen', st.kostenTonen, 'Kostenramingen gebruiken', 'Raming per gebrek of maatregel, totalen in overzichten, dashboard, rapporten en exports.')}
+        ${vink('urenTonen', st.urenTonen, 'Uren registreren', 'Veld Uren bij werkzaamheden en uren op het dashboard, in overzichten en exports.')}</div>
+      <h3>Voortgang en goedkeuring</h3>
+      <p class="hulptekst">Wanneer telt een registratie mee voor de voortgang (kaarten, percentages, dashboard, planning en exports)?</p>
+      <div class="veld"><label>Afgekeurde registratie</label>${keuzes('vgAfgekeurd', [['teDoen', 'Telt niet mee', 'Het object is weer te doen (aanbevolen).'], ['telt', 'Telt toch als gedaan', 'Ook als de registratie is afgekeurd.']], st.vgAfgekeurd)}</div>
+      <div class="veld"><label>Weergave van afgekeurd</label>${keuzes('vgKleur', [['ja', 'Eigen kleur', 'Rood: “afgekeurd – opnieuw doen”.'], ['nee', 'Gewoon als te doen', 'Zonder aparte kleur.']], st.vgKleur)}</div>
+      <div class="veld"><label>Ingediende registratie (nog niet beoordeeld)</label>${keuzes('vgIngediend', [['telt', 'Telt meteen als gedaan', 'Standaard.'], ['wacht', 'Telt pas na goedkeuring', 'Eigen kleur: “wacht op beoordeling”.']], st.vgIngediend)}</div>
+      ${fnAan('planning') ? `<h3>Planning</h3><div class="vinkjes-onder">
+        ${vink('planningAlleenBeheer', st.planningAlleenBeheer, 'Alleen beheerders mogen de planning bewerken', 'Uit: ook projectleden met de rol Werkvoorbereider (of het recht Planning bewerken) kunnen rondes inplannen en verschuiven.')}
+        ${vink('planningVastzetten', st.planningVastzetten, 'Planning vastzetten met versienummers', 'Een beheerder zet de planning vast als versie 1, 2, 3 … Vastgezet kan niemand hem wijzigen tot hij wordt vrijgegeven.')}</div>` : ''}
+      ${fnAan('bvc') ? `<h3>Exacte locatie bij maatregelen (BVC)</h3>${keuzes('locatieMaatregel', [['vlaklijn', 'Bij vlakken en lijnen', 'Verplicht bij een laan of bosvak (standaard).'], ['altijd', 'Altijd verplicht', 'Ook bij een losse boom.'], ['nooit', 'Niet verplicht', 'Wel mogelijk.']], st.locatieMaatregel)}` : ''}
+      <h3>Bevindingen</h3>
+      <div class="vinkjes-onder">${vink('bevindingenAlsTaak', st.bevindingenAlsTaak, 'Alle bevindingen automatisch als taak', 'Uit (standaard): een bevinding wordt pas een taak als je hem doorzet. Aan: elke bevinding met een maatregel of urgentie wordt meteen een taak.')}</div>`,
+    controle: () => {
+      const fnLijst = FN.FUNCTIES.filter((f) => fnAan(f.id)).map((f) => f.naam);
+      const blok = (i, regels) => `<section class="pw-samen"><div class="pw-samenkop"><h3>${esc(STAPPEN[i].titel)}</h3><button type="button" class="knop klein" data-naar="${i}">Wijzigen</button></div><dl>${regels.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl></section>`;
+      return `${blok(0, [['Projectnaam', esc(st.naam)], ['Opdrachtgever', esc(st.opdrachtgever)], ...(st.omschrijving ? [['Omschrijving', esc(st.omschrijving)]] : []), ...(bestaand ? [['Status', st.status === 'afgerond' ? 'Afgerond' : 'Actief']] : [])])}
+        ${blok(1, [['Uitgebreide functies', fnLijst.length ? esc(fnLijst.join(', ')) : 'Geen: alleen de basis']])}
+        ${blok(2, [['Projectleden', st.leden.length ? `<ul>${st.leden.map((l) => `<li><strong>${esc(l.naam || l.email)}</strong>${l.naam ? ` <small>${esc(l.email)}</small>` : ''} · ${l.org === 'opdrachtgever' ? 'Opdrachtgever' : l.org === 'demo' ? 'Demo' : esc(ROLPROFIELEN[l.profiel]?.naam ?? 'Eigen rechten')}</li>`).join('')}</ul>` : 'Niemand (alleen beheerders)']])}
+        ${blok(3, [['Planningswijze', { gepland: 'Vooraf gepland', afroep: 'Op afroep', gemengd: 'Gemengd' }[fnAan('afroep') ? st.planningswijze : 'gepland']],
+    ['Kosten en uren', `${st.kostenTonen ? 'Kostenramingen' : 'Geen kostenramingen'} · ${st.urenTonen ? 'uren registreren' : 'geen uren'}`],
+    ['Voortgang', `Afgekeurd ${st.vgAfgekeurd === 'teDoen' ? 'telt niet' : 'telt toch'} · ingediend ${st.vgIngediend === 'telt' ? 'telt meteen' : 'telt na goedkeuring'}`],
+    ...(fnAan('planning') ? [['Planning', `${st.planningAlleenBeheer ? 'Alleen beheerders bewerken' : 'Ook werkvoorbereiders bewerken'}${st.planningVastzetten ? ' · met versienummers' : ''}`]] : []),
+    ['Bevindingen', st.bevindingenAlsTaak ? 'Automatisch als taak' : 'Taak na doorzetten']])}`;
+    },
+  };
+
+  /** Waarden van de huidige stap in de staat zetten (zonder te controleren). */
+  const lees = () => {
+    const f = app.querySelector('#pw-form');
+    if (!f) return;
+    const waarde = (n) => f.querySelector(`[name="${n}"]:checked`)?.value ?? f.elements[n]?.value;
+    const id0 = STAPPEN[stap].id;
+    if (id0 === 'algemeen') {
+      st.naam = f.elements.naam.value.trim(); st.opdrachtgever = f.elements.opdrachtgever.value.trim(); st.omschrijving = f.elements.omschrijving.value.trim();
+      if (bestaand) st.status = waarde('status') ?? st.status;
+    } else if (id0 === 'functies') st.functies = leesFunctiesBlok(f.querySelector('#f-functies'));
+    else if (id0 === 'team') {
+      st.leden = [...f.querySelectorAll('.pw-lid[data-lid]')].map((r) => ({
+        naam: r.querySelector('[name=lid-naam]').value.trim(), email: r.querySelector('[name=lid-email]').value.trim().toLowerCase(),
+        org: r.querySelector('[name=lid-org]').value, profiel: r.querySelector('[name=lid-rol]')?.value ?? '',
+      }));
+    } else if (id0 === 'werkwijze') {
+      for (const k of ['planningswijze', 'vgAfgekeurd', 'vgKleur', 'vgIngediend', 'locatieMaatregel']) { const v = waarde(k); if (v) st[k] = v; }
+      for (const k of ['kostenTonen', 'urenTonen', 'planningAlleenBeheer', 'planningVastzetten', 'bevindingenAlsTaak']) if (f.elements[k]) st[k] = f.elements[k].checked;
+    }
+  };
+  /** Wat ontbreekt er nog in stap i? '' = in orde. */
+  const fout = (i) => {
+    const id0 = STAPPEN[i].id;
+    if (id0 === 'algemeen') {
+      if (!st.naam) return ['Vul een projectnaam in.', 'naam'];
+      if (!st.opdrachtgever) return ['Vul de opdrachtgever in.', 'opdrachtgever'];
+    }
+    if (id0 === 'team') {
+      st.leden = st.leden.filter((l) => l.email || l.naam);
+      const zonder = st.leden.find((l) => !l.email);
+      if (zonder) return [`Vul het e-mailadres in van ${zonder.naam}.`, 'lid-email'];
+      const ongeldig = st.leden.find((l) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(l.email));
+      if (ongeldig) return [`Ongeldig e-mailadres: ${ongeldig.email}`, 'lid-email'];
+      const dubbel = st.leden.find((l, n) => st.leden.findIndex((x) => x.email === l.email) !== n);
+      if (dubbel) return [`${dubbel.email} staat er twee keer in.`, 'lid-email'];
+    }
+    return '';
+  };
+
+  const teken = () => {
+    const s0 = STAPPEN[stap];
+    app.innerHTML = `<div class="paginakop"><div><p><a href="#/projecten">← Projecten</a></p>
+        <h1>${bestaand ? `Project bewerken: ${esc(p.naam)}` : 'Nieuw project'}</h1></div></div>
+      <nav class="pw-stappen" aria-label="Stappen"><ol>${STAPPEN.map((x, i) => `<li><button type="button" data-naar="${i}" class="${i === stap ? 'actief' : i <= verst ? 'bereikt' : ''}" ${i > verst ? 'disabled' : ''} ${i === stap ? 'aria-current="step"' : ''}>
+        <span class="pw-nr">${i < stap || (bestaand && i !== stap) ? I.vink : i + 1}</span><span class="pw-tekst"><strong>${esc(x.titel)}</strong><small>${esc(x.uitleg)}</small></span></button></li>`).join('')}</ol>
+        <p class="pw-huidig">Stap ${stap + 1} van ${STAPPEN.length}: <strong>${esc(s0.titel)}</strong></p></nav>
+      <form id="pw-form" class="kaart pw-inhoud" novalidate>
+        <h2>${stap + 1}. ${esc(s0.titel)}</h2>
+        ${inhoud[s0.id]()}
+        <div class="formvoet pw-voet">
+          ${stap > 0 ? `<button type="button" class="knop" data-naar="${stap - 1}">← Vorige</button>` : '<a class="knop" href="#/projecten">Annuleren</a>'}
+          <span class="pw-ruimte"></span>
+          ${bestaand && stap < STAPPEN.length - 1 ? '<button type="button" class="knop" data-opslaan>Opslaan</button>' : ''}
+          ${stap < STAPPEN.length - 1 ? `<button type="submit" class="knop primair">Volgende: ${esc(STAPPEN[stap + 1].titel)} →</button>`
+    : `<button type="submit" class="knop primair">${I.vink} ${bestaand ? 'Opslaan' : 'Project aanmaken'}</button>`}
+        </div></form>`;
+    const f = app.querySelector('#pw-form');
+    f.addEventListener('input', () => { formulierGewijzigd = true; });
+    if (s0.id === 'functies') koppelFunctiesBlok(f.querySelector('#f-functies'));
+    app.querySelector('.pw-stappen [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    (f.querySelector('input:not([type=checkbox]):not([type=radio]), textarea') ?? f.querySelector('h2'))?.focus?.({ preventScroll: true });
+  };
+  const naar = (i) => {
+    lees();
+    // Vooruit alleen als de stappen ervoor in orde zijn.
+    for (let j = 0; j < Math.min(i, STAPPEN.length); j += 1) {
+      const fj = fout(j);
+      if (fj && i > j) {
+        if (j !== stap) { stap = j; teken(); }
+        melding(fj[0], 'fout');
+        app.querySelector(`[name="${fj[1]}"]`)?.focus();
+        return;
+      }
+    }
+    stap = i;
+    verst = Math.max(verst, i);
+    teken();
+    window.scrollTo(0, 0);
+  };
+  const opslaan = async () => {
+    lees();
+    for (let j = 0; j < STAPPEN.length; j += 1) { const fj = fout(j); if (fj) { stap = j; teken(); melding(fj[0], 'fout'); return; } }
+    const leden = st.leden.map((l) => l.email);
+    const oudeLeden = (bestaand?.leden ?? []).map((y) => String(y).toLowerCase());
+    try { for (const em of leden.filter((x) => !oudeLeden.includes(x))) await koppelAanBedrijf(em); } catch (f) { melding(f.message, 'fout'); return; }
+    const ledenInfo = { ...(p.ledenInfo ?? {}) };
+    for (const e of oudeLeden.filter((x) => !leden.includes(x))) delete ledenInfo[e];
+    for (const l of st.leden) {
+      const oud = ledenInfo[l.email] ?? {};
+      const { rol: _rol, ...rest } = oud;
+      ledenInfo[l.email] = {
+        ...rest, naam: l.naam || oud.naam || '',
+        ...(l.org === 'opdrachtgever' ? { rol: 'opdrachtgever' } : l.org === 'demo' ? { rol: 'demo' } : {}),
+        ...(l.org === 'opdrachtnemer' && ROLPROFIELEN[l.profiel] ? { profiel: l.profiel, rechten: rechtenVanProfiel(l.profiel) } : {}),
+      };
+    }
     const nu = new Date().toISOString();
-    const opslaan = {
-      ...p, id: bestaand?.id ?? nieuwId(), naam: d.naam, opdrachtgever: d.opdrachtgever, omschrijving: d.omschrijving,
+    const nieuw = {
+      ...p, id: bestaand?.id ?? nieuwId(), naam: st.naam, opdrachtgever: st.opdrachtgever, omschrijving: st.omschrijving,
       ...(bestaand ? {} : { aangemaaktDoor: ikEmail() || '', ...bedrijfVeld() }),
-      status: d.status, functies: leesFunctiesBlok(form.querySelector('#f-functies')), planningswijze: d.planningswijze || 'gepland', kostenTonen: form.elements.kostenTonen.checked, urenTonen: form.elements.urenTonen.checked, locatieMaatregel: form.elements.locatieMaatregel.value || 'vlaklijn', planningAlleenBeheer: form.elements.planningAlleenBeheer.checked, planningVastzetten: form.elements.planningVastzetten.checked, voortgangRegel: { afgekeurd: form.elements.vgAfgekeurd.value, afgekeurdKleur: form.elements.vgKleur.value === 'ja', ingediend: form.elements.vgIngediend.value }, leden, bevindingenAlsTaak: form.elements.bevindingenAlsTaak.checked, aangemaakt: p.aangemaakt ?? nu, gewijzigd: nu,
+      status: st.status, functies: st.functies, planningswijze: fnAan('afroep') ? st.planningswijze : 'gepland',
+      kostenTonen: st.kostenTonen, urenTonen: st.urenTonen, locatieMaatregel: st.locatieMaatregel, planningAlleenBeheer: st.planningAlleenBeheer,
+      planningVastzetten: st.planningVastzetten, voortgangRegel: { afgekeurd: st.vgAfgekeurd, afgekeurdKleur: st.vgKleur === 'ja', ingediend: st.vgIngediend },
+      leden, ledenInfo, bevindingenAlsTaak: st.bevindingenAlsTaak, aangemaakt: p.aangemaakt ?? nu, gewijzigd: nu,
     };
-    await db.bewaar('projecten', opslaan);
+    await db.bewaar('projecten', nieuw);
     formulierGewijzigd = false;
-    if (!bestaand) kiesProject(opslaan.id);
+    if (!bestaand) kiesProject(nieuw.id);
     melding(bestaand ? 'Project opgeslagen' : 'Project aangemaakt – we lopen samen de inrichting door');
     let vanStappenplan = false;
     try { vanStappenplan = sessionStorage.getItem(INRICHTING_TERUG) === 'project'; } catch { /* geen opslag */ }
     ga(bestaand ? (vanStappenplan ? '#/inrichting?stap=gis' : '#/projecten') : '#/inrichting');
   };
-  app.querySelector('#verwijder')?.addEventListener('click', async () => {
-    const naam = (await vraagTekst(`Hiermee verwijder je het project met álle objecten, GIS-lagen, inspecties, werkzaamheden, taken en foto's.\n\nTyp de projectnaam "${p.naam}" om te bevestigen:`));
-    if (naam !== p.naam) return;
-    for (const store of ['fotos', 'vrijgaven', 'overgeslagen', 'werkpakketten', 'taken', 'werkzaamheden', 'inspecties', 'objecten', 'lagen']) {
-      const ids = (await db.alle(store)).filter((r) => r.projectId === p.id).map((r) => r.id);
-      await db.verwijderVeel(store, ids);
+
+  app.onsubmit = null;
+  teken();
+  // Eén luisteraar op de pagina (de inhoud wordt per stap opnieuw getekend).
+  const paginaVan = app.querySelector('#pw-form').closest('#app') ?? app;
+  const sig = { signal: paginaAbort.signal };
+  paginaVan.addEventListener('submit', (e) => {
+    if (e.target.id !== 'pw-form') return;
+    e.preventDefault();
+    if (stap < STAPPEN.length - 1) naar(stap + 1); else opslaan();
+  }, sig);
+  paginaVan.addEventListener('click', async (e) => {
+    const n = e.target.closest('[data-naar]');
+    if (n && !n.disabled) { naar(Number(n.dataset.naar)); return; }
+    if (e.target.closest('[data-opslaan]')) { opslaan(); return; }
+    if (e.target.closest('#pw-lid-bij')) {
+      lees();
+      st.leden.push({ email: '', naam: '', org: 'opdrachtnemer', profiel: 'veldwerker' });
+      teken();
+      app.querySelector('.pw-lid[data-lid]:last-of-type [name=lid-naam]')?.focus();
+      return;
     }
-    await db.verwijder('projecten', p.id);
-    if (projectId() === p.id) kiesProject('');
-    melding('Project verwijderd');
-    ga('#/projecten');
-  });
+    const weg = e.target.closest('[data-lid-weg]');
+    if (weg) { lees(); st.leden.splice(Number(weg.dataset.lidWeg), 1); formulierGewijzigd = true; teken(); return; }
+    if (e.target.closest('#verwijder')) {
+      const naam = (await vraagTekst(`Hiermee verwijder je het project met álle objecten, GIS-lagen, inspecties, werkzaamheden, taken en foto's.\n\nTyp de projectnaam "${p.naam}" om te bevestigen:`));
+      if (naam !== p.naam) return;
+      for (const store of ['fotos', 'vrijgaven', 'overgeslagen', 'werkpakketten', 'taken', 'werkzaamheden', 'inspecties', 'objecten', 'lagen']) {
+        const ids = (await db.alle(store)).filter((r) => r.projectId === p.id).map((r) => r.id);
+        await db.verwijderVeel(store, ids);
+      }
+      await db.verwijder('projecten', p.id);
+      if (projectId() === p.id) kiesProject('');
+      formulierGewijzigd = false;
+      melding('Project verwijderd');
+      ga('#/projecten');
+    }
+  }, sig);
+  paginaVan.addEventListener('change', (e) => {
+    // Organisatie gewijzigd: de rolkeuze hoort bij opdrachtnemers.
+    if (e.target.name === 'lid-org') { lees(); teken(); return; }
+    // Bekend e-mailadres gekozen: naam invullen.
+    if (e.target.name === 'lid-email') {
+      const n = e.target.closest('.pw-lid')?.querySelector('[name=lid-naam]');
+      const bek = bekend.get(e.target.value.trim().toLowerCase());
+      if (n && !n.value && bek) n.value = bek;
+    }
+  }, sig);
 }
 
 // ---------------------------------------------------------------------------

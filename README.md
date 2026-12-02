@@ -215,6 +215,26 @@ In de projectgegevens leg je de **planningswijze van het contract** vast (vooraf
 standaard voor nieuwe werkpakketten. De planning toont pakketten op afroep in een apart blok *Op afroep*. Bij een
 Excel-import blijven de afroepen van een pakket op afroep ongemoeid.
 
+## Nieuw project in stappen
+
+Een nieuw project (en een project bewerken) gaat in vijf stappen, met bovenaan een stappenbalk waarop je terug kunt
+klikken: **Algemeen** (projectnaam en opdrachtgever verplicht, omschrijving) → **Functies** → **Team en rollen** →
+**Werkwijze** → **Controleren**. Volgende kan pas als de stap compleet is; bij bewerken spring je vrij tussen de stappen
+en kun je op elke stap opslaan. Op de telefoon toont de balk genummerde rondjes met "Stap 3 van 5: …".
+
+- **Team en rollen:** per regel naam, e-mailadres (met suggesties uit andere projecten), organisatie (opdrachtnemer of
+  opdrachtgever) en rol. Rollen zijn vaste sets rechten: *Uitvoerder en inspecteur*, *Uitvoerder*, *Inspecteur*,
+  *Werkvoorbereider* (ook goedkeuren en planning bewerken); een opdrachtgever kijkt mee via het dashboard. Per persoon
+  en per werkpakket aanpassen blijft mogelijk bij Toewijzen; afwijkende rechten tonen dan als *Eigen rechten*.
+  Controle op ongeldige en dubbele e-mailadressen.
+- **Werkwijze:** planningswijze (alleen als Werk op afroep aan staat), kosten en uren, voortgang en goedkeuring,
+  planning (alleen als Planning aan staat), BVC-locatie (alleen als BVC aan staat) en bevindingen als taak, als
+  keuzekaarten in plaats van keuzelijsten.
+- **Controleren:** alles op een rij met per onderdeel *Wijzigen*.
+- Keuzelijsten in de hele app knippen lange teksten af vóór het pijltje (niet meer over het pijltje of buiten het vak).
+- Getest in `tests/e2e/project.e2e.test.mjs` (stappen, controles, team en rollen, bewerken; geen tekst buiten knoppen
+  en geen zijwaarts scrollen op pc, tablet en telefoon).
+
 ## Project inrichten (stappenplan)
 
 Na het aanmaken van een project opent het **stappenplan** (ook via de balk op het dashboard en *Project inrichten*).
