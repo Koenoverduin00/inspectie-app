@@ -22,7 +22,12 @@ export function werkdagen(start, eind) {
 }
 const duur = (uren) => `PT${uren}H0M0S`;
 /** Veld Tekst1 (Text1) van een taak; in Project heet de kolom "Taakcode". */
-const TAAKCODE_VELD = 188743731;
+export const TAAKCODE_VELD = 188743731;
+/**
+ * Veld Tekst2 (Text2): de vaste sleutel van de app ("App-sleutel"), voor het terug inlezen. Blijft gelijk als de pakketcode
+ * of het rondenummer verandert: ronde:<pakket-id>:<ronde-id>, taak:<taak-id> of pakket:<pakket-id>.
+ */
+export const SLEUTEL_VELD = 188743734;
 
 /**
  * Periode van een ronde zoals de app hem tekent: zonder einddatum telt één week; zonder start is hij niet gepland.
@@ -72,13 +77,13 @@ export function mspdi({ naam, groepen = [], mijlpalen = [], auteur = '', nu = ne
         const p = periodeVan(r);
         const titel = [r.code, r.naam].filter(Boolean).join(' ');
         if (!p) { nietGepland.push(`${wp} – ${titel}`); continue; }
-        regels.push({ naam: [r.naam, g.naam].filter(Boolean).join(' · ') || titel, code: r.code ?? '', start: p.start, eind: p.eind, werkpakket: wp,
+        regels.push({ naam: [r.naam, g.naam].filter(Boolean).join(' · ') || titel, code: r.code ?? '', sleutel: g.id && r.id ? `ronde:${g.id}:${r.id}` : '', start: p.start, eind: p.eind, werkpakket: wp,
           pct: Math.max(0, Math.min(100, Math.round(Number(r.percentage) || 0))),
           notitie: [`Werkpakket: ${wp}`, r.notitie, p.open ? 'Geen einddatum in de app: als één week ingepland.' : ''].filter(Boolean).join('\n'), resources: res });
       }
     }
     for (const m of mijlpalen.filter((x) => isDatum(x.datum))) {
-      regels.push({ naam: `Taak: ${m.naam}`, code: m.code ?? '', start: m.datum, eind: m.datum, mijlpaal: true, werkpakket: m.werkpakket ?? '', notitie: m.notitie ?? '', resources: [resource(m.uitvoerder)].filter(Boolean) });
+      regels.push({ naam: `Taak: ${m.naam}`, code: m.code ?? '', sleutel: m.id ? `taak:${m.id}` : '', start: m.datum, eind: m.datum, mijlpaal: true, werkpakket: m.werkpakket ?? '', notitie: m.notitie ?? '', resources: [resource(m.uitvoerder)].filter(Boolean) });
     }
     regels.sort((a, b) => a.start.localeCompare(b.start) || a.eind.localeCompare(b.eind) || a.naam.localeCompare(b.naam, 'nl', { numeric: true }));
     regels.forEach((t) => { nr1 += 1; taken.push({ ...t, uid: ++uid, niveau: 1, nummer: `${nr1}` }); });
@@ -94,12 +99,12 @@ export function mspdi({ naam, groepen = [], mijlpalen = [], auteur = '', nu = ne
     if (!kinderen.length) continue;
     nr1 += 1;
     const res = (g.uitvoerders ?? []).map(resource).filter(Boolean);
-    const groep = { uid: ++uid, naam: g.naam || g.code || '', code: g.code ?? '', niveau: 1, nummer: `${nr1}`, samenvatting: true, notitie: g.notitie ?? '', werkpakket: [g.code, g.naam].filter(Boolean).join(' '),
+    const groep = { uid: ++uid, naam: g.naam || g.code || '', code: g.code ?? '', sleutel: g.id ? `pakket:${g.id}` : '', niveau: 1, nummer: `${nr1}`, samenvatting: true, notitie: g.notitie ?? '', werkpakket: [g.code, g.naam].filter(Boolean).join(' '),
       start: kinderen.reduce((m, k) => (k.p.start < m ? k.p.start : m), kinderen[0].p.start),
       eind: kinderen.reduce((m, k) => (k.p.eind > m ? k.p.eind : m), kinderen[0].p.eind), resources: [] };
     taken.push(groep);
     kinderen.sort((a, b) => a.p.start.localeCompare(b.p.start)).forEach((k, i) => {
-      taken.push({ uid: ++uid, naam: k.r.naam || k.titel, code: k.r.code ?? '', niveau: 2, nummer: `${nr1}.${i + 1}`, start: k.p.start, eind: k.p.eind, werkpakket: groep.naam,
+      taken.push({ uid: ++uid, naam: k.r.naam || k.titel, code: k.r.code ?? '', sleutel: g.id && k.r.id ? `ronde:${g.id}:${k.r.id}` : '', niveau: 2, nummer: `${nr1}.${i + 1}`, start: k.p.start, eind: k.p.eind, werkpakket: groep.naam,
         pct: Math.max(0, Math.min(100, Math.round(Number(k.r.percentage) || 0))),
         notitie: [k.r.notitie, k.p.open ? 'Geen einddatum in de app: als één week ingepland.' : ''].filter(Boolean).join('\n'), resources: res });
     });
@@ -108,7 +113,7 @@ export function mspdi({ naam, groepen = [], mijlpalen = [], auteur = '', nu = ne
   if (mp.length) {
     nr1 += 1;
     taken.push({ uid: ++uid, naam: 'Taken (deadlines)', niveau: 1, nummer: `${nr1}`, samenvatting: true, start: mp[0].datum, eind: mp.at(-1).datum, resources: [] });
-    mp.forEach((m, i) => taken.push({ uid: ++uid, naam: m.naam, code: m.code ?? '', niveau: 2, nummer: `${nr1}.${i + 1}`, start: m.datum, eind: m.datum, mijlpaal: true,
+    mp.forEach((m, i) => taken.push({ uid: ++uid, naam: m.naam, code: m.code ?? '', sleutel: m.id ? `taak:${m.id}` : '', niveau: 2, nummer: `${nr1}.${i + 1}`, start: m.datum, eind: m.datum, mijlpaal: true,
       notitie: m.notitie ?? '', resources: [resource(m.uitvoerder)].filter(Boolean) }));
   }
   const begin = taken.reduce((m, t) => (!m || t.start < m ? t.start : m), '') || nu.slice(0, 10);
@@ -126,7 +131,8 @@ ${t.samenvatting ? '' : `<PercentComplete>${t.pct ?? 0}</PercentComplete>`}${t.s
     ? '<ConstraintType>0</ConstraintType><CalendarUID>-1</CalendarUID>'
     // Automatisch gepland: niet eerder beginnen dan de begindatum uit de app; Project rekent het einde uit met de duur.
     : `<ConstraintType>4</ConstraintType><CalendarUID>-1</CalendarUID><ConstraintDate>${tijd(t.start)}</ConstraintDate>`}${t.notitie ? `<Notes>${xml(t.notitie)}</Notes>` : ''}${t.code ? `
-<ExtendedAttribute><FieldID>${TAAKCODE_VELD}</FieldID><Value>${xml(t.code)}</Value></ExtendedAttribute>` : ''}
+<ExtendedAttribute><FieldID>${TAAKCODE_VELD}</FieldID><Value>${xml(t.code)}</Value></ExtendedAttribute>` : ''}${t.sleutel ? `
+<ExtendedAttribute><FieldID>${SLEUTEL_VELD}</FieldID><Value>${xml(t.sleutel)}</Value></ExtendedAttribute>` : ''}
 </Task>`;
   };
   const werkdag = (n) => `<WeekDay><DayType>${n}</DayType><DayWorking>1</DayWorking><WorkingTimes><WorkingTime><FromTime>08:00:00</FromTime><ToTime>12:00:00</ToTime></WorkingTime><WorkingTime><FromTime>13:00:00</FromTime><ToTime>17:00:00</ToTime></WorkingTime></WorkingTimes></WeekDay>`;
@@ -136,7 +142,7 @@ ${t.samenvatting ? '' : `<PercentComplete>${t.pct ?? 0}</PercentComplete>`}${t.s
 <SaveVersion>14</SaveVersion><Name>${xml(naam)}.xml</Name><Title>${xml(naam)}</Title>${auteur ? `<Author>${xml(auteur)}</Author>` : ''}<CreationDate>${nu.slice(0, 19)}</CreationDate>
 <ScheduleFromStart>1</ScheduleFromStart><StartDate>${tijd(begin)}</StartDate><FinishDate>${tijd(einde, true)}</FinishDate><CalendarUID>1</CalendarUID>
 <DefaultStartTime>08:00:00</DefaultStartTime><DefaultFinishTime>17:00:00</DefaultFinishTime><MinutesPerDay>480</MinutesPerDay><MinutesPerWeek>2400</MinutesPerWeek><DaysPerMonth>20</DaysPerMonth>
-<ExtendedAttributes><ExtendedAttribute><FieldID>${TAAKCODE_VELD}</FieldID><FieldName>Text1</FieldName><Alias>Taakcode</Alias></ExtendedAttribute></ExtendedAttributes>
+<ExtendedAttributes><ExtendedAttribute><FieldID>${TAAKCODE_VELD}</FieldID><FieldName>Text1</FieldName><Alias>Taakcode</Alias></ExtendedAttribute><ExtendedAttribute><FieldID>${SLEUTEL_VELD}</FieldID><FieldName>Text2</FieldName><Alias>App-sleutel</Alias></ExtendedAttribute></ExtendedAttributes>
 <Calendars><Calendar><UID>1</UID><Name>Standaard</Name><IsBaseCalendar>1</IsBaseCalendar><BaseCalendarUID>-1</BaseCalendarUID><WeekDays>
 <WeekDay><DayType>1</DayType><DayWorking>0</DayWorking></WeekDay>${[2, 3, 4, 5, 6].map(werkdag).join('')}<WeekDay><DayType>7</DayType><DayWorking>0</DayWorking></WeekDay>
 </WeekDays></Calendar></Calendars>
@@ -163,10 +169,109 @@ ${toewijzingen.map((a, i) => {
 }
 
 /** Kolommen voor een Excel-tabel die de importwizard van MS Project kan inlezen (velden koppelen per kolom). */
-export const EXCEL_KOLOMMEN = ['Overzichtsnummer', 'Overzichtsniveau', 'Taakcode', 'Naam', 'Begindatum', 'Einddatum', 'Duur (werkdagen)', '% voltooid', 'Mijlpaal', 'Resourcenamen', 'Werkpakket', 'Notities'];
+export const EXCEL_KOLOMMEN = ['Overzichtsnummer', 'Overzichtsniveau', 'Taakcode', 'Naam', 'Begindatum', 'Einddatum', 'Duur (werkdagen)', '% voltooid', 'Mijlpaal', 'Resourcenamen', 'Werkpakket', 'Notities', 'App-sleutel'];
 export function excelRegels(regels) {
   return regels.map((t) => [t.nummer, t.niveau, t.code ?? '', t.naam, t.start, t.eind, t.mijlpaal ? 0 : werkdagen(t.start, t.eind),
-    t.samenvatting ? '' : (t.pct ?? 0), t.mijlpaal ? 'Ja' : 'Nee', t.resources.join(';'), t.werkpakket ?? '', t.notitie ?? '']);
+    t.samenvatting ? '' : (t.pct ?? 0), t.mijlpaal ? 'Ja' : 'Nee', t.resources.join(';'), t.werkpakket ?? '', t.notitie ?? '', t.sleutel ?? '']);
+}
+
+// ---------------------------------------------------------------------------
+// Terug inlezen: de planning uit MS Project (Bestand → Opslaan als → XML-indeling) naar de app.
+// Alleen de datums gaan terug: namen, voortgang en uitvoerders blijven die van de app.
+// ---------------------------------------------------------------------------
+const ontsnap = (t) => String(t).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&amp;/g, '&');
+const element = (blok, naam) => { const m = blok.match(new RegExp(`<${naam}>([\\s\\S]*?)</${naam}>`)); return m ? ontsnap(m[1]).trim() : ''; };
+const datumUit = (v) => (/^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : '');
+/** Einddatum: een einde om middernacht (00:00) hoort bij de dag ervoor. */
+function einddatumUit(v, start) {
+  const d = datumUit(v);
+  if (!d) return '';
+  if (/T00:00(:00)?$/.test(v) && start && d > start) return isoVan(dagNr(d) - 1);
+  return d;
+}
+
+/**
+ * Leest een MS Project XML-bestand (MSPDI).
+ * @returns {{ naam: string, taken: { uid: string, naam: string, niveau: number, samenvatting: boolean, mijlpaal: boolean,
+ *   start: string, eind: string, pct: number, taakcode: string, sleutel: string }[] }}
+ */
+export function leesMspdi(tekst) {
+  const t = String(tekst ?? '');
+  if (!/<Project[\s>]/.test(t) || !/schemas\.microsoft\.com\/project/.test(t)) {
+    throw new Error('Dit is geen MS Project XML-bestand. Sla de planning in Project op via Bestand → Opslaan als → XML-indeling (*.xml).');
+  }
+  const deel = (t.match(/<Tasks>([\s\S]*?)<\/Tasks>/) ?? [])[1] ?? '';
+  const taken = [];
+  for (const [, blok] of deel.matchAll(/<Task>([\s\S]*?)<\/Task>/g)) {
+    const uid = element(blok, 'UID');
+    if (uid === '0' || element(blok, 'IsNull') === '1' || element(blok, 'Active') === '0') continue; // projectregel, lege of inactieve regel
+    const ext = new Map([...blok.matchAll(/<ExtendedAttribute>([\s\S]*?)<\/ExtendedAttribute>/g)].map(([, e]) => [Number(element(e, 'FieldID')), element(e, 'Value')]));
+    const start = datumUit(element(blok, 'Start'));
+    taken.push({
+      uid, naam: element(blok, 'Name'), niveau: Number(element(blok, 'OutlineLevel')) || 1,
+      samenvatting: element(blok, 'Summary') === '1', mijlpaal: element(blok, 'Milestone') === '1',
+      start, eind: einddatumUit(element(blok, 'Finish'), start), pct: Number(element(blok, 'PercentComplete')) || 0,
+      taakcode: ext.get(TAAKCODE_VELD) ?? '', sleutel: ext.get(SLEUTEL_VELD) ?? '',
+    });
+  }
+  return { naam: element(t.split('<Tasks>')[0], 'Title') || element(t.split('<Tasks>')[0], 'Name'), taken };
+}
+
+/**
+ * Koppelt de taken uit MS Project aan de rondes en taken (deadlines) in de app en zegt wat er zou veranderen.
+ * Koppelen: eerst op de App-sleutel (Tekst2), anders op de Taakcode (Tekst1, bijv. WP-2027-001-R2).
+ * @param {object} g
+ * @param {ReturnType<typeof leesMspdi>['taken']} g.msTaken
+ * @param {object[]} g.pakketten   werkpakketten van het project
+ * @param {object[]} [g.taken]      taken van het project (met deadline)
+ * @param {(p: object) => object[]} g.rondesVan
+ * @param {(p: object, r: object) => string} g.rondeCode
+ */
+export function koppelPlanning({ msTaken, pakketten, taken = [], rondesVan, rondeCode }) {
+  const rondeOpSleutel = new Map();
+  const rondeOpCode = new Map();
+  for (const p of pakketten) {
+    for (const r of rondesVan(p)) {
+      rondeOpSleutel.set(`ronde:${p.id}:${r.id}`, { p, r });
+      rondeOpCode.set(rondeCode(p, r).toLowerCase(), { p, r });
+    }
+  }
+  const taakOpSleutel = new Map(taken.map((x) => [`taak:${x.id}`, x]));
+  const wijzigingen = [];
+  const gelijk = [];
+  const overgeslagen = [];
+  const nietGekoppeld = [];
+  const gezien = new Set();
+  for (const m of msTaken) {
+    if (m.samenvatting) continue; // werkpakketregels en kopjes: de rondes eronder tellen
+    let doel = null;
+    let via = '';
+    if (m.sleutel && (rondeOpSleutel.has(m.sleutel) || taakOpSleutel.has(m.sleutel))) { doel = m.sleutel; via = 'App-sleutel'; }
+    else if (m.taakcode && rondeOpCode.has(m.taakcode.toLowerCase())) {
+      const { p, r } = rondeOpCode.get(m.taakcode.toLowerCase());
+      doel = `ronde:${p.id}:${r.id}`; via = 'Taakcode';
+    }
+    if (!doel) { nietGekoppeld.push({ naam: m.naam, taakcode: m.taakcode, start: m.start, eind: m.eind }); continue; }
+    if (gezien.has(doel)) { overgeslagen.push({ label: m.naam, reden: 'Komt meer dan eens voor in het bestand; de eerste regel telt.' }); continue; }
+    gezien.add(doel);
+    if (!m.start) { overgeslagen.push({ label: m.naam, reden: 'Geen begindatum in MS Project.' }); continue; }
+    if (doel.startsWith('taak:')) {
+      const x = taakOpSleutel.get(doel);
+      const item = { soort: 'taak', taakId: x.id, label: `Taak: ${x.titel || 'zonder titel'}`, oud: { start: x.deadline ?? '', eind: x.deadline ?? '' }, nieuw: { start: m.start, eind: m.start }, via };
+      ((x.deadline ?? '') === m.start ? gelijk : wijzigingen).push(item);
+      continue;
+    }
+    const { p, r } = rondeOpSleutel.get(doel);
+    const label = `${rondeCode(p, r)} ${r.naam || p.naam || ''}`.trim();
+    const eind = m.eind && m.eind >= m.start ? m.eind : m.start;
+    const item = { soort: 'ronde', pakketId: p.id, rondeId: r.id, label, oud: { start: r.start ?? '', eind: r.eind ?? '' }, nieuw: { start: m.start, eind }, via,
+      dagen: r.start ? dagNr(m.start) - dagNr(r.start) : null };
+    if (r.status === 'afgerond') { if ((r.start ?? '') !== m.start || (r.eind ?? '') !== eind) overgeslagen.push({ label, reden: 'Ronde is afgerond: de datums blijven zoals ze waren.' }); continue; }
+    ((r.start ?? '') === m.start && (r.eind ?? '') === eind ? gelijk : wijzigingen).push(item);
+  }
+  return { wijzigingen, gelijk, overgeslagen, nietGekoppeld };
 }
 
 /** Overlapt de periode van een ronde (of de datum van een taak) met [van, tot]? Leeg = open grens. */

@@ -110,3 +110,76 @@ test('handmatig plannen blijft mogelijk: datums vast', () => {
   assert.match(x, /<ManualStart>2026-06-01T08:00:00<\/ManualStart><ManualFinish>2026-06-07T17:00:00<\/ManualFinish>/);
   assert.doesNotMatch(x, /<ConstraintType>4<\/ConstraintType>/);
 });
+
+// ===== Terug inlezen uit MS Project =====
+const { rondeCode: rcode } = { rondeCode: (p, r) => `${p.code || 'WP'}-R${r.nummer ?? 1}` };
+const pakketten = [
+  { id: 'p1', code: 'WP-001', naam: 'Maaien', rondes: [
+    { id: 'r1', nummer: 1, naam: 'Ronde 1', start: '2027-03-01', eind: '2027-03-12', status: 'gepland' },
+    { id: 'r2', nummer: 2, naam: 'Ronde 2', start: '2027-05-03', eind: '2027-05-14', status: 'gepland' },
+    { id: 'r3', nummer: 3, naam: 'Ronde 3', start: '2026-10-01', eind: '2026-10-10', status: 'afgerond' }] },
+  { id: 'p2', code: 'WP-002', naam: 'Snoeien', rondes: [{ id: 'r9', nummer: 1, naam: 'Winter', start: '2027-01-11', eind: '2027-01-22', status: 'gepland' }] },
+];
+const rondesVan = (p) => p.rondes;
+const appTaken = [{ id: 't1', titel: 'Bomen controleren', deadline: '2027-02-15' }];
+const exporteer = (indeling = 'werkpakketten') => MP.mspdi({ naam: 'Proef', indeling, planning: 'handmatig',
+  groepen: pakketten.map((p) => ({ id: p.id, code: p.code, naam: p.naam, rondes: p.rondes.map((r) => ({ id: r.id, code: rcode(p, r), naam: r.naam, start: r.start, eind: r.eind })) })),
+  mijlpalen: appTaken.map((x) => ({ id: x.id, naam: x.titel, datum: x.deadline })) }).xml;
+/** Een taak in de XML verschuiven zoals in Project (Start en Finish van de regel met deze taakcode). */
+const verschuif = (xml, code, start, eind) => xml.replace(new RegExp(`(<Task>(?:(?!</Task>)[\\s\\S])*?<Start>)[^<]+(</Start><Finish>)[^<]+(</Finish>(?:(?!</Task>)[\\s\\S])*?<Value>${code}</Value>)`),
+  `$1${start}T08:00:00$2${eind}T17:00:00$3`);
+
+test('export bevat de App-sleutel (Tekst2) naast de Taakcode', () => {
+  const xml = exporteer();
+  assert.match(xml, /<Alias>App-sleutel<\/Alias>/);
+  assert.match(xml, /<Value>ronde:p1:r2<\/Value>/);
+  assert.match(xml, /<Value>taak:t1<\/Value>/);
+  assert.match(xml, /<Value>pakket:p1<\/Value>/);
+});
+
+test('ongewijzigd terug inlezen: niets te doen', () => {
+  const { taken } = MP.leesMspdi(exporteer());
+  const k = MP.koppelPlanning({ msTaken: taken, pakketten, taken: appTaken, rondesVan, rondeCode: rcode });
+  assert.equal(k.wijzigingen.length, 0);
+  assert.equal(k.gelijk.length, 4, '3 open rondes + 1 taak gelijk (afgeronde rondes tellen niet mee)');
+  assert.equal(k.overgeslagen.length, 0, 'afgeronde ronde ongewijzigd: geen melding');
+  assert.equal(k.nietGekoppeld.length, 0);
+});
+
+test('verschoven in Project → wijzigingen; afgeronde ronde blijft; nieuwe taak in Project niet gekoppeld', () => {
+  let xml = exporteer();
+  xml = verschuif(xml, 'WP-001-R2', '2027-05-10', '2027-05-21');
+  xml = verschuif(xml, 'WP-001-R3', '2026-10-05', '2026-10-15');
+  xml = xml.replace(/(<Task>(?:(?!<\/Task>)[\s\S])*?<Start>)[^<]+(<\/Start><Finish>)[^<]+(<\/Finish>(?:(?!<\/Task>)[\s\S])*?<Value>taak:t1<\/Value>)/, '$12027-02-20T08:00:00$22027-02-20T08:00:00$3');
+  xml = xml.replace('</Tasks>', '<Task><UID>99</UID><Name>Extra overleg</Name><OutlineLevel>1</OutlineLevel><Start>2027-04-01T08:00:00</Start><Finish>2027-04-01T17:00:00</Finish></Task>\n</Tasks>');
+  const { taken } = MP.leesMspdi(xml);
+  const k = MP.koppelPlanning({ msTaken: taken, pakketten, taken: appTaken, rondesVan, rondeCode: rcode });
+  const r2 = k.wijzigingen.find((w) => w.rondeId === 'r2');
+  assert.deepEqual(r2.nieuw, { start: '2027-05-10', eind: '2027-05-21' });
+  assert.equal(r2.dagen, 7); assert.equal(r2.via, 'App-sleutel');
+  assert.equal(k.wijzigingen.find((w) => w.soort === 'taak').nieuw.start, '2027-02-20');
+  assert.equal(k.wijzigingen.length, 2);
+  assert.match(k.overgeslagen[0].reden, /afgerond/);
+  assert.deepEqual(k.nietGekoppeld.map((x) => x.naam), ['Extra overleg']);
+});
+
+test('koppelen op Taakcode als de App-sleutel ontbreekt (bijv. regel opnieuw gemaakt in Project)', () => {
+  let xml = exporteer('rondes');
+  xml = xml.replace(/\n<ExtendedAttribute><FieldID>188743734<\/FieldID><Value>ronde:p2:r9<\/Value><\/ExtendedAttribute>/, '');
+  xml = verschuif(xml, 'WP-002-R1', '2027-01-18', '2027-01-29');
+  const k = MP.koppelPlanning({ msTaken: MP.leesMspdi(xml).taken, pakketten, taken: appTaken, rondesVan, rondeCode: rcode });
+  const w = k.wijzigingen.find((x) => x.rondeId === 'r9');
+  assert.equal(w.via, 'Taakcode');
+  assert.deepEqual(w.nieuw, { start: '2027-01-18', eind: '2027-01-29' });
+});
+
+test('leesMspdi: tekens, einde om middernacht en verkeerd bestand', () => {
+  const xml = `<?xml version="1.0"?><Project xmlns="http://schemas.microsoft.com/project"><Title>Plan &amp; co</Title><Tasks>
+    <Task><UID>0</UID><Name>Project</Name></Task>
+    <Task><UID>1</UID><Name>Maaien &lt;noord&gt;</Name><Start>2027-03-01T08:00:00</Start><Finish>2027-03-06T00:00:00</Finish><Summary>0</Summary></Task>
+    <Task><UID>2</UID><IsNull>1</IsNull></Task></Tasks></Project>`;
+  const r = MP.leesMspdi(xml);
+  assert.equal(r.naam, 'Plan & co');
+  assert.deepEqual(r.taken.map((x) => [x.naam, x.start, x.eind]), [['Maaien <noord>', '2027-03-01', '2027-03-05']]);
+  assert.throws(() => MP.leesMspdi('<html></html>'), /geen MS Project XML/);
+});

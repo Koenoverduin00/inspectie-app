@@ -3029,6 +3029,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-msproject]')) exporteerMsProject().catch((f) => melding(`Exporteren mislukt: ${f.message}`, 'fout'));
+  if (e.target.closest('[data-msproject-import]')) importeerMsProject().catch((f) => melding(`Inlezen mislukt: ${f.message}`, 'fout'));
   if (e.target.closest('[data-iw-export]')) exporteerIngewonnen().catch((f) => melding(`Exporteren mislukt: ${f.message}`, 'fout'));
 });
 document.addEventListener('click', (e) => {
@@ -12046,6 +12047,8 @@ async function exporteerMsProject() {
     <div class="veld"><label>Bestand</label>
       <label class="vink"><input type="radio" name="mp-formaat" value="xml" checked><span>MS Project (XML)<small>Openen in Project: Bestand → Openen → kies bij bestandstype <em>XML-indeling</em>. Werkt in Project 2010 en nieuwer.</small></span></label>
       <label class="vink"><input type="radio" name="mp-formaat" value="xlsx"><span>Excel<small>Dezelfde regels als tabel (met werkpakket), voor de importwizard van Project of om te bekijken.</small></span></label></div>
+    <p class="hulptekst"><small>${I.vernieuw} <strong>Terug inlezen:</strong> wijzig de datums in Project, sla op via Bestand → Opslaan als → XML-indeling en kies op de planning <em>Uit MS Project</em>.
+      Laat de kolommen <em>Taakcode</em> (Tekst1) en <em>App-sleutel</em> (Tekst2) staan: daarmee vindt de app elke ronde terug.</small></p>
     <p id="mp-info"><small></small></p>
     <div class="formvoet"><button class="knop" type="button" data-weg>Annuleren</button><button class="knop primair" type="submit">Downloaden</button></div></form>`;
   document.body.append(d);
@@ -12076,7 +12079,7 @@ async function exporteerMsProject() {
     const alleGekozen = gekozen.size === pakketLijst.length;
     const metResources = d.querySelector('#mp-resources').checked;
     const groepen = wat === 'taken' ? [] : pakketLijst.filter((p) => gekozen.has(p.id)).map((p) => ({
-      code: p.code ?? '', naam: p.naam ?? '', uitvoerders: metResources ? (p.toegewezen ?? []).map(naamVan) : [],
+      id: p.id, code: p.code ?? '', naam: p.naam ?? '', uitvoerders: metResources ? (p.toegewezen ?? []).map(naamVan) : [],
       notitie: [p.omschrijving, `${(p.objecten ?? []).length} objecten`, !metResources && p.toegewezen?.length ? `Uitvoerders: ${p.toegewezen.map(naamVan).join(', ')}` : ''].filter(Boolean).join('\n'),
       rondes: rondesVan(p).filter((r) => (!soort || (r.soort ?? 'werk') === soort) && (metAfgerond || r.status !== 'afgerond')).map((r) => {
         // Ronde zonder eigen datums: de periode van het werkpakket.
@@ -12086,7 +12089,7 @@ async function exporteerMsProject() {
         return { r, start, eind, eigen };
       }).filter(({ start, eind }) => (!van && !tot) || MP.inPeriode(start, MP.periodeVan({ start, eind })?.eind ?? eind, van, tot)).map(({ r, start, eind, eigen }) => {
         const vg = g.rondeVoortgang.get(`${p.id}:${r.id}`);
-        return { code: rondeCode(p, r), naam: r.naam && r.naam !== p.naam ? r.naam : (r.soort === 'inspectie' ? r.inspectiesoort || 'Inspectie' : r.werksoort || 'Werkzaamheden'),
+        return { id: r.id, code: rondeCode(p, r), naam: r.naam && r.naam !== p.naam ? r.naam : (r.soort === 'inspectie' ? r.inspectiesoort || 'Inspectie' : r.werksoort || 'Werkzaamheden'),
           start, eind, percentage: vg?.percentage ?? (r.status === 'afgerond' ? 100 : 0),
           notitie: [r.soort === 'inspectie' ? `Inspectie${r.inspectiesoort ? `: ${r.inspectiesoort}` : ''}` : `Werk${r.werksoort ? `: ${r.werksoort}` : ''}`,
             vg ? `${vg.gedaan?.size ?? 0} van ${vg.totaal ?? 0} objecten gedaan` : '', `Status in de app: ${r.status ?? 'gepland'}`,
@@ -12097,7 +12100,7 @@ async function exporteerMsProject() {
     const pkNaam = new Map(pakketLijst.map((p) => [p.id, metCode(p)]));
     const mijlpalen = wat === 'rondes' ? [] : taken.filter((t) => t.deadline && !t.verwijderd && (metAfgerond || t.status !== 'gereed') && (!soort || t.soort === soort)
       && (alleGekozen || gekozen.has(t.werkpakketId)) && MP.inPeriode(t.deadline, t.deadline, van, tot))
-      .map((t) => ({ naam: t.titel || (t.soort === 'werk' ? 'Werkzaamheid' : 'Inspectie'), datum: t.deadline, uitvoerder: metResources && t.toegewezenAan ? naamVan(t.toegewezenAan) : '',
+      .map((t) => ({ id: t.id, naam: t.titel || (t.soort === 'werk' ? 'Werkzaamheid' : 'Inspectie'), datum: t.deadline, uitvoerder: metResources && t.toegewezenAan ? naamVan(t.toegewezenAan) : '',
         notitie: [t.omschrijving, t.status === 'gereed' ? 'Gereed' : '', !metResources && t.toegewezenAan ? `Toegewezen aan: ${naamVan(t.toegewezenAan)}` : ''].filter(Boolean).join('\n'), werkpakket: pkNaam.get(t.werkpakketId) ?? '' }));
     const indeling = d.querySelector('input[name=mp-indeling]:checked')?.value ?? 'rondes';
     const planning = d.querySelector('#mp-handmatig').checked ? 'handmatig' : 'automatisch';
@@ -12867,6 +12870,74 @@ function bevestigPlanwijziging({ ronde, pakket, modus, vg, oud, nieuw }) {
 }
 
 /** Slaat een gewijzigde ronde (start/eind/status) op in het werkpakket. */
+/**
+ * Planning terug inlezen uit MS Project (XML). Alleen de datums: koppelen op de App-sleutel (Tekst2) of de Taakcode (Tekst1),
+ * eerst een overzicht van wat er verandert, dan pas doorvoeren (zelfde rechten als het planbord).
+ */
+async function importeerMsProject() {
+  const recht = planningRecht();
+  if (!recht.mag) {
+    melding(recht.reden === 'vast' ? 'De planning is vastgezet. Geef hem eerst vrij voor de volgende versie.' : 'Je hebt geen recht om de planning te wijzigen.', 'fout');
+    return;
+  }
+  const bestand = await new Promise((klaar) => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.xml,text/xml,application/xml';
+    inp.onchange = () => klaar(inp.files?.[0] ?? null);
+    inp.click();
+  });
+  if (!bestand) return;
+  if (bestand.size > 30 * 1024 * 1024) { melding('Dit bestand is te groot voor een planning (meer dan 30 MB).', 'fout'); return; }
+  const { taken: msTaken, naam } = MP.leesMspdi(await bestand.text());
+  const g = await pakketGegevens();
+  const taken = (await inProject('taken')).filter((t) => !t.verwijderd);
+  const k = MP.koppelPlanning({ msTaken, pakketten: g.pakketten, taken, rondesVan, rondeCode });
+  const periode = (x) => (x.start ? periodeTekst({ start: x.start, eind: x.eind }) : 'niet gepland');
+  const d = document.createElement('dialog');
+  d.className = 'dialoog breed mpimport';
+  d.innerHTML = `<form method="dialog">
+    <h2>Planning uit MS Project</h2>
+    <p><small>${esc(bestand.name)}${naam ? ` · ${esc(naam)}` : ''} · ${msTaken.filter((m) => !m.samenvatting).length} taken gelezen.
+      Alleen de datums gaan terug naar de app; namen, voortgang en uitvoerders blijven zoals ze zijn.</small></p>
+    ${k.wijzigingen.length ? `<h3>${k.wijzigingen.length} ${k.wijzigingen.length === 1 ? 'wijziging' : 'wijzigingen'}</h3>
+      <div class="tabelhouder" style="max-height:45vh"><table class="tabel"><thead><tr><th><input type="checkbox" id="mpi-alles" checked aria-label="Alles"></th><th>Ronde of taak</th><th>Nu in de app</th><th>In MS Project</th><th>Gekoppeld via</th></tr></thead><tbody>
+      ${k.wijzigingen.map((w, i) => `<tr><td><input type="checkbox" data-mpi="${i}" checked aria-label="Overnemen"></td><td>${esc(w.label)}</td><td>${esc(periode(w.oud))}</td>
+        <td><strong>${esc(periode(w.nieuw))}</strong>${w.dagen ? ` <small>(${w.dagen > 0 ? '+' : ''}${w.dagen} d)</small>` : ''}</td><td><small>${esc(w.via)}</small></td></tr>`).join('')}
+      </tbody></table></div>` : `<p class="leeg">${k.gelijk.length ? 'De planning in MS Project is gelijk aan die in de app: er is niets te wijzigen.' : 'Geen taken uit dit bestand konden aan de planning worden gekoppeld.'}</p>`}
+    ${k.gelijk.length && k.wijzigingen.length ? `<p><small>${k.gelijk.length} ${k.gelijk.length === 1 ? 'ronde of taak is' : 'rondes en taken zijn'} gelijk gebleven.</small></p>` : ''}
+    ${k.overgeslagen.length ? `<details><summary>${k.overgeslagen.length} overgeslagen</summary><ul>${k.overgeslagen.map((x) => `<li>${esc(x.label)}: ${esc(x.reden)}</li>`).join('')}</ul></details>` : ''}
+    ${k.nietGekoppeld.length ? `<details><summary>${k.nietGekoppeld.length} ${k.nietGekoppeld.length === 1 ? 'taak' : 'taken'} uit MS Project niet gevonden in de app</summary>
+      <p><small>Dit zijn regels die in Project zijn toegevoegd of waarvan de Taakcode en App-sleutel zijn gewist. Ze worden niet ingelezen; maak een ronde zo nodig aan in het werkpakket en exporteer opnieuw.</small></p>
+      <ul>${k.nietGekoppeld.map((x) => `<li>${esc(x.naam || '(zonder naam)')}${x.taakcode ? ` <small>(${esc(x.taakcode)})</small>` : ''} · ${esc(periode(x))}</li>`).join('')}</ul></details>` : ''}
+    <div class="formvoet"><button type="button" class="knop" data-weg>Annuleren</button>
+      ${k.wijzigingen.length ? `<button type="submit" class="knop primair" id="mpi-door">${I.vink} Wijzigingen doorvoeren</button>` : ''}</div></form>`;
+  document.body.append(d);
+  d.showModal();
+  const gekozen = () => [...d.querySelectorAll('[data-mpi]:checked')].map((c) => k.wijzigingen[Number(c.dataset.mpi)]);
+  const knopTekst = () => { const n = gekozen().length; const b = d.querySelector('#mpi-door'); if (b) { b.disabled = !n; b.innerHTML = `${I.vink} ${n} ${n === 1 ? 'wijziging' : 'wijzigingen'} doorvoeren`; } };
+  knopTekst();
+  d.querySelector('#mpi-alles')?.addEventListener('change', (e) => { d.querySelectorAll('[data-mpi]').forEach((c) => { c.checked = e.target.checked; }); knopTekst(); });
+  d.addEventListener('change', (e) => { if (e.target.matches('[data-mpi]')) knopTekst(); });
+  const sluit = () => { d.close(); d.remove(); };
+  d.querySelector('[data-weg]').onclick = sluit;
+  d.addEventListener('cancel', (e) => { e.preventDefault(); sluit(); });
+  d.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const lijst = gekozen();
+    if (!lijst.length) return;
+    for (const w of lijst) {
+      if (w.soort === 'ronde') await bewaarRonde(w.pakketId, w.rondeId, { start: w.nieuw.start, eind: w.nieuw.eind, duur: PL.dagNr(w.nieuw.eind) - PL.dagNr(w.nieuw.start) + 1 });
+      else {
+        const t = await db.haal('taken', w.taakId);
+        if (t) await db.bewaar('taken', { ...t, deadline: w.nieuw.start, gewijzigd: new Date().toISOString() });
+      }
+    }
+    sluit();
+    melding(`${lijst.length} ${lijst.length === 1 ? 'wijziging' : 'wijzigingen'} uit MS Project doorgevoerd`);
+    router();
+  });
+}
+
 async function bewaarRonde(pakketId, rondeId, wijziging) {
   const p = await db.haal('werkpakketten', pakketId);
   if (!p) return;
@@ -13596,7 +13667,7 @@ async function takenPagina(_, q = new URLSearchParams()) {
   app.innerHTML = `
     <div class="paginakop">
       <div><h1>Planning</h1><p>Plan de rondes van de werkpakketten in de tijd${planningRecht().mag ? ': sleep een balk om te verplaatsen, sleep de randen om korter of langer te maken, of trek in een lege rij de periode' : ''}. Daaronder alle taken.</p></div>
-      <div class="knoppen"><a class="knop" href="#/planning/overzicht" title="Agenda en notulen voor het planningsoverleg">${I.bestand} Planningsoverleg</a><button type="button" class="knop" data-msproject title="Planning downloaden voor Microsoft Project">${I.exporteer} MS Project</button>${magBeheren() ? '<a class="knop" href="#/werkpakketten/nieuw">+ Werkpakket</a>' : ''}<a class="knop" href="#/taken/nieuw">+ Taak plannen</a></div>
+      <div class="knoppen"><a class="knop" href="#/planning/overzicht" title="Agenda en notulen voor het planningsoverleg">${I.bestand} Planningsoverleg</a><button type="button" class="knop" data-msproject title="Planning downloaden voor Microsoft Project">${I.exporteer} MS Project</button><button type="button" class="knop" data-msproject-import title="Gewijzigde planning uit Microsoft Project terug inlezen">${I.bestand} Uit MS Project</button>${magBeheren() ? '<a class="knop" href="#/werkpakketten/nieuw">+ Werkpakket</a>' : ''}<a class="knop" href="#/taken/nieuw">+ Taak plannen</a></div>
     </div>
     <section class="kaart bordkaart"><div id="planningsbord"><p class="leeg">Planning laden…</p></div></section>
     <details class="takenblok" id="takenblok">

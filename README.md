@@ -453,6 +453,24 @@ Het venster toont vooraf hoeveel rondes en taken in het bestand komen.
 dezelfde regels (overzichtsnummer en -niveau, naam, begin- en einddatum, duur, % voltooid, mijlpaal, resources, werkpakket, notities) voor de
 importwizard van Project. Het is een export (eenrichtingsverkeer): wijzigingen in Project komen niet terug in de app.
 
+
+### Terug inlezen uit MS Project
+
+Na het plannen in Project gaan de datums terug naar de app: sla in Project op via **Bestand → Opslaan als → XML-indeling**
+en kies op de planning **Uit MS Project**. De app laat eerst zien wat er verandert (per ronde: nu, in Project, verschil in
+dagen, gekoppeld via) met een vinkje per regel; pas na **Wijzigingen doorvoeren** worden de rondes aangepast.
+
+- **Koppeling:** elke regel in de export heeft twee velden. *Taakcode* (Tekst1, leesbaar: `WP-2027-001-R2`) en *App-sleutel*
+  (Tekst2, vast: `ronde:<pakket-id>:<ronde-id>`, `taak:<taak-id>`). De app koppelt eerst op de App-sleutel; die blijft gelijk
+  als de pakketcode of het rondenummer verandert. Ontbreekt die, dan op de Taakcode.
+- **Alleen datums:** begin en einde van rondes (en de deadline van taken). Namen, voortgang en uitvoerders blijven die
+  van de app. Afgeronde rondes worden niet gewijzigd.
+- **Niet gekoppeld:** regels die in Project zijn toegevoegd, of waarvan beide velden zijn gewist, worden getoond maar niet
+  ingelezen. Een nieuwe ronde maak je in het werkpakket en exporteer je opnieuw.
+- **Rechten:** zelfde als het planbord; een vastgezette planning moet eerst worden vrijgegeven.
+- Code: `leesMspdi` en `koppelPlanning` in `js/msproject.js` (unittests in `tests/msproject.test.js`), heen-en-weertest in
+  `tests/e2e/msproject.e2e.test.mjs`.
+
 ## Werk in delen: meerdere ploegen op hetzelfde vak
 
 Soms werken twee ploegen aan hetzelfde vak, bijv. de ene **vanaf het land** en de andere **vanaf het water**. Allebei registreren ze,
