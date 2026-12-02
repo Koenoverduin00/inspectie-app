@@ -1039,6 +1039,28 @@ staan drie knoppen in plaats van een lange keuzelijst:
 
 Binnen een werkpakket zie je alleen de objecten van dat pakket.
 
+## Externe inspecties inlezen
+
+Gebreken en conditiescores van een ander bedrijf of uit een ander systeem lees je in via **Inspecties → Externe inspectie
+inlezen** (beheerders en beoordelaars; ook als optionele stap "Bestaande inspecties inlezen" in het stappenplan).
+
+1. **Sjabloon downloaden**: tabblad *Gebreken* (één regel per gebrek), *Uitleg* (per kolom) en *Objecten en bouwdelen* met de
+   object- en bouwdeelcodes van het project. Kolommen: Objectcode*, Inspectiedatum*, Bouwdeelcode, Bouwdeel, Status bouwdeel, Reden
+   niet geïnspecteerd, Gebrek, Ernst, Intensiteit, Omvang (%), Conditiescore, Toelichting, Maatregel, Urgentie, Kostenraming, Inspecteur, Bedrijf.
+   Andere gangbare kopnamen (bijv. "Object ID", "Conditie", "Opmerking") worden ook herkend.
+2. **Score**: de voorkeur is **ernst, intensiteit en omvang** per gebrek; dan berekent de app de conditiescore volgens NEN 2767.
+   **Alleen een conditiescore (1–6)** mag ook (opgeslagen als handmatige score). Half ingevulde ernst/intensiteit/omvang zonder score
+   wordt geweigerd; staan beide er, dan telt de berekening en meldt de controle een afwijking.
+3. **Bouwdelen** (bij een decompositie): "Geen gebreken" = score 1, "Niet geïnspecteerd" = geen score. Voor bouwdelen van het object die
+   **niet in het bestand staan** kies je bij het inlezen: **score 1** (alleen gebreken aangeleverd) of **niet geïnspecteerd** (de vorige
+   score blijft gelden).
+4. **Controleren**: per object en datum één inspectie; regels met een onbekend object of bouwdeel of onleesbare waarden worden met
+   regelnummer gemeld en overgeslagen. Hetzelfde bestand opnieuw inlezen werkt de inspecties bij (sleutel: object + datum + bedrijf).
+5. **Opslaan**: gewone afgeronde inspecties met label **Extern** (bedrijf, systeem, bestand, datum van inlezen), op **te beoordelen**.
+   Ze tellen mee in de staat van het areaal, bouwdeelscores, maatregelen, kaart en koppelschema.
+
+Logica: `js/externeinspectie.js` (`leesRegels`, `maakInspecties`); inspectieveld `extern`.
+
 ## Werksoorten per project
 
 Bij het inrichten (stappenplan, stap **Werksoorten vaststellen**, of Instellingen → **Werksoorten**) stel je de keuzelijst

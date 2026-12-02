@@ -2824,3 +2824,15 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
   .ws-rij small { grid-column: 1; grid-row: 2; }
   .ws-rij .knoppen { grid-row: 1 / span 2; grid-column: 2; }
 }
+
+/* Externe inspectie inlezen */
+.ex-raster { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1rem; align-items: start; }
+.ex-voorkeur { border-left: 4px solid #1a7f37; background: var(--vlak); border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0 .75rem; }
+.ex-voorkeur p { margin: .2rem 0 .5rem; }
+.ex-rest { border: 0; padding: 0; margin: 0; display: grid; gap: .4rem; }
+.ex-rest legend { font-weight: 600; margin-bottom: .3rem; }
+.ex-tegels { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: .5rem 0 1rem; }
+.ex-problemen { margin: .75rem 0; }
+.ex-problemen ul { max-height: 16rem; overflow: auto; margin: .4rem 0 0; }
+.externlabel { background: #e8eefc; color: #1f3f8f; }
+@media (max-width: 760px) { .ex-raster { grid-template-columns: 1fr; } }

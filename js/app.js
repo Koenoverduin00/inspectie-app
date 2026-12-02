@@ -44,6 +44,7 @@ import * as RP from './rapport.js';
 import * as FT from './feitjes.js';
 import * as FN from './functies.js';
 import * as WS from './werksoorten.js';
+import * as EX from './externeinspectie.js';
 import * as CF from './conflict.js';
 import * as KP from './koppeling.js';
 import * as IMP from './gisimport.js';
@@ -120,6 +121,7 @@ const ROUTES = [
     toonLogboek(app.querySelector('#objectlogboek > div'), id, { kop: false });
   }],
   [/^\/inspecties$/, 'inspecties', inspectiesLijst],
+  [/^\/inspecties\/extern$/, 'inspecties', externeInspectiePagina],
   [/^\/inspecties\/nieuw$/, 'inspecties', (_, q) => inspectieFormulier(null, q.get('object'), { taakId: q.get('taak'), pakketId: q.get('pakket'), rondeId: q.get('ronde'), calamiteit: q.get('calamiteit') === '1' })],
   [/^\/inspecties\/([^/]+)\/bewerken$/, 'inspecties', (id) => inspectieFormulier(id)],
   [/^\/inspecties\/([^/]+)\/rapport$/, 'inspecties', inspectieRapport],
@@ -3868,6 +3870,19 @@ const INRICHTING = [
     },
   },
   {
+    id: 'extern', titel: 'Bestaande inspecties inlezen', icoon: 'inspectie', verplicht: false,
+    doel: 'Heeft een ander bedrijf of een ander systeem het areaal al geïnspecteerd? Lees de gebreken en conditiescores in, dan start het project met de actuele staat.',
+    nodig: ['De inspectiegegevens in het Excel-sjabloon: één regel per gebrek met objectcode (en bouwdeelcode), datum en het gebrek',
+      'Bij voorkeur per gebrek ernst, intensiteit en omvang; alleen een conditiescore (1–6) mag ook'],
+    snel: 'Inspecties → Externe inspectie inlezen: download het sjabloon (met de object- en bouwdeelcodes van dit project), laat het invullen en lees het in.',
+    best: ['Vraag om ernst, intensiteit en omvang per gebrek: dan rekent de app de score zelf uit en is hij vergelijkbaar met jullie eigen inspecties.',
+      'Kies bij het inlezen wat er gebeurt met bouwdelen die niet in het bestand staan: score 1 (alleen gebreken aangeleverd) of niet geïnspecteerd.',
+      'Ingelezen inspecties komen eerst op "te beoordelen"; keur ze goed voordat de opdrachtgever ze ziet.'],
+    actie: () => ['#/inspecties/extern', 'Externe inspectie inlezen'],
+    klaar: () => false,
+    status: () => 'Optioneel: alleen als er al inspecties van een ander bedrijf of systeem zijn',
+  },
+  {
     id: 'velden', titel: 'Extra formuliervelden', icoon: 'taak', verplicht: false,
     doel: 'Leg vooraf vast wat medewerkers extra moeten registreren. Zo heb je achteraf geen ontbrekende gegevens in rapportages.',
     nodig: ['Wat de opdrachtgever per registratie wil terugzien (bijv. hoeveelheid m², afvoer maaisel, gebruikt materiaal)', 'Welke velden verplicht zijn'],
@@ -6248,6 +6263,7 @@ async function inspectiesLijst() {
       <div class="knoppen"><button class="knop" id="resultaten-xls" title="De inspecties die nu gefilterd zijn, met gebreken en maatregelen">${I.excel} Excel</button>
         <button class="knop" type="button" data-iw-export title="Ingewonnen punten, lijnen en vlakken als GeoJSON, Excel of KML">${I.kaart} Ingewonnen gegevens</button>
         <button class="knop" id="suf" title="Standaard Uitwisselingsformaat boomveiligheidscontrole (CROW)">SUF-BVC export</button>
+        ${magBeheren() || magGoedkeuren() ? `<a class="knop" href="#/inspecties/extern" title="Gebreken en scores van een ander bedrijf of systeem, via Excel">${I.excel} Externe inspectie inlezen</a>` : ''}
         <a class="knop" href="#/inspecties/nieuw?calamiteit=1" title="Zonder werkpakket">${I.let} Incident / calamiteit</a>
         <a class="knop primair" href="#/inspecties/nieuw">+ Nieuwe inspectie</a></div>
     </div>
@@ -7234,6 +7250,153 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
   };
 }
 
+// ---------------------------------------------------------------------------
+// Externe inspecties inlezen (ander systeem of ander bedrijf) via een Excel-sjabloon
+// ---------------------------------------------------------------------------
+async function externSjabloon() {
+  const ExcelJS = await PX.laadExcelJS();
+  const objecten = await inProject('objecten');
+  const idx = decompIndex();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Gebreken', { views: [{ state: 'frozen', ySplit: 1 }] });
+  ws.addRow(EX.KOLOMMEN.map(([, k, v]) => (v ? `${k} *` : k))).font = { bold: true };
+  EX.VOORBEELD.forEach((r) => ws.addRow(r).font = { color: { argb: 'FF8A96A3' }, italic: true });
+  ws.columns.forEach((c, i) => { c.width = [14, 14, 14, 20, 18, 26, 24, 10, 11, 11, 13, 30, 28, 16, 15, 16, 20][i] ?? 14; });
+  const u = wb.addWorksheet('Uitleg');
+  u.addRow(['Externe inspectie inlezen']).font = { bold: true, size: 14 };
+  [
+    'Eén regel per gebrek. Regels met dezelfde objectcode en inspectiedatum (en hetzelfde bedrijf) worden samen één inspectie.',
+    'VOORKEUR: vul per gebrek ernst, intensiteit en omvang in. Dan berekent de app de conditiescore volgens NEN 2767, net als bij een eigen inspectie.',
+    'Alleen een conditiescore (1–6) is ook goed, bijvoorbeeld als het andere systeem alleen scores levert. Vul dan ernst, intensiteit en omvang niet in.',
+    'Bouwdeel zonder gebreken: één regel met Status bouwdeel = "Geen gebreken" (score 1). Niet gedaan: "Niet geïnspecteerd" met een reden.',
+    'Bouwdelen van het object die niet in het bestand staan: bij het inlezen kies je of die score 1 krijgen of als niet geïnspecteerd tellen.',
+    'De grijze regels op het eerste tabblad zijn een voorbeeld: vervang ze door je eigen gegevens. Kolommen met * zijn verplicht.',
+    'Tabblad "Objecten en bouwdelen" bevat de codes uit dit project.',
+  ].forEach((t) => u.addRow([t]));
+  u.addRow([]);
+  u.addRow(['Kolom', 'Verplicht', 'Uitleg']).font = { bold: true };
+  EX.KOLOMMEN.forEach(([, k, v, t]) => u.addRow([k, v ? 'ja' : '', t]));
+  u.getColumn(1).width = 26; u.getColumn(2).width = 10; u.getColumn(3).width = 90;
+  const ob = wb.addWorksheet('Objecten en bouwdelen');
+  ob.addRow(['Objectcode', 'Objectnaam', 'Bouwdeelcode', 'Bouwdeel']).font = { bold: true };
+  for (const o of [...objecten].sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }))) {
+    const bd = bouwdelenVanObject(o, idx);
+    if (!bd.length) ob.addRow([o.code, o.naam ?? '', '', '']);
+    for (const b of bd) ob.addRow([o.code, o.naam ?? '', b.code ?? '', b.naam]);
+  }
+  [16, 30, 16, 30].forEach((w, i) => { ob.getColumn(i + 1).width = w; });
+  download('sjabloon-externe-inspectie.xlsx', await wb.xlsx.writeBuffer(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+
+async function externeInspectiePagina() {
+  if (!(magBeheren() || magGoedkeuren())) { app.innerHTML = leegKaart('Alleen beheerders en beoordelaars kunnen externe inspecties inlezen.'); return; }
+  const project = await actiefProject();
+  if (!project) { app.innerHTML = leegKaart('Kies eerst een project.'); return; }
+  const nenTypen = inspectieTypen().filter((t) => t.methodiek === 'nen');
+  const soorten = nenTypen.length ? nenTypen.map((t) => t.naam) : ['Conditiemeting NEN 2767'];
+  const heeftDecomp = Boolean(decompIndex());
+  let resultaat = null;
+  let gelezen = null;
+  app.innerHTML = `
+    <div class="paginakop"><div><a href="#/inspecties">← Inspecties</a><h1>Externe inspectie inlezen</h1>
+      <p>Gebreken en conditiescores van een ander bedrijf of uit een ander systeem, via het Excel-sjabloon. Ze worden gewone inspecties
+      met het label <em>Extern</em> en tellen mee in de staat van het areaal, de maatregelen en het doorzetten van gebreken.</p></div></div>
+    <div class="ex-raster">
+      <section class="kaart"><h2>1. Sjabloon</h2>
+        <p>Eén regel per gebrek, met de objectcode uit het GIS${heeftDecomp ? ' en de bouwdeelcode uit de decompositie' : ''}.</p>
+        <div class="ex-voorkeur"><strong>${I.vink} Voorkeur: ernst, intensiteit en omvang</strong>
+          <p>Dan rekent de app de conditiescore zelf uit volgens NEN 2767, net als bij een eigen inspectie, en kun je later zien waaróm een bouwdeel die score heeft.</p>
+          <strong>Alleen een score mag ook</strong><p>Levert het andere systeem alleen een conditiescore (1–6)? Vul dan alleen de kolom Conditiescore in.</p></div>
+        <button type="button" class="knop" id="ex-sjabloon">${I.excel} Sjabloon downloaden</button>
+        <p><small class="zacht">Met de codes van de objecten${heeftDecomp ? ' en bouwdelen' : ''} van dit project op een apart tabblad.</small></p></section>
+      <form class="kaart" id="ex-form"><h2>2. Inlezen</h2>
+        <div class="velden">
+          <div class="veld breed"><label for="ex-bestand" class="vereist">Ingevuld sjabloon (.xlsx)</label><input type="file" id="ex-bestand" accept=".xlsx" required></div>
+          <div class="veld"><label for="ex-bedrijf">Bedrijf</label><input id="ex-bedrijf" placeholder="bijv. Inspectiebureau X" maxlength="100"><small>Als de kolom Bedrijf leeg is.</small></div>
+          <div class="veld"><label for="ex-systeem">Systeem</label><input id="ex-systeem" placeholder="bijv. eigen beheersysteem" maxlength="100"></div>
+          <div class="veld breed"><label for="ex-soort">Inspectiesoort</label><select id="ex-soort">${soorten.map((x) => optie(x, x, soorten[0])).join('')}</select></div>
+          ${heeftDecomp ? `<fieldset class="veld breed ex-rest"><legend>Bouwdelen van het object die niet in het bestand staan</legend>
+            ${Object.entries(EX.REST).map(([k, l], n) => `<label class="vink"><input type="radio" name="ex-rest" value="${k}" ${n === 0 ? 'checked' : ''}><span><strong>${esc(l)}</strong>
+              <small>${k === 'score1' ? 'Het bedrijf heeft alleen de bouwdelen met gebreken aangeleverd; de rest is in orde.' : 'Alleen wat in het bestand staat is geïnspecteerd; de rest houdt zijn vorige score.'}</small></span></label>`).join('')}</fieldset>` : ''}
+        </div>
+        <div class="knoppen formknoppen"><button type="submit" class="knop primair">Controleren</button></div>
+      </form>
+    </div>
+    <div id="ex-uitkomst"></div>`;
+  app.querySelector('#ex-sjabloon').addEventListener('click', () => externSjabloon().catch((e) => melding(`Sjabloon maken mislukt: ${e.message}`, 'fout')));
+  const uitkomst = app.querySelector('#ex-uitkomst');
+  const bereken = async () => {
+    const objecten = await inProject('objecten');
+    const idx = decompIndex();
+    const soort = app.querySelector('#ex-soort').value;
+    const type = TY.typeVoor(inspectieTypen(), soort);
+    const bestaande = (await inProject('inspecties')).filter((i) => i.extern?.sleutel);
+    return EX.maakInspecties({
+      regels: gelezen.regels, objecten, bouwdelenVan: (o) => bouwdelenVanObject(o, idx), rest: app.querySelector('input[name=ex-rest]:checked')?.value ?? 'score1',
+      bestaande, nieuwId, basis: { soort, type: type ? TY.momentopname(type) : null, bedrijf: app.querySelector('#ex-bedrijf').value.trim(),
+        systeem: app.querySelector('#ex-systeem').value.trim(), bestand: app.querySelector('#ex-bestand').files[0]?.name ?? '', projectId: projectId(), door: ikEmail() },
+    });
+  };
+  const toon = () => {
+    const r = resultaat;
+    const alleG = r.inspecties.flatMap((i) => i.gebreken);
+    const eio = alleG.filter((g) => g.extern?.methode === 'eio').length;
+    const sc = alleG.filter((g) => g.extern?.methode === 'score').length;
+    const waarsch = gelezen.regels.filter((x) => x.waarschuwing);
+    uitkomst.innerHTML = `<section class="kaart" id="ex-voorbeeld"><h2>3. Controleren en opslaan</h2>
+      ${gelezen.fouten.length ? `<p class="fout">${gelezen.fouten.map(esc).join('<br>')}</p>` : ''}
+      <div class="tegels klein ex-tegels"><div class="tegel"><strong>${r.inspecties.length}</strong><span>inspecties</span></div>
+        <div class="tegel ${eio >= sc ? 'goed' : 'let'}"><strong>${eio}</strong><span>gebreken met ernst/intensiteit/omvang</span></div>
+        <div class="tegel ${sc ? 'let' : ''}"><strong>${sc}</strong><span>gebreken met alleen een score</span></div>
+        <div class="tegel ${r.problemen.length ? 'slecht' : 'goed'}"><strong>${r.problemen.length}</strong><span>regel${r.problemen.length === 1 ? '' : 's'} niet te gebruiken</span></div></div>
+      ${r.overzicht.length ? `<div class="tabelhouder"><table><thead><tr><th>Object</th><th>Datum</th><th>Bedrijf</th><th>Gebreken</th>${heeftDecomp ? '<th>Bouwdelen</th>' : ''}<th></th></tr></thead><tbody>
+        ${r.overzicht.map((x) => `<tr><td>${esc(x.object.code)} <small class="subregel">${esc(x.object.naam ?? '')}</small></td><td class="nowrap">${datumNL(x.datum)}</td><td>${esc(x.bedrijf || '–')}</td>
+          <td>${x.gebreken}</td>${heeftDecomp ? `<td>${x.bouwdelen ? `${x.gemeld} in bestand · ${x.bouwdelen - x.nietGedaan} met score${x.nietGedaan ? ` · ${x.nietGedaan} niet geïnspecteerd` : ''}` : '–'}</td>` : ''}
+          <td>${x.bijwerken ? '<span class="label-status binnenkort">wordt bijgewerkt</span>' : '<span class="label-status afgerond">nieuw</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${r.problemen.length ? `<details class="ex-problemen" open><summary>${I.let} ${r.problemen.length} regel${r.problemen.length === 1 ? '' : 's'} met een probleem (worden overgeslagen)</summary>
+        <ul>${r.problemen.slice(0, 200).map((x) => `<li>Regel ${x.nr}: ${esc(x.tekst)}</li>`).join('')}</ul></details>` : ''}
+      ${waarsch.length ? `<details class="ex-problemen"><summary>${waarsch.length} opgegeven score${waarsch.length === 1 ? ' wijkt' : 's wijken'} af van de berekening</summary>
+        <ul>${waarsch.slice(0, 200).map((x) => `<li>Regel ${x.nr}: ${esc(x.waarschuwing)}</li>`).join('')}</ul></details>` : ''}
+      <p><small class="zacht">De inspecties komen op <strong>te beoordelen</strong> in de inbox: keur ze goed voordat de opdrachtgever ze ziet.</small></p>
+      <div class="knoppen formknoppen"><button type="button" class="knop primair" id="ex-opslaan" ${r.inspecties.length ? '' : 'disabled'}>${I.vink} ${r.inspecties.length} inspectie${r.inspecties.length === 1 ? '' : 's'} inlezen</button></div></section>`;
+    uitkomst.querySelector('#ex-opslaan')?.addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      await db.bewaarVeel('inspecties', resultaat.inspecties);
+      melding(`${resultaat.inspecties.length} externe inspectie${resultaat.inspecties.length === 1 ? '' : 's'} ingelezen`);
+      ga('#/inspecties');
+    });
+  };
+  app.querySelector('#ex-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const bestand = app.querySelector('#ex-bestand').files[0];
+    if (!bestand) return;
+    try {
+      const ExcelJS = await PX.laadExcelJS();
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await bestand.arrayBuffer());
+      const ws = wb.worksheets.find((w) => /gebrek/i.test(w.name)) ?? wb.worksheets[0];
+      const regels = [];
+      ws.eachRow({ includeEmpty: false }, (row) => {
+        regels.push((Array.isArray(row.values) ? row.values.slice(1) : []).map((c) => (c instanceof Date || typeof c === 'number' ? c : TY.celTekst(c))));
+      });
+      // De kopregel van het sjabloon heeft een * achter verplichte kolommen.
+      if (regels[0]) regels[0] = regels[0].map((k) => String(k ?? '').replace(/\s*\*$/, ''));
+      gelezen = EX.leesRegels(regels);
+      // Voorbeeldregels uit het sjabloon die niet zijn vervangen, niet inlezen.
+      const vb = new Set(EX.VOORBEELD.map((r) => `${r[0]}|${r[2]}|${r[6]}`));
+      gelezen.regels = gelezen.regels.filter((x) => !(x.objectcode === 'KW-001' && vb.has(`${x.objectcode}|${x.bouwdeelcode}|${x.gebrek}`) && x.bedrijf === 'Inspectiebureau X'));
+      resultaat = await bereken();
+      toon();
+      uitkomst.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (fout) {
+      melding(`Bestand lezen mislukt: ${fout.message}`, 'fout');
+    }
+  });
+  app.querySelector('#ex-form').addEventListener('change', async (e) => {
+    if (gelezen && e.target.id !== 'ex-bestand') { resultaat = await bereken(); toon(); }
+  });
+}
+
 function checklistTabel(i) {
   const kleur = { ok: '#1a7f37', nok: '#e8710a', nvt: '#8a96a3' };
   return `<div class="tabelhouder"><table class="checktabel"><tbody>${(i.checklist ?? []).map((c, n) => `<tr><td>${n + 1}.</td><td>${esc(c.punt)}</td>
@@ -7285,6 +7448,7 @@ async function inspectieDetail(id) {
           <dt>Status</dt><dd>${statusLabel(i.status)}</dd>
           <dt>Datum</dt><dd>${datumNL(i.datum)}</dd>
           <dt>Inspecteur</dt><dd>${esc(i.inspecteur || '–')}</dd>
+          ${i.extern ? `<dt>Herkomst</dt><dd><span class="label-status externlabel">Extern</span> ${esc([i.extern.bedrijf, i.extern.systeem].filter(Boolean).join(' · ') || 'ingelezen')}<small class="subregel">Ingelezen ${datumNL(String(i.extern.ingelezenOp).slice(0, 10))} uit ${esc(i.extern.bestand || 'Excel')}${i.extern.rest ? ` · bouwdelen niet in het bestand: ${esc(EX.REST[i.extern.rest]?.toLowerCase() ?? '')}` : ''}</small></dd>` : ''}
           ${i.weer ? `<dt>Weer</dt><dd>${esc(i.weer)}</dd>` : ''}
           <dt>${kopTekst}</dt><dd>${gebreken.length}</dd>
           ${o?.inspectieInterval ? `<dt>Volgende inspectie</dt><dd>${datumNL(volgendeInspectie(i.datum, o.inspectieInterval))}</dd>` : ''}
