@@ -55,3 +55,31 @@ test('kaartblok: opties blijven bewaard en status over pakketten', async () => {
   assert.equal(objectStatusInPakketten('x', [a, b]), 'overgeslagen');
   assert.equal(objectStatusInPakketten('z', [a, b]), null);
 });
+
+import { TEGELS, zichtbareTegels, kiesbareTegels, tegelMag, wisselTegel, STANDAARD_TEGELS } from '../js/dashboard.js';
+
+test('tegels: opdrachtgever ziet geen interne tegels, ook niet als ze gekozen zijn', () => {
+  const gekozen = ['achter', 'urenWeek', 'raming', 'maatregelen', 'teBeoordelen'];
+  assert.deepEqual(zichtbareTegels({ gekozen, rol: 'opdrachtgever' }), ['achter', 'maatregelen']);
+  assert.deepEqual(zichtbareTegels({ gekozen, rol: 'opdrachtnemer' }), gekozen);
+  for (const id of Object.keys(TEGELS)) if (TEGELS[id].voor === 'opdrachtnemer') assert.equal(tegelMag(id, { rol: 'opdrachtgever' }), false, id);
+});
+
+test('tegels: standaard per weergave, functies en rechten', () => {
+  assert.deepEqual(zichtbareTegels({}), STANDAARD_TEGELS);
+  assert.ok(!zichtbareTegels({ rol: 'opdrachtgever' }).some((id) => TEGELS[id].voor === 'opdrachtnemer'));
+  const uit = (f) => f !== 'storingen';
+  assert.deepEqual(zichtbareTegels({ gekozen: ['storingenOpen', 'objecten'], aan: uit }), ['objecten'], 'functie uit → tegel weg');
+  assert.deepEqual(zichtbareTegels({ gekozen: ['teBeoordelen', 'objecten'], niet: ['teBeoordelen'] }), ['objecten'], 'geen recht → weg');
+  assert.deepEqual(zichtbareTegels({ gekozen: [] }), [], 'bewust leeg blijft leeg');
+  assert.deepEqual(zichtbareTegels({ gekozen: ['bestaatNiet', 'achter'] }), ['achter']);
+});
+
+test('tegels: kiezen per groep en aan/uit zetten', () => {
+  const og = kiesbareTegels({ rol: 'opdrachtgever', aan: () => false });
+  assert.ok(og.every(([, ids]) => ids.every((id) => TEGELS[id].voor === 'beide' && !TEGELS[id].functie)));
+  assert.ok(!og.some(([g]) => g === 'Koppelschema'), 'lege groep weg');
+  assert.deepEqual(wisselTegel(['a', 'b'], 'c', true), ['a', 'b', 'c']);
+  assert.deepEqual(wisselTegel(['a', 'b'], 'a', false), ['b']);
+  assert.deepEqual(wisselTegel(['a'], 'a', true), ['a']);
+});

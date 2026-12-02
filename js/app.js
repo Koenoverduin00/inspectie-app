@@ -2987,6 +2987,7 @@ function gebrekSamenvatting(gebreken, i = null) {
 const DASH_ROLLEN = { opdrachtnemer: 'Opdrachtnemer', opdrachtgever: 'Opdrachtgever' };
 
 let dashBewerken = false;
+let tegelKiezerOpen = false;
 
 /** Voor een demo-account: wat je kunt uitproberen (tot hij op "Sluiten" tikt). */
 function demoWelkom(mobiel) {
@@ -3219,21 +3220,56 @@ async function dashboard() {
   const beoordelen = magGoedkeuren() ? [...werkzaamheden.filter(teBeoordelen).map((r) => ({ r, store: 'werkzaamheden' })), ...inspecties.filter(teBeoordelen).map((r) => ({ r, store: 'inspecties' }))]
     .sort((a, b) => String(b.r.beoordeling?.ingediendOp ?? '').localeCompare(String(a.r.beoordeling?.ingediendOp ?? ''))) : [];
   const kop2 = (titel, link, linkTekst) => `<div class="paginakop" style="margin-bottom:.5rem"><h2 style="margin:0">${titel}</h2>${link ? `<a href="${link}">${linkTekst} →</a>` : ''}</div>`;
+  const bewerken = dashBewerken;
+  // --- Kerncijfers: waarde, link en kleur per tegel (zie DB.TEGELS voor label, uitleg en wie hem mag zien) ---
+  const fnAan = (f) => FN.aan(project, f);
+  const [meldingenDash, vrijgavenDash, werkpuntenDash] = await Promise.all([
+    fnAan('storingen') ? inProject('meldingen') : [], fnAan('ecologie') ? inProject('vrijgaven') : [], fnAan('koppelschema') ? inProject('werkpunten') : []]);
+  const tegelContext = { rol, aan: fnAan, niet: [...(magGoedkeuren() ? [] : ['teBeoordelen']), ...(toonUren() ? [] : ['urenWeek']), ...(toonKosten() ? [] : ['raming'])] };
+  const grens30 = PL.isoVan(PL.dagNr(nu) - 29);
+  const kl = (n, slecht = 'let') => (n ? slecht : 'goed');
+  const TEGEL_WAARDE = {
+    lopendeRondes: () => ({ n: lopend.length, href: '#/planning' }),
+    achter: () => ({ n: achter.length, href: '#/planning', k: kl(achter.length, 'slecht') }),
+    voortgang: () => {
+      const t = lopend.reduce((a, x) => ({ tot: a.tot + x.vg.totaal, klaar: a.klaar + x.vg.totaal - x.vg.open.length }), { tot: 0, klaar: 0 });
+      return { n: t.tot ? `${Math.round((t.klaar / t.tot) * 100)}%` : '–', href: '#/werkpakketten' };
+    },
+    startBinnenkort: () => ({ n: binnenkort.length, href: '#/planning' }),
+    afgerond: () => ({ n: afgerondRecent.length, href: '#/werkpakketten', k: afgerondRecent.length ? 'goed' : '' }),
+    werkWeek: () => ({ n: dezeWeek.aantal, href: '#/werkzaamheden' }),
+    werk30: () => ({ n: uitgevoerd.filter((w) => String(w.datum) >= grens30 && String(w.datum) <= nu).length, href: '#/werkzaamheden' }),
+    urenWeek: () => ({ n: urenTekst(dezeWeek.uren), href: '#/werkzaamheden' }),
+    vervolg: () => { const n = werkzaamheden.filter((w) => w.status === 'vervolg').length; return { n, href: '#/werkzaamheden', k: kl(n) }; },
+    overgeslagen: () => ({ n: g.overgeslagen.filter((o) => String(o.op ?? '').slice(0, 10) >= grens30).length, href: '#/werkpakketten' }),
+    afgekeurd: () => { const n = [...werkzaamheden, ...inspecties].filter((r) => beoordelingVan(r) === 'afgekeurd').length; return { n, href: '#/inbox', k: kl(n, 'slecht') }; },
+    teBeoordelen: () => ({ n: beoordelen.length, href: '#/inbox', k: kl(beoordelen.length) }),
+    maatregelen: () => ({ n: maatregelenOpen.length, href: '#/maatregelen', k: maatregelenOpen.some((m) => m.gebrek.urgentie === 'direct') ? 'slecht' : '' }),
+    direct: () => { const n = maatregelenOpen.filter((m) => m.gebrek.urgentie === 'direct').length; return { n, href: '#/maatregelen', k: kl(n, 'slecht') }; },
+    raming: () => ({ n: euro(maatregelenOpen.reduce((t, m) => t + (Number(m.gebrek.kostenraming) || 0), 0)), href: '#/maatregelen' }),
+    inspectieVerlopen: () => { const n = objecten.filter((o) => status.get(o.id)?.planning === 'verlopen').length; return { n, href: '#/objecten', k: kl(n) }; },
+    inspecties30: () => ({ n: inspecties.filter((i) => i.status === 'afgerond' && String(i.datum) >= grens30 && String(i.datum) <= nu).length, href: '#/inspecties' }),
+    objecten: () => ({ n: objecten.length, href: '#/objecten' }),
+    storingenOpen: () => { const n = SR.zaken({ meldingen: meldingenDash, werk: werkzaamheden }).filter((z) => z.status === 'open' || z.status === 'bezig').length; return { n, href: '#/storingen', k: kl(n) }; },
+    storingenDirect: () => { const n = SR.zaken({ meldingen: meldingenDash, werk: werkzaamheden }).filter((z) => (z.status === 'open' || z.status === 'bezig') && z.urgentie === 'direct').length; return { n, href: '#/storingen', k: kl(n, 'slecht') }; },
+    zonderVrijgave: () => { const n = eco.overzicht({ objecten, vrijgaven: vrijgavenDash, pakketten: g.pakketten, datum: nu, status: 'aandacht' }).lijst.length; return { n, href: '#/vrijgaven', k: kl(n) }; },
+    doorzetbak: () => { const n = werkpuntenDash.filter((p) => p.status === 'te beoordelen').length; return { n, href: '#/doorzetten', k: kl(n) }; },
+  };
   const BLOKKEN = {
     kerncijfers: {
-      titel: 'Kerncijfers', uitleg: 'Tegels met de belangrijkste aantallen in één oogopslag.', breed: true,
-      html: () => {
-        const verlopen = objecten.filter((o) => status.get(o.id)?.planning === 'verlopen').length;
-        const tegels = [
-          ['Lopende rondes', lopend.length, '#/planning', ''],
-          ['Achter op schema', achter.length, '#/planning', achter.length ? 'slecht' : 'goed'],
-          ['Werk deze week', dezeWeek.aantal, '#/werkzaamheden', ''],
-          ['Open maatregelen', maatregelenOpen.length, '#/maatregelen', maatregelenOpen.some((m) => m.gebrek.urgentie === 'direct') ? 'slecht' : ''],
-          ['Inspectie verlopen', verlopen, '#/objecten', verlopen ? 'let' : 'goed'],
-          ...(magGoedkeuren() ? [['Te beoordelen', beoordelen.length, '#/inbox', beoordelen.length ? 'let' : 'goed']] : []),
-        ];
-        return `<section class="kaart">${kop2('Kerncijfers')}<div class="tegels">${tegels.map(([l, n, href, k]) => `
-          <a class="tegel ${k}" href="${href}"><strong>${n}</strong><span>${esc(l)}</span></a>`).join('')}</div></section>`;
+      titel: 'Kerncijfers', uitleg: 'Tegels met de belangrijkste aantallen in één oogopslag. Kies zelf welke tegels je ziet.', breed: true,
+      html: (b) => {
+        const ids = DB.zichtbareTegels({ gekozen: b?.opties?.tegels ?? null, ...tegelContext });
+        const tegels = ids.map((id) => ({ id, ...TEGEL_WAARDE[id]() }));
+        const kiezer = bewerken ? `<details class="tegelkiezer" data-tegelkiezer ${tegelKiezerOpen ? 'open' : ''}><summary>${I.instellingen} Tegels kiezen <small>(${ids.length} gekozen)</small></summary>
+          ${DB.kiesbareTegels(tegelContext).map(([groep, lijst]) => `<fieldset class="tegelgroep"><legend>${esc(groep)}</legend>${lijst.map((id) => `
+            <label class="tegelkeuze"><input type="checkbox" data-tegel="${id}" ${ids.includes(id) ? 'checked' : ''}>
+              <span><strong>${esc(DB.TEGELS[id].label)}</strong>${DB.TEGELS[id].voor === 'opdrachtnemer' ? ' <em class="alleenon" title="Niet zichtbaar voor de opdrachtgever">Alleen opdrachtnemer</em>' : ''}
+              <small>${esc(DB.TEGELS[id].uitleg)}</small></span></label>`).join('')}</fieldset>`).join('')}
+          ${rol === 'opdrachtgever' ? '' : '<p><small>Tegels met <em class="alleenon">Alleen opdrachtnemer</em> ziet de opdrachtgever nooit, ook niet als ze in de projectstandaard staan.</small></p>'}</details>` : '';
+        return `<section class="kaart">${kop2('Kerncijfers')}${kiezer}${tegels.length ? `<div class="tegels">${tegels.map((t) => `
+          <a class="tegel ${t.k ?? ''}" href="${t.href}" data-tegelid="${t.id}" title="${esc(DB.TEGELS[t.id].uitleg)}"><strong>${t.n}</strong><span>${esc(DB.TEGELS[t.id].label)}</span></a>`).join('')}</div>`
+    : '<p class="leeg">Geen tegels gekozen.</p>'}</section>`;
       },
     },
     werk: { titel: 'Uitgevoerde werkzaamheden', uitleg: 'Per week, per soort en per uitvoerder (laatste 4 weken).', breed: true, html: () => werkBlok },
@@ -3377,8 +3413,8 @@ async function dashboard() {
   };
   const beschikbaar = Object.keys(BLOKKEN).filter((id) => !BLOKKEN[id].alleen || BLOKKEN[id].alleen());
   const STANDAARD = {
-    opdrachtnemer: [{ id: 'werk', breed: true }, { id: 'rondes', breed: true }, { id: 'recentWerk' }, { id: 'recentInsp' }],
-    opdrachtgever: [{ id: 'voortgang', breed: true }, { id: 'rondes', breed: true }, { id: 'werk', breed: true }, { id: 'maatregelen', breed: true }, { id: 'recentInsp' }, { id: 'recentWerk' }],
+    opdrachtnemer: [{ id: 'kerncijfers', breed: true }, { id: 'werk', breed: true }, { id: 'rondes', breed: true }, { id: 'recentWerk' }, { id: 'recentInsp' }],
+    opdrachtgever: [{ id: 'kerncijfers', breed: true }, { id: 'voortgang', breed: true }, { id: 'rondes', breed: true }, { id: 'werk', breed: true }, { id: 'maatregelen', breed: true }, { id: 'recentInsp' }, { id: 'recentWerk' }],
   };
   const sleutel = `dashboard:${project.id}:${rol}`;
   let eigen = null;
@@ -3386,7 +3422,6 @@ async function dashboard() {
   const projectStandaard = project.dashboard?.[rol] ?? null;
   const cfg = DB.indeling(eigen, DB.indeling(projectStandaard, STANDAARD[rol], beschikbaar), beschikbaar);
   const bewaar = (lijst) => { instelling.schrijf(sleutel, JSON.stringify(lijst)); dashboard(); };
-  const bewerken = dashBewerken;
   const blokHtml = (b) => `<div class="dashblok${b.breed ? ' breed' : ''}" data-blok="${esc(b.id)}" ${bewerken ? 'draggable="true"' : ''}>
     ${bewerken ? `<div class="dashgereedschap"><span class="dashgreep" title="Slepen om te verplaatsen">⠿</span><strong>${esc(BLOKKEN[b.id].titel)}</strong>
       <span class="knoppen"><button type="button" class="knop klein" data-dash="op" data-id="${esc(b.id)}" aria-label="Omhoog">↑</button>
@@ -3439,7 +3474,7 @@ async function dashboard() {
     if (actie === 'bewerk') { dashBewerken = true; return dashboard(); }
     if (actie === 'uitleg') { instelling.schrijf(`ogUitlegWeg:${project.id}`, ''); return dashboard(); }
     if (actie === 'uitlegweg') { instelling.schrijf(`ogUitlegWeg:${project.id}`, '1'); return dashboard(); }
-    if (actie === 'klaar') { dashBewerken = false; return dashboard(); }
+    if (actie === 'klaar') { dashBewerken = false; tegelKiezerOpen = false; return dashboard(); }
     if (actie === 'op' || actie === 'neer') return bewaar(DB.verplaats(cfg, id, { stap: actie === 'op' ? -1 : 1 }));
     if (actie === 'breed') return bewaar(cfg.map((b) => (b.id === id ? { ...b, breed: !b.breed } : b)));
     if (actie === 'weg') return bewaar(cfg.filter((b) => b.id !== id));
@@ -3458,6 +3493,15 @@ async function dashboard() {
     pagina.addEventListener('click', dashKlik);
   });
   if (bewerken) {
+    // Tegels kiezen in het blok Kerncijfers (bewaard in je indeling).
+    app.querySelector('[data-tegelkiezer]')?.addEventListener('toggle', (e) => { tegelKiezerOpen = e.target.open; });
+    app.querySelectorAll('[data-tegel]').forEach((c) => c.addEventListener('change', () => {
+      const blok = cfg.find((b) => b.id === 'kerncijfers');
+      const huidig = DB.zichtbareTegels({ gekozen: blok?.opties?.tegels ?? null, ...tegelContext });
+      const tegels = DB.wisselTegel(huidig, c.dataset.tegel, c.checked);
+      tegelKiezerOpen = true;
+      bewaar(cfg.map((b) => (b.id === 'kerncijfers' ? { ...b, opties: { ...(b.opties ?? {}), tegels } } : b)));
+    }));
     // Slepen om de volgorde te bepalen.
     let gesleept = null;
     app.querySelectorAll('.dashblok').forEach((el) => {

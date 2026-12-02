@@ -136,3 +136,57 @@ export function objectStatusInPakketten(objectId, voortgangen) {
   if (!in_) return null;
   return over ? 'overgeslagen' : gedaan ? 'gedaan' : null;
 }
+
+// ---------------------------------------------------------------------------
+// Kerncijfers: tegels om zelf te kiezen. voor = 'beide' (ook de opdrachtgever) of 'opdrachtnemer' (alleen intern).
+// functie = alleen als die functie in het project aan staat (zie functies.js).
+// ---------------------------------------------------------------------------
+export const TEGELGROEPEN = ['Planning', 'Uitvoering', 'Inspectie en areaal', 'Storingen en gebreken', 'Flora en fauna', 'Koppelschema'];
+export const TEGELS = {
+  lopendeRondes: { label: 'Lopende rondes', groep: 'Planning', uitleg: 'Rondes die nu actief zijn.', voor: 'beide' },
+  achter: { label: 'Achter op schema', groep: 'Planning', uitleg: 'Actieve rondes die achterlopen op de planning.', voor: 'beide' },
+  voortgang: { label: 'Voortgang lopende rondes', groep: 'Planning', uitleg: 'Deel van de objecten in de actieve rondes dat klaar is.', voor: 'beide' },
+  startBinnenkort: { label: 'Start binnen 14 dagen', groep: 'Planning', uitleg: 'Rondes die binnenkort beginnen.', voor: 'beide' },
+  afgerond: { label: 'Rondes afgerond (60 dagen)', groep: 'Planning', uitleg: 'Rondes die de afgelopen 60 dagen zijn afgerond.', voor: 'beide' },
+  werkWeek: { label: 'Werk deze week', groep: 'Uitvoering', uitleg: 'Geregistreerde werkzaamheden deze week.', voor: 'beide' },
+  werk30: { label: 'Werk (30 dagen)', groep: 'Uitvoering', uitleg: 'Geregistreerde werkzaamheden de afgelopen 30 dagen.', voor: 'beide' },
+  urenWeek: { label: 'Uren deze week', groep: 'Uitvoering', uitleg: 'Bestede uren deze week.', voor: 'opdrachtnemer' },
+  vervolg: { label: 'Vervolg nodig', groep: 'Uitvoering', uitleg: 'Werkzaamheden waarbij nog een vervolg nodig is.', voor: 'opdrachtnemer' },
+  overgeslagen: { label: 'Overgeslagen (30 dagen)', groep: 'Uitvoering', uitleg: 'Objecten die de afgelopen 30 dagen zijn overgeslagen.', voor: 'opdrachtnemer' },
+  afgekeurd: { label: 'Afgekeurd – opnieuw doen', groep: 'Uitvoering', uitleg: 'Registraties die zijn afgekeurd en opnieuw moeten.', voor: 'opdrachtnemer' },
+  teBeoordelen: { label: 'Te beoordelen', groep: 'Uitvoering', uitleg: 'Ingediende registraties die op goedkeuring wachten.', voor: 'opdrachtnemer' },
+  maatregelen: { label: 'Open maatregelen', groep: 'Inspectie en areaal', uitleg: 'Maatregelen uit inspecties die nog open staan.', voor: 'beide' },
+  direct: { label: 'Directe maatregelen', groep: 'Inspectie en areaal', uitleg: 'Open maatregelen met urgentie direct.', voor: 'beide' },
+  raming: { label: 'Raming open maatregelen', groep: 'Inspectie en areaal', uitleg: 'Opgetelde kostenraming van de open maatregelen.', voor: 'opdrachtnemer' },
+  inspectieVerlopen: { label: 'Inspectie verlopen', groep: 'Inspectie en areaal', uitleg: 'Objecten waarvan de volgende inspectie over tijd is.', voor: 'beide' },
+  inspecties30: { label: 'Inspecties (30 dagen)', groep: 'Inspectie en areaal', uitleg: 'Afgeronde schouwen en inspecties de afgelopen 30 dagen.', voor: 'beide' },
+  objecten: { label: 'Objecten in beheer', groep: 'Inspectie en areaal', uitleg: 'Objecten in het project (zonder objecten buiten scope).', voor: 'beide' },
+  storingenOpen: { label: 'Open storingen en gebreken', groep: 'Storingen en gebreken', uitleg: 'Meldingen die open of in behandeling zijn.', voor: 'beide', functie: 'storingen' },
+  storingenDirect: { label: 'Urgente storingen', groep: 'Storingen en gebreken', uitleg: 'Open meldingen met urgentie direct.', voor: 'beide', functie: 'storingen' },
+  zonderVrijgave: { label: 'Zonder geldige vrijgave', groep: 'Flora en fauna', uitleg: 'Objecten in werkpakketten met vrijgaveplicht zonder geldige vrijgave.', voor: 'opdrachtnemer', functie: 'ecologie' },
+  doorzetbak: { label: 'In de doorzetbak', groep: 'Koppelschema', uitleg: 'Gebreken uit schouwen die wachten op een besluit.', voor: 'opdrachtnemer', functie: 'koppelschema' },
+};
+export const STANDAARD_TEGELS = ['lopendeRondes', 'achter', 'werkWeek', 'maatregelen', 'inspectieVerlopen', 'teBeoordelen'];
+export const STANDAARD_TEGELS_OPDRACHTGEVER = ['voortgang', 'achter', 'werk30', 'maatregelen', 'direct', 'inspectieVerlopen'];
+
+/** Mag deze tegel in deze weergave en dit project? niet = ids die hier sowieso niet kunnen (bijv. geen recht, uren uit). */
+export function tegelMag(id, { rol = 'opdrachtnemer', aan = () => true, niet = [] } = {}) {
+  const t = TEGELS[id];
+  return Boolean(t) && !(rol === 'opdrachtgever' && t.voor === 'opdrachtnemer') && (!t.functie || aan(t.functie)) && !niet.includes(id);
+}
+/** De tegels die je ziet: je eigen keuze (of de standaard voor de weergave), zonder wat hier niet mag. */
+export function zichtbareTegels({ gekozen = null, rol = 'opdrachtnemer', aan, niet } = {}) {
+  const lijst = Array.isArray(gekozen) ? gekozen : rol === 'opdrachtgever' ? STANDAARD_TEGELS_OPDRACHTGEVER : STANDAARD_TEGELS;
+  return lijst.filter((id) => tegelMag(id, { rol, aan, niet }));
+}
+/** Tegels om uit te kiezen, per groep, in catalogusvolgorde. */
+export function kiesbareTegels({ rol, aan, niet } = {}) {
+  return TEGELGROEPEN.map((groep) => [groep, Object.keys(TEGELS).filter((id) => TEGELS[id].groep === groep && tegelMag(id, { rol, aan, niet }))]).filter(([, ids]) => ids.length);
+}
+/** Een tegel aan- of uitzetten in de keuze (volgorde blijft; nieuw komt achteraan). */
+export function wisselTegel(huidig, id, aanzetten) {
+  const lijst = [...huidig];
+  if (aanzetten && !lijst.includes(id)) lijst.push(id);
+  if (!aanzetten) return lijst.filter((x) => x !== id);
+  return lijst;
+}

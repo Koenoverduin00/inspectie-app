@@ -1050,6 +1050,24 @@ Beschikbare blokken: Kerncijfers (tegels), Uitgevoerde werkzaamheden, Lopende ro
 maatregelen, Vervolgacties, Te beoordelen (alleen voor beoordelaars), Staat van het areaal (verdeling conditie/oordeel), Inspectieplanning
 (verlopen/binnenkort), Kaart, Recente inspecties en Recente werkzaamheden.
 
+**Kerncijfers (tegels)**: staat standaard bovenaan. In **Dashboard aanpassen** klap je in het blok **Tegels kiezen** open en vink je
+aan welke tegels je ziet (volgorde = volgorde van aanvinken). De keuze hoort bij je indeling, dus ook bij *Als standaard voor dit project*.
+
+| Groep | Tegel | Zichtbaar voor |
+|---|---|---|
+| Planning | Lopende rondes · Achter op schema · Voortgang lopende rondes (%) · Start binnen 14 dagen · Rondes afgerond (60 dagen) | beide |
+| Uitvoering | Werk deze week · Werk (30 dagen) | beide |
+| Uitvoering | Uren deze week (als uren aan staan) · Vervolg nodig · Overgeslagen (30 dagen) · Afgekeurd – opnieuw doen · Te beoordelen (alleen beoordelaars) | alleen opdrachtnemer |
+| Inspectie en areaal | Open maatregelen · Directe maatregelen · Inspectie verlopen · Inspecties (30 dagen) · Objecten in beheer | beide |
+| Inspectie en areaal | Raming open maatregelen (als kosten aan staan) | alleen opdrachtnemer |
+| Storingen en gebreken (functie *storingen*) | Open storingen en gebreken · Urgente storingen | beide |
+| Flora en fauna (functie *ecologie*) | Zonder geldige vrijgave | alleen opdrachtnemer |
+| Koppelschema (functie *koppelschema*) | In de doorzetbak | alleen opdrachtnemer |
+
+Tegels **alleen opdrachtnemer** worden in de weergave *Opdrachtgever* nooit getoond en zijn daar ook niet te kiezen, ook niet als ze in
+een projectstandaard staan. Tegels van een functie die in het project uit staat, verdwijnen vanzelf. De catalogus staat in
+`js/dashboard.js` (`TEGELS`, `zichtbareTegels`); de waarden worden in `dashboard()` in `js/app.js` berekend (`TEGEL_WAARDE`).
+
 **Voortgang per werkpakket**: rechtsboven in het blok kies je **Compact** of **Uitgebreid**. *Uitgebreid* is de bekende weergave met een
 kaart per werkpakket (status, rondes, voortgangsbalk en aantallen). *Compact* toont één regel per werkpakket: naam, balk, percentage en
 status, handig bij veel werkpakketten. Tik op een regel om **dat werkpakket** open te klappen naar de uitgebreide weergave; zo kun je
