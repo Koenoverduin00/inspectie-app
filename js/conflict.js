@@ -32,9 +32,20 @@ export const verschilt = (a, b) => vast(inhoud(a)) !== vast(inhoud(b));
  * @param {object} lokaal  eigen record (met _basis)
  * @param {{ gewijzigd: string, verwijderd?: boolean, data: object }|null} server  huidige rij op de server
  */
+/**
+ * Zelfde tijdstip? De server geeft tijden terug als "2026-12-02T10:00:00.123+00:00", de app bewaart
+ * "2026-12-02T10:00:00.123Z": als tekst verschillend, als tijdstip gelijk. Daarom vergelijken op het tijdstip.
+ */
+export function zelfdeTijd(a, b) {
+  if (a === b) return true;
+  const ta = Date.parse(a ?? '');
+  const tb = Date.parse(b ?? '');
+  return Number.isFinite(ta) && ta === tb;
+}
+
 export function isConflict(lokaal, server) {
   if (!server || typeof lokaal?._basis !== 'string') return false; // nieuw, of onbekend waarop gebaseerd
-  if (server.gewijzigd === lokaal._basis || server.gewijzigd === lokaal.gewijzigd) return false;
+  if (zelfdeTijd(server.gewijzigd, lokaal._basis) || zelfdeTijd(server.gewijzigd, lokaal.gewijzigd)) return false;
   if (server.verwijderd) return true; // op een ander toestel verwijderd
   return verschilt(lokaal, server.data);
 }
@@ -122,4 +133,33 @@ export function waardeTekst(v) {
   if (Array.isArray(v)) return v.length ? `${v.length} ${v.length === 1 ? 'item' : 'items'}${v.every((x) => typeof x === 'string' && x.length < 40) ? `: ${v.slice(0, 4).join(', ')}${v.length > 4 ? ', …' : ''}` : ''}` : 'geen';
   if (typeof v === 'object') return Object.entries(v).filter(([, x]) => x !== null && x !== '' && typeof x !== 'object').slice(0, 4).map(([k, x]) => `${k}: ${x}`).join(' · ') || '(gegevens)';
   return String(v);
+}
+
+/** Velden van een GIS-object die alleen de koppeling met de decompositie vastleggen (beheer: de nieuwste wint). */
+export const KOPPELVELDEN = new Set(['decomp', 'decompMeer']);
+
+/**
+ * Is deze andere versie geen echt conflict? Bij GIS-objecten tellen verschillen in alleen de koppeling met de
+ * decompositie niet (die wordt in één keer voor duizenden objecten bijgewerkt), en punten die de app zelf uit de
+ * x/y van de decompositie maakt (decompXY) ook niet. Ook versies die inhoudelijk gelijk zijn aan de eigen versie niet.
+ */
+export function onterechteVersie(store, rec, versie) {
+  if (!versie) return true;
+  if (!versie.verwijderd && versie.data && !verschillen(rec, versie.data).length) return true;
+  if (store !== 'objecten') return false;
+  if (rec.decompXY) return true;
+  return !versie.verwijderd && Boolean(versie.data) && verschillen(rec, versie.data).every((v) => KOPPELVELDEN.has(v.veld));
+}
+
+/**
+ * Record zonder de onterechte conflictversies, of null als er niets verandert.
+ * gewijzigd wordt 'nu', zodat de opgeschoonde versie bij alle toestellen aankomt.
+ */
+export function zonderOnterecht(store, rec, { nu = new Date().toISOString() } = {}) {
+  const versies = rec?.conflict?.versies ?? [];
+  if (!versies.length) return null;
+  const blijft = versies.filter((v) => !onterechteVersie(store, rec, v));
+  if (blijft.length === versies.length) return null;
+  const { _basis, conflict, ...rest } = rec;
+  return blijft.length ? { ...rest, gewijzigd: nu, conflict: { ...conflict, versies: blijft } } : { ...rest, gewijzigd: nu };
 }

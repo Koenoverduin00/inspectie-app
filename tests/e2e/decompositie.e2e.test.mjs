@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestserver } from './testserver.mjs';
-import { chromium, toestel, projectMetVoorbeelddata, lokaal, wachtTot } from './hulp.mjs';
+import { chromium, toestel, projectMetVoorbeelddata, lokaal, wachtTot, wachtOpSync, synchroniseerNu } from './hulp.mjs';
 
 const FOTO = process.env.SCHERMAFBEELDINGEN;
 const CSV = [
@@ -77,5 +77,76 @@ test('Decompositie: meer onderdelen per vlak, met de hand koppelen en punten op 
   await P.goto(`${server.url}/#/objecten/${punt.id}`);
   await P.waitForSelector('dl.gegevens');
   assert.match(await P.textContent('#app'), /punt op x\/y/);
+  assert.deepEqual(fouten, []);
+});
+
+// Regressie: bij het bijwerken van de decompositie werden alle opnieuw gekoppelde GIS-objecten als "op twee toestellen
+// tegelijk gewijzigd" gemeld, omdat de server tijden als "…+00:00" teruggeeft en de app ze als tekst vergeleek.
+test('Decompositie bijwerken na synchroniseren geeft geen onterechte conflicten', { timeout: 180_000 }, async (t) => {
+  const server = await startTestserver();
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); await server.stop(); });
+  const { pagina: P, fouten } = await toestel(browser, server);
+  const { project } = await projectMetVoorbeelddata(P, 'Conflictproject');
+  const lees = async (csv) => {
+    await P.goto(`${server.url}/#/decompositie`);
+    await P.waitForSelector('#d-bestand', { state: 'attached' });
+    await P.setInputFiles('#d-bestand', { name: 'decompositie.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await P.waitForSelector('#d-vb-koppel .tegels');
+    if (!(await P.isChecked('[data-kpv=overschrijven]'))) await P.check('[data-kpv=overschrijven]');
+    await P.waitForSelector('#d-overnemen');
+    await P.click('#d-overnemen');
+    await P.waitForSelector('#d-xy');
+  };
+  const kop = 'Objectcode;Object;Elementcode;Element;Bouwdeelcode;Bouwdeel;GIS-code';
+  await lees([kop, 'O1;Brug;E1;Dek;B1;Dekplaat;KW-001', 'O1;Brug;E1;Dek;B2;Slijtlaag;KW-002', 'O1;Brug;E2;Leuning;B3;Hekwerk;KW-003'].join('\n'));
+  await synchroniseerNu(P);
+  await wachtOpSync(P);
+  // Nieuwe levering: de GIS-vlakken schuiven door naar andere bouwdelen (alle koppelingen veranderen)
+  await lees([kop, 'O1;Brug;E1;Dek;B1;Dekplaat;KW-002', 'O1;Brug;E1;Dek;B2;Slijtlaag;KW-003', 'O1;Brug;E2;Leuning;B3;Hekwerk;KW-001'].join('\n'));
+  await synchroniseerNu(P);
+  await wachtOpSync(P);
+  await synchroniseerNu(P);
+  await wachtOpSync(P);
+  const metConflict = (await lokaal(P, 'objecten')).filter((o) => o.projectId === project.id && o.conflict);
+  assert.deepEqual(metConflict.map((o) => o.code), [], 'geen objecten met een conflict');
+  const pr = (await lokaal(P, 'projecten')).find((p) => p.id === project.id);
+  const kw1 = (await lokaal(P, 'objecten')).find((o) => o.code === 'KW-001' && o.projectId === project.id);
+  assert.equal(kw1.decomp, pr.decompositie.knopen.find((k) => k.code === 'B3').id, 'nieuwe koppeling is opgeslagen');
+  await P.goto(`${server.url}/#/objecten`);
+  await P.waitForSelector('.paginakop');
+  await P.waitForTimeout(500);
+  assert.equal(await P.locator('.conflictbanner').count(), 0, 'geen conflictmelding');
+  // Al eerder ontstane onterechte conflicten (alleen de koppeling verschilt) worden vanzelf opgeruimd; een echt verschil blijft.
+  await P.evaluate(async ({ pid }) => {
+    const db = await import('./js/db.js');
+    const alle = (await db.alle('objecten')).filter((o) => o.projectId === pid);
+    const kw1 = alle.find((o) => o.code === 'KW-001');
+    const kw2 = alle.find((o) => o.code === 'KW-002');
+    const t = '2026-11-30T09:00:00+00:00';
+    await db.bewaar('objecten', { ...kw1, conflict: { versies: [{ gewijzigd: t, door: 'beheer@test.nl', data: { ...kw1, decomp: 'oud', decompMeer: [], conflict: undefined } }] } });
+    await db.bewaar('objecten', { ...kw2, conflict: { versies: [{ gewijzigd: t, door: 'ander@test.nl', data: { ...kw2, naam: 'Andere naam', conflict: undefined } }] } });
+  }, { pid: project.id });
+  await P.goto(`${server.url}/#/`);
+  await P.waitForSelector('.conflictbanner');
+  assert.match(await P.textContent('.conflictbanner'), /1 object is op twee toestellen/);
+  await wachtTot(async () => { const o = (await lokaal(P, 'objecten')).find((x) => x.code === 'KW-001' && x.projectId === project.id); return !o.conflict; }, { wat: 'onterecht conflict opgeruimd' });
+  // Alles in één keer: de eigen versie houden
+  await P.goto(`${server.url}/#/conflicten`);
+  await P.waitForSelector('.conflictkaart');
+  assert.equal(await P.locator('#c-alles-hier').count(), 0, 'bij één conflict geen knop voor alles');
+  await P.evaluate(async ({ pid }) => {
+    const db = await import('./js/db.js');
+    const kw3 = (await db.alle('objecten')).find((o) => o.projectId === pid && o.code === 'KW-003');
+    await db.bewaar('objecten', { ...kw3, conflict: { versies: [{ gewijzigd: '2026-11-30T09:00:00+00:00', door: 'ander@test.nl', data: { ...kw3, naam: 'Nog een naam', conflict: undefined } }] } });
+  }, { pid: project.id });
+  await P.goto(`${server.url}/#/`);
+  await P.goto(`${server.url}/#/conflicten`);
+  await P.waitForSelector('#c-alles-hier');
+  assert.match(await P.textContent('.conflictalles'), /2 objecten/);
+  await P.click('#c-alles-hier');
+  await P.click('[data-av=ja]');
+  await P.waitForSelector('#conflicten .leeg, #conflicten :text("geen conflicten")');
+  assert.equal((await lokaal(P, 'objecten')).filter((o) => o.projectId === project.id && o.conflict).length, 0);
   assert.deepEqual(fouten, []);
 });

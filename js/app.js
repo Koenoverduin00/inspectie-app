@@ -10759,27 +10759,59 @@ async function afgekeurdBanner(pad) {
 // Conflicten: dezelfde registratie op twee toestellen tegelijk gewijzigd (zie conflict.js en sync.js).
 // ---------------------------------------------------------------------------
 const CONFLICT_LABEL = { werkzaamheden: 'Werkzaamheid', inspecties: 'Inspectie', meldingen: 'Melding', vrijgaven: 'Vrijgave', taken: 'Taak', objecten: 'Object', overgeslagen: 'Overgeslagen object' };
+const MAX_CONFLICTKAARTEN = 50; // niet duizenden kaarten tegelijk tekenen
 let conflictCache = null; // { pid, lijst } — opnieuw tellen na een wijziging
 const vergeetConflicten = () => { conflictCache = null; };
 db.bijWijziging(vergeetConflicten);
 // Ook na een synchronisatie (een conflict kan bij versturen of ophalen ontstaan).
 sync.opStatus((st) => { if (st.fase !== 'bezig') vergeetConflicten(); });
-async function conflictLijst() {
+let conflictBezig = null; // lopende telling (en opruimactie), niet twee tegelijk
+function conflictLijst() {
   const pid = projectId();
-  if (conflictCache?.pid === pid) return conflictCache.lijst;
+  if (conflictCache?.pid === pid) return Promise.resolve(conflictCache.lijst);
+  if (conflictBezig?.pid === pid) return conflictBezig.p;
+  const p = telConflicten(pid).finally(() => { if (conflictBezig?.p === p) conflictBezig = null; });
+  conflictBezig = { pid, p };
+  return p;
+}
+async function telConflicten(pid) {
   const lijst = [];
-  for (const store of CF.STORES) for (const rec of await inProject(store)) if (rec.conflict?.versies?.length) lijst.push({ store, rec });
+  const opschonen = [];
+  for (const store of CF.STORES) {
+    const schoon = [];
+    for (const rec of await inProject(store)) {
+      if (!rec.conflict?.versies?.length) continue;
+      // Onterechte conflicten (bijv. alleen de decompositiekoppeling van GIS-objecten) direct opruimen.
+      const zonder = CF.zonderOnterecht(store, rec);
+      if (zonder) schoon.push(zonder);
+      if (zonder && !zonder.conflict) continue;
+      lijst.push({ store, rec: zonder ?? rec });
+    }
+    if (schoon.length) opschonen.push([store, schoon]);
+  }
   conflictCache = { pid, lijst };
+  for (const [store, schoon] of opschonen) await db.bewaarVeel(store, schoon);
+  if (opschonen.length) conflictCache = { pid, lijst };
   return lijst;
+}
+
+/** "3 objecten en 2 inspecties" — wat er in conflict is, per soort. */
+function conflictSoorten(lijst) {
+  const per = new Map();
+  for (const { store } of lijst) per.set(store, (per.get(store) ?? 0) + 1);
+  const meer = { werkzaamheden: 'werkzaamheden', inspecties: 'inspecties', meldingen: 'meldingen', vrijgaven: 'vrijgaven', taken: 'taken', objecten: 'objecten', overgeslagen: 'overgeslagen objecten' };
+  const delen = [...per].map(([st, n]) => `${n} ${n === 1 ? (CONFLICT_LABEL[st] ?? st).toLowerCase() : meer[st] ?? st}`);
+  return delen.length > 1 ? `${delen.slice(0, -1).join(', ')} en ${delen.at(-1)}` : delen[0] ?? '';
 }
 
 /** Melding bovenaan elke pagina zolang er conflicten zijn. */
 async function conflictBanner(pad) {
   if (pad === '/conflicten' || !huidigProject || app.querySelector('.conflictbanner')) return;
-  const n = (await conflictLijst()).length;
-  if (!n) return;
+  const l = await conflictLijst();
+  const n = l.length;
+  if (!n || app.querySelector('.conflictbanner')) return;
   const html = `<a class="kaart waarschuwingskaart conflictbanner" href="#/conflicten">${I.let}
-    <span><strong>${n === 1 ? 'Eén registratie is' : `${n} registraties zijn`} op twee toestellen tegelijk gewijzigd.</strong>
+    <span><strong>${conflictSoorten(l)} ${n === 1 ? 'is' : 'zijn'} op twee toestellen tegelijk gewijzigd.</strong>
     <small>Beide versies zijn bewaard. Kies welke gegevens blijven →</small></span></a>`;
   const na = app.querySelector('.tabbalk, .mkop');
   if (na) na.insertAdjacentHTML('afterend', html); else app.insertAdjacentHTML('afterbegin', html);
@@ -10820,9 +10852,24 @@ async function conflictenPagina() {
   };
   app.innerHTML = `${mobiel ? `<div class="mkop"><a href="#/" class="mterug" aria-label="Terug">←</a><div><small>Synchronisatie</small><h1>Conflicten</h1></div></div>`
     : '<div class="paginakop"><div><h1>Conflicten</h1></div></div>'}
-    <p class="hulptekst">Deze registraties zijn op twee toestellen tegelijk gewijzigd (bijvoorbeeld allebei offline). Er is niets verloren gegaan:
+    <p class="hulptekst">Deze gegevens zijn op twee toestellen tegelijk gewijzigd (bijvoorbeeld allebei offline). Er is niets verloren gegaan:
       beide versies zijn bewaard. Kies per veld welke waarde blijft; bij teksten en foto's kun je ook beide houden.</p>
-    <div id="conflicten">${lijst.length ? lijst.map(kaart).join('') : leegKaart('Er zijn geen conflicten. Alles is in orde.', `<a class="knop" href="#/">Naar ${mobiel ? 'Vandaag' : 'het dashboard'}</a>`)}</div>`;
+    ${lijst.length > 1 ? `<div class="kaart conflictalles"><p><strong>${conflictSoorten(lijst)}</strong> met een conflict.
+      ${lijst.length > MAX_CONFLICTKAARTEN ? `Hieronder de eerste ${MAX_CONFLICTKAARTEN}.` : ''}</p>
+      <div class="knoppen"><button type="button" class="knop" id="c-alles-hier">${I.vink} Bij alle ${lijst.length}: de versie van dit toestel houden</button></div></div>` : ''}
+    <div id="conflicten">${lijst.length ? lijst.slice(0, MAX_CONFLICTKAARTEN).map(kaart).join('') : leegKaart('Er zijn geen conflicten. Alles is in orde.', `<a class="knop" href="#/">Naar ${mobiel ? 'Vandaag' : 'het dashboard'}</a>`)}</div>`;
+  app.querySelector('#c-alles-hier')?.addEventListener('click', async () => {
+    if (!(await bevestig(`Bij alle ${lijst.length} conflicten de versie van dit toestel houden?\n\nDe andere versies vervallen; verwijderingen op een ander toestel worden niet doorgevoerd.`))) return;
+    const per = new Map();
+    for (const { store, rec } of lijst) {
+      const { conflict, _basis, ...rest } = rec;
+      if (!per.has(store)) per.set(store, []);
+      per.get(store).push({ ...rest, gewijzigd: new Date().toISOString(), gewijzigdDoor: ikEmail() || rec.gewijzigdDoor });
+    }
+    for (const [store, recs] of per) await db.bewaarVeel(store, recs);
+    melding(`${lijst.length} conflicten opgelost`);
+    conflictenPagina();
+  });
   app.querySelector('#conflicten').addEventListener('click', async (e) => {
     const los = e.target.closest('[data-los], [data-houd]');
     const weg = e.target.closest('[data-weg]');

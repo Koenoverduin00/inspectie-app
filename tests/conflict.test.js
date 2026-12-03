@@ -67,3 +67,34 @@ test('hulpjes', () => {
   assert.deepEqual(beide(['a'], ['a', 'b']), ['a', 'b']);
   assert.equal(waardeTekst(['f1', 'f2']), '2 items: f1, f2'); assert.equal(waardeTekst(''), '–'); assert.equal(waardeTekst(true), 'ja');
 });
+
+test('tijden van de server (+00:00) en van de app (Z) zijn hetzelfde tijdstip: geen conflict', async () => {
+  const { zelfdeTijd } = await import('../js/conflict.js');
+  assert.ok(zelfdeTijd('2026-11-30T08:00:00.000Z', '2026-11-30T08:00:00+00:00'));
+  assert.ok(zelfdeTijd('2026-11-30T08:00:00.123Z', '2026-11-30T08:00:00.123+00:00'));
+  assert.ok(!zelfdeTijd('2026-11-30T08:00:00.123Z', '2026-11-30T08:00:00.124+00:00'));
+  assert.ok(!zelfdeTijd(null, undefined), 'onbekend is geen zelfde tijd');
+  // Eigen wijziging op basis van T0; de server staat nog op T0, maar in Postgres-notatie
+  const b = { ...basis, omschrijving: 'Gewijzigd', gewijzigd: TB, _basis: T0 };
+  assert.equal(isConflict(b, { gewijzigd: '2026-11-30T08:00:00+00:00', data: basis }), false);
+  // Een echte andere versie blijft wel een conflict
+  assert.equal(isConflict(b, { gewijzigd: '2026-11-30T09:00:00+00:00', data: { ...basis, omschrijving: 'Anders' } }), true);
+});
+
+test('onterechte conflicten opruimen: alleen de decompositiekoppeling van GIS-objecten, punten uit x/y, gelijke inhoud', async () => {
+  const { zonderOnterecht, onterechteVersie } = await import('../js/conflict.js');
+  const obj = { id: 'o1', projectId: 'p', code: 'KW-1', naam: 'Brug', decomp: 'k2', decompMeer: [], gewijzigd: TB };
+  const alleenKoppeling = { gewijzigd: TA, door: 'x', data: { code: 'KW-1', naam: 'Brug', decomp: 'k1', decompMeer: ['k3'] } };
+  const echteWijziging = { gewijzigd: TA, door: 'y', data: { code: 'KW-1', naam: 'Brug Oost', decomp: 'k2', decompMeer: [] } };
+  assert.ok(onterechteVersie('objecten', obj, alleenKoppeling));
+  assert.ok(!onterechteVersie('objecten', obj, echteWijziging));
+  assert.ok(!onterechteVersie('werkzaamheden', obj, alleenKoppeling), 'alleen bij GIS-objecten');
+  assert.ok(onterechteVersie('werkzaamheden', obj, { gewijzigd: TA, data: { code: 'KW-1', naam: 'Brug', decomp: 'k2', decompMeer: [] } }), 'gelijke inhoud');
+  assert.ok(onterechteVersie('objecten', { ...obj, decompXY: true }, echteWijziging), 'zelfgemaakt punt');
+  const schoon = zonderOnterecht('objecten', { ...obj, conflict: { versies: [alleenKoppeling] } }, { nu: '2026-12-03T10:00:00.000Z' });
+  assert.equal(schoon.conflict, undefined);
+  assert.equal(schoon.gewijzigd, '2026-12-03T10:00:00.000Z');
+  const deels = zonderOnterecht('objecten', { ...obj, conflict: { versies: [alleenKoppeling, echteWijziging] } });
+  assert.deepEqual(deels.conflict.versies, [echteWijziging]);
+  assert.equal(zonderOnterecht('objecten', { ...obj, conflict: { versies: [echteWijziging] } }), null, 'niets te doen');
+});

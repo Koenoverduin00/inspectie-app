@@ -2124,6 +2124,14 @@ wijziging zonder melding. Nu gaat er niets meer stil verloren (`js/conflict.js`,
 - Geldt voor werkzaamheden, inspecties, meldingen, vrijgaven, taken, objecten en overgeslagen objecten. Projectinstellingen,
   werkpakketten en automatisch bijgewerkte gegevens (koppelschema) houden *laatste wijziging wint*. Administratieve
   verschillen (zoals het tijdstip van indienen) tellen niet als conflict.
+- **Tijden als tijdstip vergelijken.** De server geeft tijden terug als `…+00:00`, de app bewaart ze als `…Z`. Tot v222 werden
+  ze als tekst vergeleken, waardoor elke eigen wijziging van een al gesynchroniseerd record op een conflict leek. Dat viel op
+  bij het bijwerken van de decompositie, omdat dan duizenden GIS-objecten tegelijk een nieuwe koppeling krijgen. Nu vergelijkt
+  `zelfdeTijd()` het tijdstip; de testserver geeft tijden in dezelfde notatie als Supabase terug, zodat dit in de e2e-tests opvalt.
+- **Onterechte conflicten worden vanzelf opgeruimd**: bij GIS-objecten waar alleen de koppeling met de decompositie verschilt
+  (`decomp`, `decompMeer`), punten die de app zelf uit x/y maakt (`decompXY`) en versies met gelijke inhoud. Echte verschillen blijven staan.
+- De melding noemt wat er in conflict is (bijv. *"3 objecten en 1 inspectie"*). Op de pagina Conflicten staan hoogstens 50 kaarten,
+  met de knop **Bij alle N: de versie van dit toestel houden**.
 - Extra kosten: per verstuurde groep registraties één klein leesverzoek vooraf.
 
 ## Testen: uitval en grote hoeveelheden

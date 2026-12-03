@@ -160,7 +160,9 @@ export async function startTestserver({ poort = 0 } = {}) {
       rijen.sort((a, b) => a.sync_tijd.localeCompare(b.sync_tijd) || a.id.localeCompare(b.id));
       const off = Number(u.searchParams.get('offset')) || 0;
       const lim = Number(u.searchParams.get('limit')) || 1000;
-      return json(res, 200, rijen.slice(off, off + lim));
+      // Zoals PostgREST: timestamptz komt terug als "…+00:00", niet als "…Z" (de app moet tijden als tijdstip vergelijken).
+      const pgTijd = (v) => { const d = new Date(v ?? ''); return Number.isFinite(d.getTime()) ? d.toISOString().replace('Z', '+00:00') : v; };
+      return json(res, 200, rijen.slice(off, off + lim).map((r) => ('gewijzigd' in r ? { ...r, gewijzigd: pgTijd(r.gewijzigd) } : r)));
     }
     let s = p.match(/^\/storage\/v1\/object\/authenticated\/fotos\/(.+)$/);
     if (s) { const f = opslag.get(s[1]); if (!f) return json(res, 400, { message: 'Object not found' }); res.writeHead(200, { 'Content-Type': 'image/jpeg' }); return res.end(f); }
