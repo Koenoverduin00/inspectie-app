@@ -1684,7 +1684,8 @@ server: `supabase/013_bedrijven.sql`.
     - beheerders en gebruikers beheren (hun eigen rol kunnen ze niet wijzigen, en zichzelf niet verwijderen);
     - de formulierenbibliotheek openen.
   - **Platformbeheerder (jij)** klikt door naar het overzicht van **alle bedrijven**:
-    - een bedrijf aanmaken met de eerste beheerder (met uitnodiging);
+    - een bedrijf aanmaken met de eerste beheerder (met uitnodiging). **Alleen vanaf een computer**: op een telefoon of tablet
+      (geen muis/touchpad, of een venster smaller dan 1024 px) staat er een melding in plaats van het formulier, ook in de volledige weergave;
     - per bedrijf: *Openen* (daarin werken), *Beheerders en gebruikers*, *Formulierenbibliotheek* en *Naam wijzigen*.
 
     Op de projectenpagina staat ook een keuzelijst *Bedrijf*. Nieuwe projecten en bibliotheekformulieren komen in het

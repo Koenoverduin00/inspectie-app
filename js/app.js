@@ -8148,6 +8148,14 @@ function isMobiel() {
   return mobielMedia.matches;
 }
 
+/**
+ * Werkt iemand op een computer (muis of touchpad en een breed scherm)? Los van de gekozen weergave: ook met "volledige
+ * weergave" op een telefoon of tablet is dit false. Voor handelingen die alleen vanaf de computer mogen.
+ */
+function isComputer() {
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches && window.matchMedia('(min-width: 1024px)').matches;
+}
+
 mobielMedia.addEventListener('change', () => {
   if (instelling.lees('weergave', 'auto') === 'auto' && !formulierGewijzigd) router();
 });
@@ -11574,7 +11582,10 @@ async function bedrijvenPagina() {
       <p>${platform ? 'Elk bedrijf is een eigen omgeving met eigen projecten, personen, formulieren, inspectietypen en eisen. Een bedrijf ziet nooit de gegevens van een ander bedrijf; alleen jij (platformbeheerder) ziet alle bedrijven.'
     : 'De instellingen van je bedrijf: naam, beheerders en gebruikers, en de formulierenbibliotheek. Alleen beheerders van het bedrijf zien deze pagina.'}</p></div>
       <div class="knoppen"><a class="knop" href="#/projecten">← Projecten</a></div></div>
-    ${platform ? `<form class="kaart" id="bedrijf-nieuw" novalidate>
+    ${platform && !isComputer() ? `<section class="kaart" id="bedrijf-nieuw-pc"><h2>${I.personen} Nieuw bedrijf</h2>
+      <p>${I.let} Een nieuw bedrijf maak je alleen aan vanaf een <strong>computer</strong> (met muis of touchpad), niet vanaf een telefoon of tablet.
+        Werk je al op een computer? Maak het venster dan breder. Bestaande bedrijven kun je hieronder wel openen en beheren.</p></section>` : ''}
+    ${platform && isComputer() ? `<form class="kaart" id="bedrijf-nieuw" novalidate>
       <h2>${I.personen} Nieuw bedrijf</h2>
       <div class="velden">
         <div class="veld"><label for="b-naam" class="vereist">Naam van het bedrijf</label><input id="b-naam" name="naam" maxlength="120" required autocomplete="off"></div>
@@ -11598,6 +11609,7 @@ async function bedrijvenPagina() {
     : '<tr><td colspan="5" class="leeg">Nog geen bedrijven. Voer update 013 uit in Supabase.</td></tr>'}</tbody></table></div></section>`;
   app.querySelector('#bedrijf-nieuw')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!isComputer()) return melding('Een nieuw bedrijf maak je alleen aan vanaf een computer.', 'fout');
     const f = e.target;
     const naam = f.elements.naam.value.trim();
     const email = f.elements.email.value.trim().toLowerCase();
