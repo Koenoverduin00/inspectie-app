@@ -1425,7 +1425,9 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
     onderdeel eronder of aan het onderdeel erboven (filter op bouwdelen van beton → ook het vlak van hun element). De boom toont dan alleen de
     passende onderdelen.
   - Je ziet direct hoeveel er meedoen; een fout in de voorwaarde wordt in gewone taal uitgelegd en het filter wordt dan niet gebruikt.
-    Het filter verandert niets aan het pakket en wordt per project op het toestel onthouden (`localStorage`, `pakketFilter:<project>`).
+    Het filter bepaalt alleen wat lijst en kaart tonen, en wordt **per werkpakket** bewaard (`selectieFilter: { gis, dec }` op het pakket,
+    gesynchroniseerd): bij het bewerken zie je het filter waarmee dát pakket is samengesteld, ook op een ander toestel of bij een collega.
+    Een nieuw pakket begint zonder filter; een kopie neemt het filter van het origineel over.
   - Ondersteund: `= <> != < > <= >=`, `LIKE` / `NOT LIKE` (`%` = willekeurig, `_` = één teken), `IN (…)`, `BETWEEN … AND …`, `IS [NOT] NULL`,
     `AND`, `OR`, `NOT` en haakjes; veldnamen met spaties tussen `"…"` (of `[…]`), teksten tussen `'…'`. Hoofdletters maken niet uit,
     getallen (ook met komma) worden als getal vergeleken en een lege waarde telt als NULL.

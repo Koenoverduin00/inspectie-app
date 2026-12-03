@@ -17457,9 +17457,8 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     toon();
   });
   // Filteren met een voorwaarde (SQL, op te bouwen met knoppen) op de GIS-objecten en op de decompositie.
-  // Verandert niets aan het pakket; onthouden op dit toestel, per project.
-  const pfSleutel = `pakketFilter:${projectId()}`;
-  const pf = (() => { try { return { gis: '', dec: '', open: false, ...JSON.parse(instelling.lees(pfSleutel, '{}')) }; } catch { return { gis: '', dec: '', open: false }; } })();
+  // Bepaalt alleen wat lijst en kaart tonen; wordt bij het werkpakket bewaard (selectieFilter), zodat elk pakket zijn eigen filter houdt.
+  const pf = { gis: String(p.selectieFilter?.gis ?? ''), dec: String(p.selectieFilter?.dec ?? ''), open: false };
   let pfGis = { fn: null, fout: '' };
   let pfDec = { fn: null, fout: '' };
   let pfVerwant = null; // onderdelen bij het decompositiefilter (passend, eronder en erboven)
@@ -17483,7 +17482,8 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       <summary>${I.filter ?? ''} Filteren met een voorwaarde (optioneel)${aan ? ' <span class="label-status afgerond">filter aan</span>' : ''}</summary>
       <p class="dv-uitleg">Stel het pakket samen met een eigen voorwaarde, bijvoorbeeld alleen GIS-objecten van type <em>Brug</em> met eigenaar <em>Gemeente</em>${decBoom ? ', of alleen objecten waarvan de bouwdelen van <em>beton</em> zijn' : ''}. Kies een veld, een voorwaarde en een waarde en klik <strong>Toevoegen</strong>; met <strong>EN</strong> en <strong>OF</strong>
         combineer je meer voorwaarden. Lijst en kaart tonen dan alleen wat voldoet (samen met de filters hierboven); met <strong>＋ Alle gefilterde toevoegen</strong> zet je ze in het pakket.
-        De app maakt er een SQL-voorwaarde van; ken je SQL, dan kun je die ook zelf typen. Hoofdletters maken niet uit.</p>
+        De app maakt er een SQL-voorwaarde van; ken je SQL, dan kun je die ook zelf typen. Hoofdletters maken niet uit.
+        Het filter wordt bij dit werkpakket bewaard, zodat je het bij het bewerken terugziet.</p>
       <div class="dv-filters${decBoom ? '' : ' enkel'}">
         ${sqlFilterBlok({ soort: 'pgis', titel: `${I.kaart} GIS-objecten`, velden: sqlFilterVelden(D.GIS_FILTERVELDEN, gisKol), tekst: pf.gis, fout: pfGis.fout,
     n: pfGis.fn ? objecten.filter(pfGis.fn).length : objecten.length, totaal: objecten.length, eenheid: 'GIS-objecten', attr: 'data-pf="gis"' })}
@@ -17494,12 +17494,12 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       ${decBoom && pfDec.fn ? '<p class="dv-uitleg">Een GIS-object doet mee als het gekoppeld is aan een passend onderdeel, aan een onderdeel eronder of aan het onderdeel erboven.</p>' : ''}
     </details>`;
     const pasToe = () => {
-      instelling.schrijf(pfSleutel, JSON.stringify(pf));
+      formulierGewijzigd = true;
       pfBereken();
       tekenSqlFilter();
       toon();
     };
-    el.querySelector('details').addEventListener('toggle', (e) => { pf.open = e.target.open; instelling.schrijf(pfSleutel, JSON.stringify(pf)); });
+    el.querySelector('details').addEventListener('toggle', (e) => { pf.open = e.target.open; });
     el.querySelectorAll('textarea[data-pf]').forEach((t) => t.addEventListener('change', () => { pf[t.dataset.pf] = t.value; pf.open = true; pasToe(); }));
     el.querySelectorAll('.dv-filterblok').forEach((blok) => {
       const welk = blok.dataset.filter === 'pdec' ? 'dec' : 'gis';
@@ -17662,6 +17662,8 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       // Boomveiligheidscontrole: uit welke kolom de basisgegevens komen en wie de eigenaar (EIG) is; eenmalig per werkpakket.
       bvc: isBvcPakket() ? { ...bvcInst } : (bron?.bvc ?? null),
       objecten: objecten.filter((o) => gekozen.has(o.id)).map((o) => o.id), // vaste volgorde (op code)
+      // Filter (SQL-voorwaarde) waarmee het pakket is samengesteld; elk pakket zijn eigen filter.
+      selectieFilter: pf.gis.trim() || pf.dec.trim() ? { gis: pf.gis.trim(), dec: pf.dec.trim() } : null,
       aangemaakt: (id ? bron.aangemaakt : null) ?? nu, gewijzigd: nu,
     };
     await db.bewaar('werkpakketten', opslaan);
