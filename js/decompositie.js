@@ -524,9 +524,9 @@ export const STANDAARD_KOPPELING = { kolom: 'code', veld: 'auto', niveau: '', la
  * @returns {{ wijzigingen: Map<string,string>, nieuw: {object, knoop, was}[], alGoed: number, anders: {object, knoop, was}[],
  *            dubbel: {waarde: string, knopen: object[]}[], zonderMatch: object[], zonderWaarde: number, knopenZonderGis: object[] }}
  */
-export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto', niveau = '', laag = '', overschrijven = false, meerdere = false } = {}) {
+export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto', niveau = '', laag = '', overschrijven = false, meerdere = false, gisFilter = null, knoopFilter = null } = {}) {
   const perId = new Map(knopen.map((k) => [k.id, k]));
-  const kand = knopen.filter((k) => !niveau || k.niveau === niveau);
+  const kand = knopen.filter((k) => (!niveau || k.niveau === niveau) && (!knoopFilter || knoopFilter(k)));
   const opWaarde = new Map();
   const zet = (w, k) => {
     const s = norm(w);
@@ -541,7 +541,7 @@ export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto',
     else zet(k[veld], k);
   }
   const dubbel = [...opWaarde.entries()].filter(([, l]) => l.length > 1).map(([w, l]) => ({ waarde: w, knopen: l }));
-  const objs = objecten.filter((o) => !laag || (laag === '-' ? !o.laagId : o.laagId === laag));
+  const objs = objecten.filter((o) => (!laag || (laag === '-' ? !o.laagId : o.laagId === laag)) && (!gisFilter || gisFilter(o)));
   const wijzigingen = new Map();
   const nieuw = [];
   const anders = [];
@@ -569,7 +569,39 @@ export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto',
   }
   for (const o of objecten) for (const id of knoopIdsVan(o)) if (perId.has(id)) gekoppeld.add(id);
   const knopenZonderGis = kand.filter((k) => !gekoppeld.has(k.id));
-  return { wijzigingen, nieuw, alGoed, anders, dubbel, zonderMatch, zonderWaarde, knopenZonderGis, meervoudig };
+  return { wijzigingen, nieuw, alGoed, anders, dubbel, zonderMatch, zonderWaarde, knopenZonderGis, meervoudig, aantalGis: objs.length, aantalKnopen: kand.length };
+}
+
+// Velden voor het filteren met een SQL-voorwaarde (zie sqlfilter.js). Vaste velden gaan voor kolommen uit het bestand.
+export const GIS_FILTERVELDEN = { code: 'Objectcode', naam: 'Naam', type: 'Type', laag: 'Laag' };
+export const KNOOP_FILTERVELDEN = { code: 'Code', naam: 'Naam', niveau: 'Niveau (systeemdeel, object, element, bouwdeel)', gis: 'GIS-code',
+  eenheid: 'Eenheid', hoeveelheid: 'Hoeveelheid', systeemdeelcode: 'Code van het systeemdeel', objectcode: 'Code van het object', elementcode: 'Code van het element' };
+const kenmerkVan = (kenmerken, veld) => {
+  if (!kenmerken) return undefined;
+  if (veld in kenmerken) return kenmerken[veld];
+  const l = veld.toLocaleLowerCase('nl');
+  const k = Object.keys(kenmerken).find((x) => x.toLocaleLowerCase('nl') === l);
+  return k === undefined ? undefined : kenmerken[k];
+};
+
+/** Waarde van een veld van een GIS-object (vaste velden, anders een kenmerk uit het GIS-bestand). */
+export function gisFilterWaarde(o, veld, laagNaam = (id) => id) {
+  const l = String(veld).toLocaleLowerCase('nl');
+  if (l === 'laag') return o.laagId ? laagNaam(o.laagId) : '';
+  if (l in GIS_FILTERVELDEN) return o[l];
+  const v = kenmerkVan(o.kenmerken, veld);
+  return v !== null && typeof v === 'object' ? JSON.stringify(v) : v;
+}
+
+/** Waarde van een veld van een onderdeel (vaste velden, kolommen uit het bestand, codes van de onderdelen erboven). */
+export function knoopFilterWaarde(idx, k, veld) {
+  const l = String(veld).toLocaleLowerCase('nl');
+  if (['code', 'naam', 'niveau', 'gis', 'eenheid', 'hoeveelheid'].includes(l)) return k[l];
+  const v = kenmerkVan(k.kenmerken, veld);
+  if (v !== undefined) return v;
+  const niv = { systeemdeelcode: 'systeemdeel', objectcode: 'object', elementcode: 'element' }[l];
+  if (niv) return pad(idx, k.id).find((x) => x.niveau === niv)?.code ?? '';
+  return undefined;
 }
 
 /** Is dit een inspectie per bouwdeel (uit de decompositie)? */

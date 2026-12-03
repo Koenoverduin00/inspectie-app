@@ -53,6 +53,7 @@ import * as DG from './digigids.js';
 import * as PL from './planning.js';
 import * as DB from './dashboard.js';
 import * as D from './decompositie.js';
+import * as SF from './sqlfilter.js';
 import * as TY from './inspectietypen.js';
 import { I, ico } from './iconen.js';
 import { takenLijst, sorteerTaken, objectGeometrie, PRIORITEITEN } from './taken.js';
@@ -1300,7 +1301,8 @@ async function decompositiePagina(_, q) {
     const over = el.querySelector('#d-overnemen');
     if (over) over.onclick = async () => {
       if (vb.vervallenObj.length && !(await bevestig(`${vb.vervallenObj.length} GIS-koppeling(en) vervallen omdat het onderdeel niet meer in het bestand staat. Doorgaan?`))) return;
-      const koppeling = { kolom: kp.kolom, veld: kp.veld, niveau: kp.niveau, laag: kp.laag, meerdere: kp.meerdere };
+      if (koppelRes?.filterFout) return melding('Het filter bij "Koppelen met GIS" klopt nog niet. Pas de voorwaarde aan of wis hem.', 'fout');
+      const koppeling = { kolom: kp.kolom, veld: kp.veld, niveau: kp.niveau, laag: kp.laag, meerdere: kp.meerdere, gisFilter: String(kp.gisFilter ?? '').trim(), decFilter: String(kp.decFilter ?? '').trim() };
       const auto = koppelRes?.wijzigingen ?? new Map();
       if (vb.definitief && !(Number(vb.versie) >= volgende && Number.isInteger(Number(vb.versie)))) return melding(`Kies een heel versienummer van minimaal ${volgende}.`, 'fout');
       let dec = { knopen: vb.nieuweKnopen, bestand: vb.bestand, op: new Date().toISOString(), kolommen: project.decompositie?.kolommen?.length ? project.decompositie.kolommen : res.kop, sleutel: vb.sleutel, koppeling, systeemdeelKolom: vb.sd,
@@ -1360,13 +1362,48 @@ async function decompositiePagina(_, q) {
     const gisVb = vbTekst(inLaag.map((o) => D.gisWaarde(o, kp.kolom)));
     const decVb = vbTekst(knopen.filter((k) => !kp.niveau || k.niveau === kp.niveau).map((k) => D.knoopWaarde(k, kp.veld)));
     const decKolommen = D.decompKolommen(knopen, kp.niveau).sort((a, b) => a[0].localeCompare(b[0], 'nl'));
-    koppelRes = D.koppelOpKolom(knopen, objecten, kp);
+    // Optioneel filter (SQL-voorwaarde) op de GIS-objecten en op de onderdelen van de decompositie.
+    const idx = D.index(knopen);
+    const laagNaam = (id) => lagen.find((l) => l.id === id)?.naam ?? '';
+    const filterVan = (tekst, waardeVan) => {
+      try { return { fn: SF.leesFilter(tekst) ? SF.maakFilter(tekst, waardeVan) : null, fout: '' }; } catch (fout) { return { fn: null, fout: fout.message }; }
+    };
+    const gisF = filterVan(kp.gisFilter, (o, v) => D.gisFilterWaarde(o, v, laagNaam));
+    const decF = filterVan(kp.decFilter, (k, v) => D.knoopFilterWaarde(idx, k, v));
+    koppelRes = D.koppelOpKolom(knopen, objecten, { ...kp, gisFilter: gisF.fn, knoopFilter: decF.fn });
+    koppelRes.filterFout = Boolean(gisF.fout || decF.fout);
+    const gisVelden = [...Object.entries(D.GIS_FILTERVELDEN), ...[...kenmerken.keys()].filter((k) => !(k.toLowerCase() in D.GIS_FILTERVELDEN)).sort((a, b) => a.localeCompare(b, 'nl')).map((k) => [k, ''])];
+    const decVelden = [...Object.entries(D.KNOOP_FILTERVELDEN), ...decKolommen.map(([h]) => h).filter((h) => !(h.toLowerCase() in D.KNOOP_FILTERVELDEN)).map((h) => [h, ''])];
+    const totaalKnopen = knopen.filter((k) => !kp.niveau || k.niveau === kp.niveau).length;
+    const filterBlok = (soort, titel, velden, tekst, fout, n, totaal, eenheid) => {
+      const c = SF.controleer(tekst, velden.map(([v]) => v));
+      return `<div class="dv-filterblok" data-filter="${soort}">
+        <h4>${titel}</h4>
+        <div class="dv-filterregel">
+          <label><span>Veld</span><select data-fv="veld">${velden.filter(([, l]) => l).map(([v, l]) => optie(v, l, '')).join('')}
+            ${velden.some(([, l]) => !l) ? `<optgroup label="Kolommen uit het bestand">${velden.filter(([, l]) => !l).map(([v]) => optie(v, v, '')).join('')}</optgroup>` : ''}</select></label>
+          <label><span>Voorwaarde</span><select data-fv="bew">${SF.BEWERKINGEN.map((b) => optie(b.id, b.label, '=')).join('')}</select></label>
+          <label data-fv-waarde><span>Waarde</span><input data-fv="waarde" list="dl-${soort}" autocomplete="off" placeholder="kies of typ"><datalist id="dl-${soort}"></datalist></label>
+        </div>
+        <div class="dv-filterknoppen">
+          <button type="button" class="knop klein primair" data-fk="AND" title="Moet aan deze én de vorige voorwaarde voldoen">＋ ${tekst.trim() ? 'EN (allebei)' : 'Toevoegen'}</button>
+          ${tekst.trim() ? '<button type="button" class="knop klein" data-fk="OR" title="Mag aan deze óf de vorige voorwaarde voldoen">＋ OF (één van beide)</button>' : ''}
+          ${tekst.trim() ? '<button type="button" class="knop klein" data-fk="NOT" title="Precies het omgekeerde">Omdraaien (NOT)</button><button type="button" class="linkknop gevaar" data-fk="wis">Wissen</button>' : ''}
+        </div>
+        <label class="dv-filtertekst"><span>Voorwaarde (SQL, het WHERE-deel; mag je ook zelf typen)</span>
+          <textarea data-kpv="${soort}Filter" rows="2" spellcheck="false" placeholder="geen filter: alles doet mee">${esc(tekst)}</textarea></label>
+        <p class="dv-filteruitkomst ${fout ? 'fout' : ''}">${fout ? `${I.let} ${esc(fout)} <small>Het filter wordt niet gebruikt tot de voorwaarde klopt.</small>`
+    : tekst.trim() ? `${I.vink} <strong>${n}</strong> van ${totaal} ${eenheid} doen mee${c.onbekend.length ? ` · <span class="fouttekst">onbekend veld: ${c.onbekend.map(esc).join(', ')} (telt als leeg)</span>` : ''}`
+      : `Alle ${totaal} ${eenheid} doen mee.`}</p>
+      </div>`;
+    };
+    const filterAan = Boolean(String(kp.gisFilter ?? '').trim() || String(kp.decFilter ?? '').trim());
     const r = koppelRes;
     const tegel = (n, l, k = '') => `<span class="tegel ${k}"><strong>${n}</strong><span>${l}</span></span>`;
     const regel = (x) => `<tr><td><code>${esc(D.gisWaarde(x.object, kp.kolom))}</code></td><td>${esc(x.object.code)}${x.object.naam && x.object.naam !== x.object.code ? ` – ${esc(x.object.naam)}` : ''}</td>
       <td>${(x.knopen ?? [x.knoop]).map((k) => `${niveauChip(k.niveau)} ${knoopNaam(k)}`).join('<br>')}</td><td>${x.was ? `<small>was: ${knoopNaam(x.was)}</small>` : ''}</td></tr>`;
     const naam = (o) => `${o.naam && o.naam !== o.code ? esc(o.naam) : '<span class="zacht">–</span>'}`;
-    const laagNaam = (o) => (o.laagId ? esc(lagen.find((l) => l.id === o.laagId)?.naam ?? '') : '<span class="zacht">los</span>');
+    const laagCel = (o) => (o.laagId ? esc(lagen.find((l) => l.id === o.laagId)?.naam ?? '') : '<span class="zacht">los</span>');
     // Bouwdelen zonder GIS-vlak, na het toepassen van deze koppeling.
     const na = objecten.map((o) => (r.wijzigingen.has(o.id) ? { ...o, ...D.koppelVelden(r.wijzigingen.get(o.id)) } : o));
     const bdKolommen = D.decompKolommen(knopen, 'bouwdeel').sort((a, b) => a[0].localeCompare(b[0], 'nl'));
@@ -1377,7 +1414,6 @@ async function decompositiePagina(_, q) {
     }
     const xy = voorbeeld.xy;
     const z = D.bouwdelenZonderGis(knopen, na, xy.x && xy.y ? xy : null);
-    const idx = D.index(knopen);
     const ouders = (k) => D.pad(idx, k.id).slice(0, -1).filter((x) => x.niveau !== 'systeemdeel').map((x) => esc(x.code || x.naam)).join(' › ');
     const zonderVlak = [...z.metXY.map((x) => ({ knoop: x.knoop, positie: x.positie })), ...z.zonderXY.map((k) => ({ knoop: k, positie: null }))]
       .sort((a, b) => String(a.knoop.code).localeCompare(String(b.knoop.code), 'nl', { numeric: true }));
@@ -1404,6 +1440,16 @@ async function decompositiePagina(_, q) {
         <label class="vink"><input type="checkbox" data-kpv="overschrijven" ${kp.overschrijven ? 'checked' : ''}><span>Bestaande koppelingen overschrijven</span></label>
         <label class="vink"><input type="checkbox" data-kpv="meerdere" ${kp.meerdere ? 'checked' : ''}><span>Meer onderdelen per GIS-vlak toestaan</span></label>
       </div>
+      <details class="dv-lijst dv-filter" ${filterAan || kp.filterOpen ? 'open' : ''}>
+        <summary>Filteren met een voorwaarde (optioneel)${filterAan ? ' <span class="label-status afgerond">filter aan</span>' : ''}</summary>
+        <p class="dv-uitleg">Koppel alleen een deel: bijvoorbeeld alleen GIS-objecten van type <em>Brug</em>, of alleen bouwdelen onder object <em>O1</em>.
+          Kies een veld, een voorwaarde en een waarde en klik <strong>Toevoegen</strong>; met <strong>EN</strong> en <strong>OF</strong> combineer je meer voorwaarden.
+          De app maakt er een SQL-voorwaarde van; ken je SQL, dan kun je die ook zelf aanpassen. Hoofdletters maken niet uit.</p>
+        <div class="dv-filters">
+          ${filterBlok('gis', `${I.kaart} GIS-objecten`, gisVelden, String(kp.gisFilter ?? ''), gisF.fout, koppelRes.aantalGis, inLaag.length, 'GIS-objecten')}
+          ${filterBlok('dec', `${I.lijst} Decompositie`, decVelden, String(kp.decFilter ?? ''), decF.fout, koppelRes.aantalKnopen, totaalKnopen, 'onderdelen')}
+        </div>
+      </details>
       <div class="tegels klein dv-tegels">
         ${tegel(r.nieuw.length, 'worden gekoppeld', r.nieuw.length ? 'goed' : '')}${tegel(r.alGoed, 'staan al goed')}
         ${tegel(r.anders.length, 'al anders gekoppeld', r.anders.length ? 'let' : '')}${tegel(r.zonderMatch.length, 'GIS zonder match', r.zonderMatch.length ? 'let' : '')}
@@ -1416,7 +1462,7 @@ async function decompositiePagina(_, q) {
           ${kaartKnop('match', r.zonderMatch.length)}</p>
         <div class="dv-kaartje" data-dv-kaartvak="match" hidden></div>
         <div class="tabelhouder dv-tabel"><table><thead><tr><th>Objectcode</th><th>Naam</th><th>Type</th><th>Laag</th><th>Waarde in "${esc(kp.kolom.replace(/^kenmerk:/, ''))}"</th></tr></thead>
-        <tbody>${r.zonderMatch.slice(0, 300).map((o) => `<tr><td><code>${esc(o.code)}</code></td><td>${naam(o)}</td><td>${esc(o.type ?? '')}</td><td>${laagNaam(o)}</td>
+        <tbody>${r.zonderMatch.slice(0, 300).map((o) => `<tr><td><code>${esc(o.code)}</code></td><td>${naam(o)}</td><td>${esc(o.type ?? '')}</td><td>${laagCel(o)}</td>
           <td><code>${esc(D.gisWaarde(o, kp.kolom))}</code></td></tr>`).join('')}</tbody></table></div>${r.zonderMatch.length > 300 ? `<p><small>+ ${r.zonderMatch.length - 300} meer</small></p>` : ''}</details>` : ''}
       ${r.anders.length ? `<details class="dv-lijst"><summary>${r.anders.length} al aan een ander onderdeel gekoppeld${kp.overschrijven ? '' : ' (vink "overschrijven" aan om ze te verplaatsen)'}</summary>
         <div class="tabelhouder dv-tabel"><table><tbody>${r.anders.slice(0, 100).map(regel).join('')}</tbody></table></div></details>` : ''}
@@ -1454,6 +1500,43 @@ async function decompositiePagina(_, q) {
       match: () => r.zonderMatch,
       xy: () => z.metXY.map(({ knoop: k, positie }) => ({ id: `vb-${k.id}`, code: k.code, naam: k.naam, lat: positie.lat, lng: positie.lng })),
     };
+    el.querySelector('.dv-filter')?.addEventListener('toggle', (e) => { kp.filterOpen = e.target.open; });
+    // Filterknoppen: veld kiezen → waarden voorstellen; regel toevoegen met EN/OF.
+    el.querySelectorAll('.dv-filterblok').forEach((blok) => {
+      const soort = blok.dataset.filter;
+      const sleutel = `${soort}Filter`;
+      const veldSel = blok.querySelector('[data-fv=veld]');
+      const bewSel = blok.querySelector('[data-fv=bew]');
+      const waardeIn = blok.querySelector('[data-fv=waarde]');
+      const vulWaarden = () => {
+        const v = veldSel.value;
+        const bron = soort === 'gis' ? inLaag.map((o) => D.gisFilterWaarde(o, v, laagNaam)) : knopen.map((k) => D.knoopFilterWaarde(idx, k, v));
+        const uniek = [...new Set(bron.filter((x) => x !== undefined && x !== null && String(x).trim() !== '').map(String))].sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
+        blok.querySelector('datalist').innerHTML = uniek.slice(0, 300).map((x) => `<option value="${esc(x)}"></option>`).join('');
+        waardeIn.placeholder = uniek.length ? `bijv. ${uniek[0].slice(0, 30)}` : 'typ een waarde';
+      };
+      const bewerking = () => {
+        const b = SF.BEWERKINGEN.find((x) => x.id === bewSel.value);
+        blok.querySelector('[data-fv-waarde]').hidden = !b?.waarde;
+      };
+      veldSel.addEventListener('change', vulWaarden);
+      bewSel.addEventListener('change', bewerking);
+      vulWaarden();
+      bewerking();
+      blok.querySelectorAll('[data-fk]').forEach((k) => k.addEventListener('click', () => {
+        const huidig = String(kp[sleutel] ?? '').trim();
+        let nieuw = huidig;
+        if (k.dataset.fk === 'wis') nieuw = '';
+        else if (k.dataset.fk === 'NOT') nieuw = huidig ? `NOT (${huidig})` : '';
+        else {
+          const b = SF.BEWERKINGEN.find((x) => x.id === bewSel.value);
+          if (b?.waarde && !waardeIn.value.trim()) { melding('Vul een waarde in (of kies er een uit de lijst).', 'fout'); waardeIn.focus(); return; }
+          nieuw = SF.voegToe(huidig, SF.regel(veldSel.value, bewSel.value, waardeIn.value), k.dataset.fk);
+        }
+        kp = { ...kp, [sleutel]: nieuw, filterOpen: true };
+        tekenKoppel();
+      }));
+    });
     el.querySelectorAll('[data-dv-kaart]').forEach((k) => k.addEventListener('click', () => {
       const vak = el.querySelector(`[data-dv-kaartvak="${k.dataset.dvKaart}"]`);
       vak.hidden = !vak.hidden;

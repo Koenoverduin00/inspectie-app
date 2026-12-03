@@ -476,3 +476,31 @@ test('0/0 en coördinaten buiten Nederland tellen als zonder coördinaat', () =>
   assert.equal(z.metXY.length, 1);
   assert.equal(z.zonderXY.length, 1);
 });
+
+test('koppelen met een SQL-filter op GIS-objecten en onderdelen', async () => {
+  const F = await import('../js/sqlfilter.js');
+  const knopen = [
+    { id: 'o1', code: 'O1', naam: 'Brug', niveau: 'object', ouder: null, kenmerken: {} },
+    { id: 'e1', code: 'E1', naam: 'Dek', niveau: 'element', ouder: 'o1', kenmerken: {} },
+    { id: 'b1', code: 'B1', naam: 'Dekplaat', niveau: 'bouwdeel', ouder: 'e1', gis: 'G1', kenmerken: { Materiaal: 'Beton' } },
+    { id: 'b2', code: 'B2', naam: 'Slijtlaag', niveau: 'bouwdeel', ouder: 'e1', gis: 'G2', kenmerken: { Materiaal: 'Asfalt' } },
+  ];
+  const objecten = [
+    { id: 'g1', code: 'G1', naam: 'Vlak 1', type: 'Brug', laagId: 'L1', kenmerken: { Eigenaar: 'Gemeente' } },
+    { id: 'g2', code: 'G2', naam: 'Vlak 2', type: 'Brug', laagId: 'L2', kenmerken: { Eigenaar: 'Provincie' } },
+  ];
+  const idx = D.index(knopen);
+  const laag = (id) => ({ L1: 'Kunstwerken', L2: 'Wegen' })[id];
+  const gisFilter = F.maakFilter("Eigenaar = 'gemeente'", (o, v) => D.gisFilterWaarde(o, v, laag));
+  const r = D.koppelOpKolom(knopen, objecten, { kolom: 'code', veld: 'gis', gisFilter });
+  assert.deepEqual([...r.wijzigingen.keys()], ['g1']);
+  assert.equal(r.aantalGis, 1);
+  const knoopFilter = F.maakFilter("objectcode = 'O1' AND Materiaal = 'Asfalt'", (k, v) => D.knoopFilterWaarde(idx, k, v));
+  const r2 = D.koppelOpKolom(knopen, objecten, { kolom: 'code', veld: 'gis', knoopFilter });
+  assert.deepEqual([...r2.wijzigingen.entries()], [['g2', 'b2']]);
+  assert.equal(r2.aantalKnopen, 1);
+  assert.deepEqual(r2.zonderMatch.map((o) => o.code), ['G1'], 'G1 vindt geen onderdeel binnen het filter');
+  assert.equal(D.gisFilterWaarde(objecten[1], 'laag', laag), 'Wegen');
+  assert.equal(D.knoopFilterWaarde(idx, knopen[2], 'elementcode'), 'E1');
+  assert.equal(D.knoopFilterWaarde(idx, knopen[2], 'MATERIAAL'), 'Beton', 'hoofdletters maken niet uit');
+});

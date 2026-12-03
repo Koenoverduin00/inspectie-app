@@ -2895,3 +2895,20 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
   .dv-stap { grid-template-columns: minmax(0, 1fr); }
   .dv-nr { width: 1.7rem; height: 1.7rem; }
 }
+
+/* Filteren met een voorwaarde (SQL) bij het koppelen */
+.dv-filter > summary .label-status { margin-left: .4rem; vertical-align: middle; }
+.dv-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.dv-filterblok { border: 1px solid var(--rand); border-radius: 8px; padding: .75rem; display: flex; flex-direction: column; gap: .55rem; background: var(--achtergrond); min-width: 0; }
+.dv-filterblok h4 { margin: 0; font-size: .92rem; display: flex; align-items: center; gap: .35rem; }
+.dv-filterregel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; align-items: end; }
+.dv-filterregel label, .dv-filtertekst { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.dv-filterregel label > span, .dv-filtertekst > span { font-size: .74rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--tekst-zacht); }
+.dv-filterregel select, .dv-filterregel input { width: 100%; min-width: 0; }
+.dv-filterregel label[hidden] { display: none; }
+.dv-filterknoppen { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.dv-filtertekst textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .84rem; resize: vertical; min-height: 2.8rem; }
+.dv-filteruitkomst { margin: 0; font-size: .84rem; color: var(--tekst-zacht); }
+.dv-filteruitkomst.fout { color: var(--gevaar); }
+@media (max-width: 1000px) { .dv-filters { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .dv-filterregel { grid-template-columns: minmax(0, 1fr); } }
