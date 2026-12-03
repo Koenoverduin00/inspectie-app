@@ -930,6 +930,85 @@ async function eisDossier(q) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Filteren met een SQL-voorwaarde, op te bouwen met knoppen (zie sqlfilter.js). Gebruikt bij het koppelen van
+// GIS-objecten en de decompositie: bij het inlezen en bij het handmatig koppelen.
+// ---------------------------------------------------------------------------
+/** Filter uit een voorwaarde: { fn (null = geen filter), fout }. */
+function sqlFilter(tekst, waardeVan) {
+  try { return { fn: SF.leesFilter(tekst) ? SF.maakFilter(tekst, waardeVan) : null, fout: '' }; } catch (fout) { return { fn: null, fout: fout.message }; }
+}
+
+/** Velden voor de knoppen: [[veld, label]] (label leeg = kolom uit het bestand). */
+function sqlFilterVelden(vast, kolommen) {
+  return [...Object.entries(vast), ...[...kolommen].filter((k) => !(String(k).toLowerCase() in vast)).sort((a, b) => String(a).localeCompare(String(b), 'nl')).map((k) => [k, ''])];
+}
+
+/** Eén blok met knoppen (veld · voorwaarde · waarde, EN/OF/NOT) en het tekstvak met de voorwaarde. */
+function sqlFilterBlok({ soort, titel, velden, tekst = '', fout = '', n = 0, totaal = 0, eenheid = '', attr = '' }) {
+  const c = SF.controleer(tekst, velden.map(([v]) => v));
+  const t = String(tekst ?? '');
+  return `<div class="dv-filterblok" data-filter="${soort}">
+    <h4>${titel}</h4>
+    <div class="dv-filterregel">
+      <label><span>Veld</span><select data-fv="veld">${velden.filter(([, l]) => l).map(([v, l]) => optie(v, l, '')).join('')}
+        ${velden.some(([, l]) => !l) ? `<optgroup label="Kolommen uit het bestand">${velden.filter(([, l]) => !l).map(([v]) => optie(v, v, '')).join('')}</optgroup>` : ''}</select></label>
+      <label><span>Voorwaarde</span><select data-fv="bew">${SF.BEWERKINGEN.map((b) => optie(b.id, b.label, '=')).join('')}</select></label>
+      <label data-fv-waarde><span>Waarde</span><input data-fv="waarde" list="dl-${soort}" autocomplete="off" placeholder="kies of typ"><datalist id="dl-${soort}"></datalist></label>
+    </div>
+    <div class="dv-filterknoppen">
+      <button type="button" class="knop klein primair" data-fk="AND" title="Moet aan deze én de vorige voorwaarde voldoen">＋ ${t.trim() ? 'EN (allebei)' : 'Toevoegen'}</button>
+      ${t.trim() ? '<button type="button" class="knop klein" data-fk="OR" title="Mag aan deze óf de vorige voorwaarde voldoen">＋ OF (één van beide)</button>' : ''}
+      ${t.trim() ? '<button type="button" class="knop klein" data-fk="NOT" title="Precies het omgekeerde">Omdraaien (NOT)</button><button type="button" class="linkknop gevaar" data-fk="wis">Wissen</button>' : ''}
+    </div>
+    <label class="dv-filtertekst"><span>Voorwaarde (SQL, het WHERE-deel; mag je ook zelf typen)</span>
+      <textarea ${attr} rows="2" spellcheck="false" placeholder="geen filter: alles doet mee">${esc(t)}</textarea></label>
+    <p class="dv-filteruitkomst ${fout ? 'fout' : ''}">${fout ? `${I.let} ${esc(fout)} <small>Het filter wordt niet gebruikt tot de voorwaarde klopt.</small>`
+    : t.trim() ? `${I.vink} <strong>${n}</strong> van ${totaal} ${eenheid} doen mee${c.onbekend.length ? ` · <span class="fouttekst">onbekend veld: ${c.onbekend.map(esc).join(', ')} (telt als leeg)</span>` : ''}`
+      : `Alle ${totaal} ${eenheid} doen mee.`}</p>
+  </div>`;
+}
+
+/** Laatst gekozen veld en voorwaarde per filterblok, zodat ze na Toevoegen blijven staan. */
+const sqlFilterKeuze = new Map();
+
+/** Knoppen van een filterblok laten werken. waarden(veld) geeft de waarden voor de voorstellen. */
+function bindSqlFilterBlok(blok, { waarden, huidig, zet }) {
+  const veldSel = blok.querySelector('[data-fv=veld]');
+  const bewSel = blok.querySelector('[data-fv=bew]');
+  const waardeIn = blok.querySelector('[data-fv=waarde]');
+  const vorige = sqlFilterKeuze.get(blok.dataset.filter);
+  if (vorige && [...veldSel.options].some((o) => o.value === vorige.veld)) veldSel.value = vorige.veld;
+  if (vorige) bewSel.value = vorige.bew;
+  const onthoud = () => sqlFilterKeuze.set(blok.dataset.filter, { veld: veldSel.value, bew: bewSel.value });
+  veldSel.addEventListener('change', onthoud);
+  bewSel.addEventListener('change', onthoud);
+  const vulWaarden = () => {
+    const uniek = [...new Set(waarden(veldSel.value).filter((x) => x !== undefined && x !== null && String(x).trim() !== '').map(String))]
+      .sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
+    blok.querySelector('datalist').innerHTML = uniek.slice(0, 300).map((x) => `<option value="${esc(x)}"></option>`).join('');
+    waardeIn.placeholder = uniek.length ? `bijv. ${uniek[0].slice(0, 30)}` : 'typ een waarde';
+  };
+  const bewerking = () => { blok.querySelector('[data-fv-waarde]').hidden = !SF.BEWERKINGEN.find((x) => x.id === bewSel.value)?.waarde; };
+  veldSel.addEventListener('change', vulWaarden);
+  bewSel.addEventListener('change', bewerking);
+  // Enter in het waardeveld voegt de regel toe (en verstuurt geen formulier eromheen).
+  waardeIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); blok.querySelector('[data-fk=AND]')?.click(); } });
+  vulWaarden();
+  bewerking();
+  blok.querySelectorAll('[data-fk]').forEach((k) => k.addEventListener('click', () => {
+    const nu = String(huidig() ?? '').trim();
+    let nieuw;
+    if (k.dataset.fk === 'wis') nieuw = '';
+    else if (k.dataset.fk === 'NOT') nieuw = nu ? `NOT (${nu})` : '';
+    else {
+      if (SF.BEWERKINGEN.find((x) => x.id === bewSel.value)?.waarde && !waardeIn.value.trim()) { melding('Vul een waarde in (of kies er een uit de lijst).', 'fout'); waardeIn.focus(); return; }
+      nieuw = SF.voegToe(nu, SF.regel(veldSel.value, bewSel.value, waardeIn.value), k.dataset.fk);
+    }
+    zet(nieuw);
+  }));
+}
+
 async function decompositiePagina(_, q) {
   if (!magBeheren()) {
     app.innerHTML = leegKaart('Alleen beheerders kunnen de decompositie beheren.', '<a class="knop" href="#/">Naar het dashboard</a>');
@@ -1301,8 +1380,7 @@ async function decompositiePagina(_, q) {
     const over = el.querySelector('#d-overnemen');
     if (over) over.onclick = async () => {
       if (vb.vervallenObj.length && !(await bevestig(`${vb.vervallenObj.length} GIS-koppeling(en) vervallen omdat het onderdeel niet meer in het bestand staat. Doorgaan?`))) return;
-      if (koppelRes?.filterFout) return melding('Het filter bij "Koppelen met GIS" klopt nog niet. Pas de voorwaarde aan of wis hem.', 'fout');
-      const koppeling = { kolom: kp.kolom, veld: kp.veld, niveau: kp.niveau, laag: kp.laag, meerdere: kp.meerdere, gisFilter: String(kp.gisFilter ?? '').trim(), decFilter: String(kp.decFilter ?? '').trim() };
+      const koppeling = { kolom: kp.kolom, veld: kp.veld, niveau: kp.niveau, laag: kp.laag, meerdere: kp.meerdere };
       const auto = koppelRes?.wijzigingen ?? new Map();
       if (vb.definitief && !(Number(vb.versie) >= volgende && Number.isInteger(Number(vb.versie)))) return melding(`Kies een heel versienummer van minimaal ${volgende}.`, 'fout');
       let dec = { knopen: vb.nieuweKnopen, bestand: vb.bestand, op: new Date().toISOString(), kolommen: project.decompositie?.kolommen?.length ? project.decompositie.kolommen : res.kop, sleutel: vb.sleutel, koppeling, systeemdeelKolom: vb.sd,
@@ -1362,42 +1440,8 @@ async function decompositiePagina(_, q) {
     const gisVb = vbTekst(inLaag.map((o) => D.gisWaarde(o, kp.kolom)));
     const decVb = vbTekst(knopen.filter((k) => !kp.niveau || k.niveau === kp.niveau).map((k) => D.knoopWaarde(k, kp.veld)));
     const decKolommen = D.decompKolommen(knopen, kp.niveau).sort((a, b) => a[0].localeCompare(b[0], 'nl'));
-    // Optioneel filter (SQL-voorwaarde) op de GIS-objecten en op de onderdelen van de decompositie.
     const idx = D.index(knopen);
-    const laagNaam = (id) => lagen.find((l) => l.id === id)?.naam ?? '';
-    const filterVan = (tekst, waardeVan) => {
-      try { return { fn: SF.leesFilter(tekst) ? SF.maakFilter(tekst, waardeVan) : null, fout: '' }; } catch (fout) { return { fn: null, fout: fout.message }; }
-    };
-    const gisF = filterVan(kp.gisFilter, (o, v) => D.gisFilterWaarde(o, v, laagNaam));
-    const decF = filterVan(kp.decFilter, (k, v) => D.knoopFilterWaarde(idx, k, v));
-    koppelRes = D.koppelOpKolom(knopen, objecten, { ...kp, gisFilter: gisF.fn, knoopFilter: decF.fn });
-    koppelRes.filterFout = Boolean(gisF.fout || decF.fout);
-    const gisVelden = [...Object.entries(D.GIS_FILTERVELDEN), ...[...kenmerken.keys()].filter((k) => !(k.toLowerCase() in D.GIS_FILTERVELDEN)).sort((a, b) => a.localeCompare(b, 'nl')).map((k) => [k, ''])];
-    const decVelden = [...Object.entries(D.KNOOP_FILTERVELDEN), ...decKolommen.map(([h]) => h).filter((h) => !(h.toLowerCase() in D.KNOOP_FILTERVELDEN)).map((h) => [h, ''])];
-    const totaalKnopen = knopen.filter((k) => !kp.niveau || k.niveau === kp.niveau).length;
-    const filterBlok = (soort, titel, velden, tekst, fout, n, totaal, eenheid) => {
-      const c = SF.controleer(tekst, velden.map(([v]) => v));
-      return `<div class="dv-filterblok" data-filter="${soort}">
-        <h4>${titel}</h4>
-        <div class="dv-filterregel">
-          <label><span>Veld</span><select data-fv="veld">${velden.filter(([, l]) => l).map(([v, l]) => optie(v, l, '')).join('')}
-            ${velden.some(([, l]) => !l) ? `<optgroup label="Kolommen uit het bestand">${velden.filter(([, l]) => !l).map(([v]) => optie(v, v, '')).join('')}</optgroup>` : ''}</select></label>
-          <label><span>Voorwaarde</span><select data-fv="bew">${SF.BEWERKINGEN.map((b) => optie(b.id, b.label, '=')).join('')}</select></label>
-          <label data-fv-waarde><span>Waarde</span><input data-fv="waarde" list="dl-${soort}" autocomplete="off" placeholder="kies of typ"><datalist id="dl-${soort}"></datalist></label>
-        </div>
-        <div class="dv-filterknoppen">
-          <button type="button" class="knop klein primair" data-fk="AND" title="Moet aan deze én de vorige voorwaarde voldoen">＋ ${tekst.trim() ? 'EN (allebei)' : 'Toevoegen'}</button>
-          ${tekst.trim() ? '<button type="button" class="knop klein" data-fk="OR" title="Mag aan deze óf de vorige voorwaarde voldoen">＋ OF (één van beide)</button>' : ''}
-          ${tekst.trim() ? '<button type="button" class="knop klein" data-fk="NOT" title="Precies het omgekeerde">Omdraaien (NOT)</button><button type="button" class="linkknop gevaar" data-fk="wis">Wissen</button>' : ''}
-        </div>
-        <label class="dv-filtertekst"><span>Voorwaarde (SQL, het WHERE-deel; mag je ook zelf typen)</span>
-          <textarea data-kpv="${soort}Filter" rows="2" spellcheck="false" placeholder="geen filter: alles doet mee">${esc(tekst)}</textarea></label>
-        <p class="dv-filteruitkomst ${fout ? 'fout' : ''}">${fout ? `${I.let} ${esc(fout)} <small>Het filter wordt niet gebruikt tot de voorwaarde klopt.</small>`
-    : tekst.trim() ? `${I.vink} <strong>${n}</strong> van ${totaal} ${eenheid} doen mee${c.onbekend.length ? ` · <span class="fouttekst">onbekend veld: ${c.onbekend.map(esc).join(', ')} (telt als leeg)</span>` : ''}`
-      : `Alle ${totaal} ${eenheid} doen mee.`}</p>
-      </div>`;
-    };
-    const filterAan = Boolean(String(kp.gisFilter ?? '').trim() || String(kp.decFilter ?? '').trim());
+    koppelRes = D.koppelOpKolom(knopen, objecten, kp);
     const r = koppelRes;
     const tegel = (n, l, k = '') => `<span class="tegel ${k}"><strong>${n}</strong><span>${l}</span></span>`;
     const regel = (x) => `<tr><td><code>${esc(D.gisWaarde(x.object, kp.kolom))}</code></td><td>${esc(x.object.code)}${x.object.naam && x.object.naam !== x.object.code ? ` – ${esc(x.object.naam)}` : ''}</td>
@@ -1440,16 +1484,6 @@ async function decompositiePagina(_, q) {
         <label class="vink"><input type="checkbox" data-kpv="overschrijven" ${kp.overschrijven ? 'checked' : ''}><span>Bestaande koppelingen overschrijven</span></label>
         <label class="vink"><input type="checkbox" data-kpv="meerdere" ${kp.meerdere ? 'checked' : ''}><span>Meer onderdelen per GIS-vlak toestaan</span></label>
       </div>
-      <details class="dv-lijst dv-filter" ${filterAan || kp.filterOpen ? 'open' : ''}>
-        <summary>Filteren met een voorwaarde (optioneel)${filterAan ? ' <span class="label-status afgerond">filter aan</span>' : ''}</summary>
-        <p class="dv-uitleg">Koppel alleen een deel: bijvoorbeeld alleen GIS-objecten van type <em>Brug</em>, of alleen bouwdelen onder object <em>O1</em>.
-          Kies een veld, een voorwaarde en een waarde en klik <strong>Toevoegen</strong>; met <strong>EN</strong> en <strong>OF</strong> combineer je meer voorwaarden.
-          De app maakt er een SQL-voorwaarde van; ken je SQL, dan kun je die ook zelf aanpassen. Hoofdletters maken niet uit.</p>
-        <div class="dv-filters">
-          ${filterBlok('gis', `${I.kaart} GIS-objecten`, gisVelden, String(kp.gisFilter ?? ''), gisF.fout, koppelRes.aantalGis, inLaag.length, 'GIS-objecten')}
-          ${filterBlok('dec', `${I.lijst} Decompositie`, decVelden, String(kp.decFilter ?? ''), decF.fout, koppelRes.aantalKnopen, totaalKnopen, 'onderdelen')}
-        </div>
-      </details>
       <div class="tegels klein dv-tegels">
         ${tegel(r.nieuw.length, 'worden gekoppeld', r.nieuw.length ? 'goed' : '')}${tegel(r.alGoed, 'staan al goed')}
         ${tegel(r.anders.length, 'al anders gekoppeld', r.anders.length ? 'let' : '')}${tegel(r.zonderMatch.length, 'GIS zonder match', r.zonderMatch.length ? 'let' : '')}
@@ -1500,43 +1534,6 @@ async function decompositiePagina(_, q) {
       match: () => r.zonderMatch,
       xy: () => z.metXY.map(({ knoop: k, positie }) => ({ id: `vb-${k.id}`, code: k.code, naam: k.naam, lat: positie.lat, lng: positie.lng })),
     };
-    el.querySelector('.dv-filter')?.addEventListener('toggle', (e) => { kp.filterOpen = e.target.open; });
-    // Filterknoppen: veld kiezen → waarden voorstellen; regel toevoegen met EN/OF.
-    el.querySelectorAll('.dv-filterblok').forEach((blok) => {
-      const soort = blok.dataset.filter;
-      const sleutel = `${soort}Filter`;
-      const veldSel = blok.querySelector('[data-fv=veld]');
-      const bewSel = blok.querySelector('[data-fv=bew]');
-      const waardeIn = blok.querySelector('[data-fv=waarde]');
-      const vulWaarden = () => {
-        const v = veldSel.value;
-        const bron = soort === 'gis' ? inLaag.map((o) => D.gisFilterWaarde(o, v, laagNaam)) : knopen.map((k) => D.knoopFilterWaarde(idx, k, v));
-        const uniek = [...new Set(bron.filter((x) => x !== undefined && x !== null && String(x).trim() !== '').map(String))].sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
-        blok.querySelector('datalist').innerHTML = uniek.slice(0, 300).map((x) => `<option value="${esc(x)}"></option>`).join('');
-        waardeIn.placeholder = uniek.length ? `bijv. ${uniek[0].slice(0, 30)}` : 'typ een waarde';
-      };
-      const bewerking = () => {
-        const b = SF.BEWERKINGEN.find((x) => x.id === bewSel.value);
-        blok.querySelector('[data-fv-waarde]').hidden = !b?.waarde;
-      };
-      veldSel.addEventListener('change', vulWaarden);
-      bewSel.addEventListener('change', bewerking);
-      vulWaarden();
-      bewerking();
-      blok.querySelectorAll('[data-fk]').forEach((k) => k.addEventListener('click', () => {
-        const huidig = String(kp[sleutel] ?? '').trim();
-        let nieuw = huidig;
-        if (k.dataset.fk === 'wis') nieuw = '';
-        else if (k.dataset.fk === 'NOT') nieuw = huidig ? `NOT (${huidig})` : '';
-        else {
-          const b = SF.BEWERKINGEN.find((x) => x.id === bewSel.value);
-          if (b?.waarde && !waardeIn.value.trim()) { melding('Vul een waarde in (of kies er een uit de lijst).', 'fout'); waardeIn.focus(); return; }
-          nieuw = SF.voegToe(huidig, SF.regel(veldSel.value, bewSel.value, waardeIn.value), k.dataset.fk);
-        }
-        kp = { ...kp, [sleutel]: nieuw, filterOpen: true };
-        tekenKoppel();
-      }));
-    });
     el.querySelectorAll('[data-dv-kaart]').forEach((k) => k.addEventListener('click', () => {
       const vak = el.querySelector(`[data-dv-kaartvak="${k.dataset.dvKaart}"]`);
       vak.hidden = !vak.hidden;
@@ -17194,6 +17191,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
           <input type="search" id="z-zoek" placeholder="Zoek code of naam…" aria-label="Zoeken">
           <select id="z-toon" aria-label="Toon">${optie('', 'Toon alle gefilterde')}${optie('in', 'Alleen in pakket')}${optie('uit', 'Alleen niet in pakket')}</select>
         </div>
+        <div id="pk-sqlfilter"></div>
         ${decBoom ? `<details class="pk-decomp" id="pk-decomp" open>
           <summary><strong>Kiezen via de NEN 2767-decompositie</strong> <span class="label-status afgerond">versie ${decBoom.versie}</span>
             <small>definitief ${datumNL(decBoom.op.slice(0, 10))}${decStatus.concept ? ' · er is een nieuwer concept dat nog niet definitief is' : ''}</small></summary>
@@ -17417,8 +17415,9 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       const ids = objOnder.get(k.id) ?? [];
       if (!ids.length) { verborgen += 1; return ''; }
       if (zichtbaarK && !zichtbaarK.has(k.id)) return '';
+      if (pfBoom && !pfBoom.has(k.id)) return '';
       const kids = (decIdx.kinderen.get(k.id) ?? []).filter((c) => (objOnder.get(c.id) ?? []).length);
-      const isOpen = termen.length ? true : decOpen.has(k.id);
+      const isOpen = termen.length || pfBoom ? true : decOpen.has(k.id);
       const inPak = ids.filter((x) => gekozen.has(x)).length;
       return `<li><div class="dk-rij${k.id === decFilter ? ' gekozen' : ''}">
         ${kids.length ? `<button type="button" class="dk-pijl" data-dklap="${esc(k.id)}" aria-label="${isOpen ? 'Inklappen' : 'Uitklappen'}">${isOpen ? '▾' : '▸'}</button>` : '<span class="dk-pijl"></span>'}
@@ -17457,10 +17456,66 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     melding(`${n} object${n === 1 ? '' : 'en'} ${derin ? 'toegevoegd' : 'uit het pakket gehaald'} (${decIdx.perId.get(kid)?.naam ?? ''})`);
     toon();
   });
+  // Filteren met een voorwaarde (SQL, op te bouwen met knoppen) op de GIS-objecten en op de decompositie.
+  // Verandert niets aan het pakket; onthouden op dit toestel, per project.
+  const pfSleutel = `pakketFilter:${projectId()}`;
+  const pf = (() => { try { return { gis: '', dec: '', open: false, ...JSON.parse(instelling.lees(pfSleutel, '{}')) }; } catch { return { gis: '', dec: '', open: false }; } })();
+  let pfGis = { fn: null, fout: '' };
+  let pfDec = { fn: null, fout: '' };
+  let pfVerwant = null; // onderdelen bij het decompositiefilter (passend, eronder en erboven)
+  let pfBoom = null; // passende onderdelen met hun voorouders (voor de boom)
+  let pfDecN = 0;
+  const pfBereken = () => {
+    pfGis = sqlFilter(pf.gis, (o, v) => D.gisFilterWaarde(o, v, (id) => laagNaam.get(id) ?? ''));
+    pfDec = decBoom ? sqlFilter(pf.dec, (k, v) => D.knoopFilterWaarde(decIdx, k, v)) : { fn: null, fout: '' };
+    const passend = pfDec.fn ? decIdx.knopen.filter(pfDec.fn).map((k) => k.id) : [];
+    pfDecN = passend.length;
+    pfVerwant = pfDec.fn ? D.verwanteKnopen(decIdx, passend) : null;
+    pfBoom = pfDec.fn ? D.metVoorouders(decIdx, passend) : null;
+  };
+  const tekenSqlFilter = () => {
+    const el = $('#pk-sqlfilter');
+    if (!el) return;
+    const gisKol = new Set();
+    for (const o of objecten.slice(0, 5000)) for (const [k, v] of Object.entries(o.kenmerken ?? {})) if (v !== null && v !== '' && typeof v !== 'object') gisKol.add(k);
+    const aan = Boolean(pf.gis.trim() || (decBoom && pf.dec.trim()));
+    el.innerHTML = `<details class="dv-lijst dv-filter pk-sqlfilter" ${aan || pf.open ? 'open' : ''}>
+      <summary>${I.filter ?? ''} Filteren met een voorwaarde (optioneel)${aan ? ' <span class="label-status afgerond">filter aan</span>' : ''}</summary>
+      <p class="dv-uitleg">Stel het pakket samen met een eigen voorwaarde, bijvoorbeeld alleen GIS-objecten van type <em>Brug</em> met eigenaar <em>Gemeente</em>${decBoom ? ', of alleen objecten waarvan de bouwdelen van <em>beton</em> zijn' : ''}. Kies een veld, een voorwaarde en een waarde en klik <strong>Toevoegen</strong>; met <strong>EN</strong> en <strong>OF</strong>
+        combineer je meer voorwaarden. Lijst en kaart tonen dan alleen wat voldoet (samen met de filters hierboven); met <strong>＋ Alle gefilterde toevoegen</strong> zet je ze in het pakket.
+        De app maakt er een SQL-voorwaarde van; ken je SQL, dan kun je die ook zelf typen. Hoofdletters maken niet uit.</p>
+      <div class="dv-filters${decBoom ? '' : ' enkel'}">
+        ${sqlFilterBlok({ soort: 'pgis', titel: `${I.kaart} GIS-objecten`, velden: sqlFilterVelden(D.GIS_FILTERVELDEN, gisKol), tekst: pf.gis, fout: pfGis.fout,
+    n: pfGis.fn ? objecten.filter(pfGis.fn).length : objecten.length, totaal: objecten.length, eenheid: 'GIS-objecten', attr: 'data-pf="gis"' })}
+        ${decBoom ? sqlFilterBlok({ soort: 'pdec', titel: `${I.lijst} Decompositie (versie ${decBoom.versie})`, velden: sqlFilterVelden(D.KNOOP_FILTERVELDEN, D.decompKolommen(decIdx.knopen).map(([h]) => h)),
+    tekst: pf.dec, fout: pfDec.fout, n: pfDec.fn ? pfDecN : decIdx.knopen.length, totaal: decIdx.knopen.length, eenheid: 'onderdelen', attr: 'data-pf="dec"' })
+    : ''}
+      </div>
+      ${decBoom && pfDec.fn ? '<p class="dv-uitleg">Een GIS-object doet mee als het gekoppeld is aan een passend onderdeel, aan een onderdeel eronder of aan het onderdeel erboven.</p>' : ''}
+    </details>`;
+    const pasToe = () => {
+      instelling.schrijf(pfSleutel, JSON.stringify(pf));
+      pfBereken();
+      tekenSqlFilter();
+      toon();
+    };
+    el.querySelector('details').addEventListener('toggle', (e) => { pf.open = e.target.open; instelling.schrijf(pfSleutel, JSON.stringify(pf)); });
+    el.querySelectorAll('textarea[data-pf]').forEach((t) => t.addEventListener('change', () => { pf[t.dataset.pf] = t.value; pf.open = true; pasToe(); }));
+    el.querySelectorAll('.dv-filterblok').forEach((blok) => {
+      const welk = blok.dataset.filter === 'pdec' ? 'dec' : 'gis';
+      bindSqlFilterBlok(blok, {
+        waarden: (v) => (welk === 'gis' ? objecten.map((o) => D.gisFilterWaarde(o, v, (id) => laagNaam.get(id) ?? '')) : decIdx.knopen.map((k) => D.knoopFilterWaarde(decIdx, k, v))),
+        huidig: () => pf[welk],
+        zet: (nieuw) => { pf[welk] = nieuw; pf.open = true; pasToe(); },
+      });
+    });
+  };
   const toon = () => {
     const toonKeuze = $('#z-toon').value;
     const inDecomp = decFilter ? D.deelboom(decIdx, decFilter) : null;
     zichtbaar = filterObjecten(objecten, filters(), { status })
+      .filter((o) => !pfGis.fn || pfGis.fn(o))
+      .filter((o) => !pfVerwant || D.knoopIdsVan(o).some((id) => pfVerwant.has(id)))
       .filter((o) => !inDecomp || D.knoopIdsVan(o).some((id) => inDecomp.has(id)))
       .filter((o) => (toonKeuze === 'in' ? gekozen.has(o.id) : toonKeuze === 'uit' ? !gekozen.has(o.id) : true));
     tekenDecomp();
@@ -17533,6 +17588,8 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
   $('#alles-erin').onclick = () => { zichtbaar.forEach((o) => gekozen.add(o.id)); formulierGewijzigd = true; toon(); };
   $('#alles-eruit').onclick = () => { zichtbaar.forEach((o) => gekozen.delete(o.id)); formulierGewijzigd = true; toon(); };
   form.addEventListener('input', () => { formulierGewijzigd = true; });
+  pfBereken();
+  tekenSqlFilter();
   toon();
 
   // Bestekposten (hoeveelheden per ronde)

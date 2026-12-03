@@ -2912,3 +2912,8 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .dv-filteruitkomst.fout { color: var(--gevaar); }
 @media (max-width: 1000px) { .dv-filters { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .dv-filterregel { grid-template-columns: minmax(0, 1fr); } }
+.dv-defvelden > .knop { justify-self: start; }
+.pk-sqlfilter { margin: 0 0 .75rem; }
+.pk-sqlfilter > summary { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.pk-sqlfilter > summary svg { width: 1rem; height: 1rem; }
+.dv-filters.enkel { grid-template-columns: minmax(0, 1fr); max-width: 40rem; }

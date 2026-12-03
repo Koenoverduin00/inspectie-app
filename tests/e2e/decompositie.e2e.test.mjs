@@ -151,57 +151,69 @@ test('Decompositie bijwerken na synchroniseren geeft geen onterechte conflicten'
   assert.deepEqual(fouten, []);
 });
 
-test('Koppelen met een filter: voorwaarde bouwen met knoppen, fout blokkeert overnemen', { timeout: 180_000 }, async (t) => {
+test('Werkpakket samenstellen met een filter: voorwaarde bouwen met knoppen, op GIS en op de decompositie', { timeout: 180_000 }, async (t) => {
   const server = await startTestserver();
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await server.stop(); });
   const { pagina: P, fouten } = await toestel(browser, server);
-  const { project } = await projectMetVoorbeelddata(P, 'Filterproject');
+  await projectMetVoorbeelddata(P, 'Filterproject');
+  // Decompositie met materiaal per bouwdeel, direct definitief
   const csv = ['Objectcode;Object;Elementcode;Element;Bouwdeelcode;Bouwdeel;GIS-code;Materiaal',
     'O1;Brug;E1;Dek;B1;Dekplaat;KW-001;Beton', 'O1;Brug;E1;Dek;B2;Slijtlaag;KW-002;Asfalt', 'O1;Brug;E2;Groen;B3;Gras;GV-001;Gras'].join('\n');
   await P.goto(`${server.url}/#/decompositie`);
   await P.waitForSelector('#d-bestand', { state: 'attached' });
   await P.setInputFiles('#d-bestand', { name: 'decompositie.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await P.waitForSelector('#d-vb-koppel .tegels');
-  const gekoppeld = async () => Number(await P.textContent('.dv-tegels .tegel:first-child strong'));
-  assert.equal(await gekoppeld(), 3);
-  await P.click('.dv-filter > summary');
-  // GIS: type is niet gelijk aan Groenvak
-  const gis = '.dv-filterblok[data-filter=gis]';
+  assert.equal(await P.locator('#d-vb-koppel .dv-filter').count(), 0, 'geen filter bij de koppeling decompositie–GIS');
+  await P.check('#d-def');
+  await P.click('#d-overnemen');
+  await P.waitForSelector('#d-xy');
+  assert.equal(await P.locator('#d-handfilter').count(), 0, 'geen filter bij het handmatig koppelen');
+
+  await P.goto(`${server.url}/#/werkpakketten/nieuw`);
+  await P.waitForSelector('#pk-sqlfilter .dv-filter');
+  const rijen = async () => P.$$eval('#z-rijen tr [data-kies]', (r) => r.length);
+  const alle = await rijen();
+  assert.ok(alle >= 8);
+  await P.click('#pk-sqlfilter .dv-filter > summary');
+  // GIS: type is niet gelijk aan Groenvak (Enter voegt toe en verstuurt het formulier niet)
+  const gis = '.dv-filterblok[data-filter=pgis]';
   await P.selectOption(`${gis} [data-fv=veld]`, 'type');
   await P.selectOption(`${gis} [data-fv=bew]`, '<>');
   await P.fill(`${gis} [data-fv=waarde]`, 'Groenvak');
-  await P.click(`${gis} [data-fk=AND]`);
+  await P.press(`${gis} [data-fv=waarde]`, 'Enter');
   await wachtTot(async () => (await P.inputValue(`${gis} textarea`)) === "type <> 'Groenvak'", { wat: 'voorwaarde gemaakt' });
-  assert.equal(await gekoppeld(), 2);
-  assert.match(await P.textContent(`${gis} .dv-filteruitkomst`), /doen mee/);
-  // Decompositie: Materiaal is gelijk aan beton (hoofdletters maken niet uit)
-  const dec = '.dv-filterblok[data-filter=dec]';
+  assert.match(P.url(), /werkpakketten\/nieuw/, 'formulier niet verstuurd');
+  const zonderGroen = await rijen();
+  assert.ok(zonderGroen < alle && zonderGroen > 1, `${zonderGroen} van ${alle}`);
+  // Decompositie: bouwdelen van beton (hoofdletters maken niet uit) → alleen het vlak van B1
+  const dec = '.dv-filterblok[data-filter=pdec]';
   await P.selectOption(`${dec} [data-fv=veld]`, 'Materiaal');
   await P.fill(`${dec} [data-fv=waarde]`, 'beton');
   await P.click(`${dec} [data-fk=AND]`);
-  await wachtTot(async () => (await gekoppeld()) === 1, { wat: 'alleen B1' });
+  await wachtTot(async () => (await rijen()) === 1, { wat: 'alleen KW-001' });
+  assert.match(await P.textContent('#z-rijen'), /KW-001/);
   assert.match(await P.textContent(`${dec} .dv-filteruitkomst`), /1\s*van 6 onderdelen/);
-  // Met de hand een fout maken: duidelijke melding, overnemen geblokkeerd
-  await P.fill(`${dec} textarea`, "Materiaal = 'beton");
-  await P.press(`${dec} textarea`, 'Tab');
-  await P.waitForSelector(`${dec} .dv-filteruitkomst.fout`);
-  assert.match(await P.textContent(`${dec} .dv-filteruitkomst`), /niet afgesloten/);
-  await P.click('#d-overnemen');
-  await P.waitForSelector('.toast-fout:has-text("filter")');
-  await P.fill(`${dec} textarea`, "Materiaal = 'beton' OR elementcode = 'E2'");
-  await P.press(`${dec} textarea`, 'Tab');
-  await wachtTot(async () => (await gekoppeld()) === 1, { wat: 'B1 (B3 valt af door GIS-filter)' });
-  if (FOTO) await P.screenshot({ path: `${FOTO}/decomp-filter.png`, fullPage: true });
-  await P.click('#d-overnemen');
-  await P.waitForSelector('#d-xy');
-  const pr = (await lokaal(P, 'projecten')).find((p) => p.id === project.id);
-  assert.equal(pr.decompositie.koppeling.gisFilter, "type <> 'Groenvak'");
-  assert.equal(pr.decompositie.koppeling.decFilter, "Materiaal = 'beton' OR elementcode = 'E2'");
-  const obj = (await lokaal(P, 'objecten')).filter((o) => o.projectId === project.id);
-  const kn = (c) => pr.decompositie.knopen.find((k) => k.code === c).id;
-  assert.equal(obj.find((o) => o.code === 'KW-001').decomp, kn('B1'));
-  assert.ok(!obj.find((o) => o.code === 'KW-002').decomp, 'KW-002 niet gekoppeld (Asfalt valt buiten het filter)');
-  assert.ok(!obj.find((o) => o.code === 'GV-001').decomp, 'GV-001 niet gekoppeld (Groenvak valt buiten het filter)');
+  assert.equal(await P.$$eval('#pk-boom .dk-rij', (r) => r.length), 3, 'boom toont O1 › E1 › B1');
+  // OF: ook asfalt
+  await P.fill(`${dec} [data-fv=waarde]`, 'asfalt');
+  await P.click(`${dec} [data-fk=OR]`);
+  await wachtTot(async () => (await rijen()) === 2, { wat: 'KW-001 en KW-002' });
+  // Fout met de hand: uitleg, filter niet gebruikt
+  await P.fill(`${gis} textarea`, "type <> 'Groenvak");
+  await P.press(`${gis} textarea`, 'Tab');
+  await P.waitForSelector(`${gis} .dv-filteruitkomst.fout`);
+  assert.match(await P.textContent(`${gis} .dv-filteruitkomst`), /niet afgesloten/);
+  await P.fill(`${gis} textarea`, "type <> 'Groenvak'");
+  await P.press(`${gis} textarea`, 'Tab');
+  await P.waitForSelector(`${gis} .dv-filteruitkomst:not(.fout)`);
+  if (FOTO) await P.screenshot({ path: `${FOTO}/pakket-filter.png`, fullPage: true });
+  await P.click('#alles-erin');
+  await wachtTot(async () => /2 objecten in pakket/.test(await P.textContent('#teller')), { wat: '2 in pakket' });
+  // Onthouden voor de volgende keer
+  await P.goto(`${server.url}/#/werkpakketten`);
+  await P.goto(`${server.url}/#/werkpakketten/nieuw`);
+  await P.waitForSelector('#pk-sqlfilter .dv-filter[open]');
+  assert.equal(await P.inputValue(`${gis} textarea`), "type <> 'Groenvak'");
   assert.deepEqual(fouten, []);
 });

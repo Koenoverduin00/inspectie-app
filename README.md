@@ -1404,19 +1404,6 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
     Een coördinaat van **0/0 of buiten Nederland** (ruim genomen: 50,6–53,7° N en 3,2–7,3° O) telt als *geen coördinaat*: zo'n
     bouwdeel komt niet op de kaart en staat in de tabel als *geen coördinaat · 0 of buiten Nederland*.
   - Logica: `js/decompositie.js` (`knoopIdsVan`, `koppelVelden`, `wisselKoppeling`, `bouwdelenVanObject`, `knoopPositie`, `bouwdelenZonderGis`, `xyPunten`).
-- **Filteren met een voorwaarde (optioneel, SQL)**: in stap 2 *Koppelen met GIS* kun je onder *Filteren met een voorwaarde* een deel
-  van de GIS-objecten en/of van de onderdelen uit de decompositie laten meedoen. Met knoppen, zonder SQL-kennis: kies een **veld**, een
-  **voorwaarde** (*is gelijk aan*, *bevat*, *begint met*, *is één van*, *is groter dan*, *is leeg* …) en een **waarde** (de bestaande waarden
-  worden voorgesteld) en klik **Toevoegen**; daarna combineer je met **＋ EN (allebei)** of **＋ OF (één van beide)**, of draai je alles om met
-  **Omdraaien (NOT)**. De app maakt er het WHERE-deel van een SQL-query van, bijv. `(type = 'Brug' OR type = 'Sluis') AND "Beheerder" LIKE '%gemeente%'`,
-  dat je ook zelf kunt typen. Je ziet direct hoeveel GIS-objecten en onderdelen meedoen; een fout in de voorwaarde wordt in gewone taal
-  uitgelegd en blokkeert *Overnemen*. Het filter wordt onthouden voor de volgende levering (`decompositie.koppeling.gisFilter` / `decFilter`).
-  - Velden GIS: *code*, *naam*, *type*, *laag* (naam) en alle kenmerken uit het GIS-bestand. Velden decompositie: *code*, *naam*, *niveau*,
-    *gis*, *eenheid*, *hoeveelheid*, alle kolommen uit het bestand, en *systeemdeelcode*, *objectcode* en *elementcode* (van het onderdeel erboven).
-  - Ondersteund: `= <> != < > <= >=`, `LIKE` / `NOT LIKE` (`%` = willekeurig, `_` = één teken), `IN (…)`, `BETWEEN … AND …`, `IS [NOT] NULL`,
-    `AND`, `OR`, `NOT` en haakjes; veldnamen met spaties tussen `"…"` (of `[…]`), teksten tussen `'…'`. Hoofdletters maken niet uit,
-    getallen (ook met komma) worden als getal vergeleken en een lege waarde telt als NULL.
-  - Veilig: eigen parser in `js/sqlfilter.js` (geen `eval`, geen database); er wordt alleen gelezen en vergeleken.
 - **Inleesscherm in vier stappen**: (1) *Bestand controleren* (systeemdelen, tabbladen, wat er bij een nieuwe levering verandert),
   (2) *Koppelen met GIS* (uitgelijnde keuze Laag · GIS-kolom = Veld · Niveau, tegels met de uitkomst, en een **lijst van GIS-objecten zonder match**
   met code, naam, type, laag en waarde, met een kaartje op verzoek), (3) *Bouwdelen zonder GIS-vlak* (tabel met code, naam, waar het onder hangt,
@@ -1426,6 +1413,24 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
   en een optionele opmerking (met datum en wie); de opmerking staat in de versiegeschiedenis. Werkpakketten gebruiken altijd de laatste definitieve versie; wijzig je daarna iets (nieuwe
   levering of aanpassing in de app), dan zie je *Concept: gewijzigd na versie N* en blijven werkpakketten op versie N tot je de nieuwe versie
   definitief maakt. De versiegeschiedenis staat op de decompositiepagina.
+- **Werkpakket samenstellen met een filter (optioneel, SQL)**: bij *Objecten samenstellen* staat onder de gewone filters het blok
+  *Filteren met een voorwaarde*. Met knoppen, zonder SQL-kennis: kies een **veld**, een **voorwaarde** (*is gelijk aan*, *bevat*, *begint met*,
+  *is één van*, *is groter dan*, *is leeg* …) en een **waarde** (de bestaande waarden worden voorgesteld) en klik **Toevoegen** (of Enter);
+  daarna combineer je met **＋ EN (allebei)** of **＋ OF (één van beide)**, of draai je alles om met **Omdraaien (NOT)**. De app maakt er het
+  WHERE-deel van een SQL-query van, bijv. `(type = 'Brug' OR type = 'Sluis') AND "Beheerder" LIKE '%gemeente%'`, dat je ook zelf kunt typen.
+  Lijst en kaart tonen alleen wat voldoet (samen met de gewone filters); met **＋ Alle gefilterde toevoegen** zet je ze in het pakket.
+  - *GIS-objecten*: velden *code*, *naam*, *type*, *laag* (naam) en alle kenmerken uit het GIS-bestand.
+  - *Decompositie* (als er een definitieve versie is): *code*, *naam*, *niveau*, *gis*, *eenheid*, *hoeveelheid*, alle kolommen uit het bestand,
+    en *systeemdeelcode*, *objectcode* en *elementcode*. Een GIS-object doet mee als het gekoppeld is aan een passend onderdeel, aan een
+    onderdeel eronder of aan het onderdeel erboven (filter op bouwdelen van beton → ook het vlak van hun element). De boom toont dan alleen de
+    passende onderdelen.
+  - Je ziet direct hoeveel er meedoen; een fout in de voorwaarde wordt in gewone taal uitgelegd en het filter wordt dan niet gebruikt.
+    Het filter verandert niets aan het pakket en wordt per project op het toestel onthouden (`localStorage`, `pakketFilter:<project>`).
+  - Ondersteund: `= <> != < > <= >=`, `LIKE` / `NOT LIKE` (`%` = willekeurig, `_` = één teken), `IN (…)`, `BETWEEN … AND …`, `IS [NOT] NULL`,
+    `AND`, `OR`, `NOT` en haakjes; veldnamen met spaties tussen `"…"` (of `[…]`), teksten tussen `'…'`. Hoofdletters maken niet uit,
+    getallen (ook met komma) worden als getal vergeleken en een lege waarde telt als NULL.
+  - Veilig: eigen parser in `js/sqlfilter.js` (geen `eval`, geen database); er wordt alleen gelezen en vergeleken.
+  - Niet bij de koppeling tussen decompositie en GIS (inlezen of met de hand): daar blijft koppelen op kolom en op de kaart.
 - **Objecten kiezen in werkpakketten via de decompositie**: is er een definitieve versie, dan staat bij *Objecten samenstellen* de boom
   *Kiezen via de NEN 2767-decompositie · versie N*. Per onderdeel zie je hoeveel gekoppelde GIS-objecten eronder hangen en hoeveel daarvan in het
   pakket zitten; klik op een onderdeel om lijst en kaart daarop te filteren (combineerbaar met de andere filters), of gebruik ＋/− om alles eronder

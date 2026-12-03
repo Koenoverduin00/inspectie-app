@@ -524,9 +524,9 @@ export const STANDAARD_KOPPELING = { kolom: 'code', veld: 'auto', niveau: '', la
  * @returns {{ wijzigingen: Map<string,string>, nieuw: {object, knoop, was}[], alGoed: number, anders: {object, knoop, was}[],
  *            dubbel: {waarde: string, knopen: object[]}[], zonderMatch: object[], zonderWaarde: number, knopenZonderGis: object[] }}
  */
-export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto', niveau = '', laag = '', overschrijven = false, meerdere = false, gisFilter = null, knoopFilter = null } = {}) {
+export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto', niveau = '', laag = '', overschrijven = false, meerdere = false } = {}) {
   const perId = new Map(knopen.map((k) => [k.id, k]));
-  const kand = knopen.filter((k) => (!niveau || k.niveau === niveau) && (!knoopFilter || knoopFilter(k)));
+  const kand = knopen.filter((k) => !niveau || k.niveau === niveau);
   const opWaarde = new Map();
   const zet = (w, k) => {
     const s = norm(w);
@@ -541,7 +541,7 @@ export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto',
     else zet(k[veld], k);
   }
   const dubbel = [...opWaarde.entries()].filter(([, l]) => l.length > 1).map(([w, l]) => ({ waarde: w, knopen: l }));
-  const objs = objecten.filter((o) => (!laag || (laag === '-' ? !o.laagId : o.laagId === laag)) && (!gisFilter || gisFilter(o)));
+  const objs = objecten.filter((o) => !laag || (laag === '-' ? !o.laagId : o.laagId === laag));
   const wijzigingen = new Map();
   const nieuw = [];
   const anders = [];
@@ -569,10 +569,11 @@ export function koppelOpKolom(knopen, objecten, { kolom = 'code', veld = 'auto',
   }
   for (const o of objecten) for (const id of knoopIdsVan(o)) if (perId.has(id)) gekoppeld.add(id);
   const knopenZonderGis = kand.filter((k) => !gekoppeld.has(k.id));
-  return { wijzigingen, nieuw, alGoed, anders, dubbel, zonderMatch, zonderWaarde, knopenZonderGis, meervoudig, aantalGis: objs.length, aantalKnopen: kand.length };
+  return { wijzigingen, nieuw, alGoed, anders, dubbel, zonderMatch, zonderWaarde, knopenZonderGis, meervoudig };
 }
 
-// Velden voor het filteren met een SQL-voorwaarde (zie sqlfilter.js). Vaste velden gaan voor kolommen uit het bestand.
+// Velden voor het filteren met een SQL-voorwaarde bij het samenstellen van werkpakketten (zie sqlfilter.js).
+// Vaste velden gaan voor kolommen uit het bestand.
 export const GIS_FILTERVELDEN = { code: 'Objectcode', naam: 'Naam', type: 'Type', laag: 'Laag' };
 export const KNOOP_FILTERVELDEN = { code: 'Code', naam: 'Naam', niveau: 'Niveau (systeemdeel, object, element, bouwdeel)', gis: 'GIS-code',
   eenheid: 'Eenheid', hoeveelheid: 'Hoeveelheid', systeemdeelcode: 'Code van het systeemdeel', objectcode: 'Code van het object', elementcode: 'Code van het element' };
@@ -1017,4 +1018,25 @@ export function xyPunten({ knopen, objecten, projectId, xy = null, nu = new Date
   }
   const weg = [...bestaand.values()].filter((o) => !o.verwijderd && !houden.has(o.id));
   return { nieuw, bijgewerkt, weg };
+}
+
+/**
+ * Onderdelen die bij een filterresultaat horen: de passende onderdelen, alles eronder en alles erboven.
+ * Een GIS-object doet mee als het aan één daarvan gekoppeld is: bijv. filter op bouwdelen van beton → ook het vlak dat
+ * aan hun element of object hangt; filter op een object → ook de vlakken van zijn elementen en bouwdelen.
+ */
+export function verwanteKnopen(idx, ids) {
+  const uit = new Set();
+  for (const id of ids) {
+    for (const x of pad(idx, id)) uit.add(x.id);
+    for (const x of deelboom(idx, id)) uit.add(x);
+  }
+  return uit;
+}
+
+/** Passende onderdelen met de onderdelen erboven (om de boom te tonen). */
+export function metVoorouders(idx, ids) {
+  const uit = new Set();
+  for (const id of ids) for (const x of pad(idx, id)) uit.add(x.id);
+  return uit;
 }
