@@ -1413,7 +1413,7 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
   en een optionele opmerking (met datum en wie); de opmerking staat in de versiegeschiedenis. Werkpakketten gebruiken altijd de laatste definitieve versie; wijzig je daarna iets (nieuwe
   levering of aanpassing in de app), dan zie je *Concept: gewijzigd na versie N* en blijven werkpakketten op versie N tot je de nieuwe versie
   definitief maakt. De versiegeschiedenis staat op de decompositiepagina.
-- **Werkpakket samenstellen met een filter (optioneel, SQL)**: bij *Objecten samenstellen* staat onder de gewone filters het blok
+- **Werkpakket samenstellen met een filter (optioneel, SQL)**: bij *Objecten samenstellen* (nieuw werkpakket én bewerken) staat onder de gewone filters het blok
   *Filteren met een voorwaarde*. Met knoppen, zonder SQL-kennis: kies een **veld**, een **voorwaarde** (*is gelijk aan*, *bevat*, *begint met*,
   *is één van*, *is groter dan*, *is leeg* …) en een **waarde** (de bestaande waarden worden voorgesteld) en klik **Toevoegen** (of Enter);
   daarna combineer je met **＋ EN (allebei)** of **＋ OF (één van beide)**, of draai je alles om met **Omdraaien (NOT)**. De app maakt er het

@@ -210,10 +210,23 @@ test('Werkpakket samenstellen met een filter: voorwaarde bouwen met knoppen, op 
   if (FOTO) await P.screenshot({ path: `${FOTO}/pakket-filter.png`, fullPage: true });
   await P.click('#alles-erin');
   await wachtTot(async () => /2 objecten in pakket/.test(await P.textContent('#teller')), { wat: '2 in pakket' });
-  // Onthouden voor de volgende keer
-  await P.goto(`${server.url}/#/werkpakketten`);
-  await P.goto(`${server.url}/#/werkpakketten/nieuw`);
+  // Opslaan, en daarna bij het bewerken van het bestaande pakket verder filteren
+  await P.fill('#f-code', 'WP-FILTER-1');
+  await P.fill('#form [name=naam]', 'Pakket met filter');
+  await P.click('#form button[type=submit]');
+  const pakket = await wachtTot(async () => (await lokaal(P, 'werkpakketten')).find((x) => x.code === 'WP-FILTER-1'), { wat: 'pakket opgeslagen' });
+  assert.equal(pakket.objecten.length, 2);
+  await P.goto(`${server.url}/#/werkpakketten/${pakket.id}/bewerken`);
   await P.waitForSelector('#pk-sqlfilter .dv-filter[open]');
-  assert.equal(await P.inputValue(`${gis} textarea`), "type <> 'Groenvak'");
+  assert.equal(await P.inputValue(`${gis} textarea`), "type <> 'Groenvak'", 'filter onthouden');
+  await wachtTot(async () => /2 objecten in pakket/.test(await P.textContent('#teller')), { wat: 'bestaande objecten' });
+  await P.click(`${dec} [data-fk=wis]`);
+  await P.fill(`${gis} textarea`, "code = 'KW-003'");
+  await P.press(`${gis} textarea`, 'Tab');
+  await wachtTot(async () => (await rijen()) === 1, { wat: 'alleen KW-003' });
+  await P.click('#alles-erin');
+  await wachtTot(async () => /3 objecten in pakket/.test(await P.textContent('#teller')), { wat: '3 in pakket' });
+  await P.click('#form button[type=submit]');
+  await wachtTot(async () => (await lokaal(P, 'werkpakketten')).find((x) => x.id === pakket.id).objecten.length === 3, { wat: 'bewerkt pakket opgeslagen' });
   assert.deepEqual(fouten, []);
 });
