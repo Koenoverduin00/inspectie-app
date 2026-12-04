@@ -169,6 +169,15 @@ test('Werkpakket samenstellen met een filter: voorwaarde bouwen met knoppen, op 
   await P.click('#d-overnemen');
   await P.waitForSelector('#d-xy');
   assert.equal(await P.locator('#d-handfilter').count(), 0, 'geen filter bij het handmatig koppelen');
+  // Staat van het areaal: per bouwdeel van de decompositie (niet per GIS-object)
+  const prId = (await lokaal(P, 'projecten')).find((x) => x.decompositie?.knopen?.length).id;
+  await P.evaluate((k) => localStorage.setItem(k, JSON.stringify([{ id: 'condities' }])), `inspectie-app:dashboard:${prId}:opdrachtnemer`);
+  await P.goto(`${server.url}/#/`);
+  await P.waitForSelector('[data-staat]');
+  assert.equal(await P.getAttribute('[data-staat]', 'data-staat'), 'decompositie');
+  assert.match(await P.textContent('[data-staat]'), /Per bouwdeel van de NEN 2767-decompositie \(3\)/);
+  assert.equal((await P.$$eval('[data-staat] .balk strong', (x) => x.map((e) => Number(e.textContent)))).reduce((a, b) => a + b, 0), 3, 'drie bouwdelen geteld');
+  if (FOTO) await (await P.$('[data-staat]')).screenshot({ path: `${FOTO}/staat-areaal.png` });
 
   await P.goto(`${server.url}/#/werkpakketten/nieuw`);
   await P.waitForSelector('#pk-sqlfilter .dv-filter');
@@ -233,12 +242,34 @@ test('Werkpakket samenstellen met een filter: voorwaarde bouwen met knoppen, op 
   assert.match(await P.textContent('#samenstelkaart .groepmarkering'), /KW-002/);
   assert.equal(await P.locator('#z-rijen tr.aangewezen').count(), 1);
   if (FOTO) await P.screenshot({ path: `${FOTO}/pakket-naar-object.png`, fullPage: true });
+  // Klikken op de kaart: standaard alleen aanwijzen; toevoegen/verwijderen is een optie
+  const klikOpKaart = (code) => P.evaluate((c) => document.querySelector('#samenstelkaart').leafletKaart.eachLayer((l) => { if (l.object?.code === c) l.fire('click'); }), code);
+  assert.equal(await P.isChecked('#kaart-kiezen'), false, 'kiezen via de kaart staat standaard uit');
+  await klikOpKaart('KW-001');
+  await wachtTot(async () => /KW-001/.test(await P.textContent('#z-rijen tr.aangewezen')), { wat: 'KW-001 aangewezen in de lijst' });
+  assert.match(await P.textContent('#teller'), /2 objecten in pakket/, 'klik veranderde niets aan het pakket');
+  await P.check('#kaart-kiezen');
+  await wachtTot(async () => /toe te voegen of eruit te halen/.test(await P.textContent('#kaart-hint')), { wat: 'hint kiezen' });
+  await klikOpKaart('KW-001');
+  await wachtTot(async () => /1 objecten in pakket/.test(await P.textContent('#teller')), { wat: 'KW-001 eruit via de kaart' });
+  await klikOpKaart('KW-001');
+  await wachtTot(async () => /2 objecten in pakket/.test(await P.textContent('#teller')), { wat: 'KW-001 erin via de kaart' });
+  // Hoeveelheden: alleen als je erop afrekent
+  assert.equal(await P.isChecked('#f-ophoeveelheid'), false);
+  assert.equal(await P.isVisible('#posten'), false, 'geen bestekposten zonder afrekenen op hoeveelheden');
+  await P.check('#f-ophoeveelheid');
+  await P.waitForSelector('#posten [data-pf=omschrijving]');
+  await P.fill('#posten [data-pf=omschrijving]', 'Zetsteen herstel');
+  await P.fill('#posten [data-pf=hoeveelheid]', '300');
+  if (FOTO) await (await P.$('.hoeveelhedenkaart')).screenshot({ path: `${FOTO}/pakket-hoeveelheden.png` });
   // Opslaan, en daarna bij het bewerken van het bestaande pakket verder filteren
   await P.fill('#f-code', 'WP-FILTER-1');
   await P.fill('#form [name=naam]', 'Pakket met filter');
   await P.click('#form button[type=submit]');
   const pakket = await wachtTot(async () => (await lokaal(P, 'werkpakketten')).find((x) => x.code === 'WP-FILTER-1'), { wat: 'pakket opgeslagen' });
   assert.equal(pakket.objecten.length, 2);
+  assert.equal(pakket.opHoeveelheid, true);
+  assert.deepEqual(pakket.posten.map((x) => [x.omschrijving, x.hoeveelheid]), [['Zetsteen herstel', 300]]);
   assert.deepEqual(pakket.selectieFilter, { gis: "type <> 'Groenvak'", dec: "Materiaal = 'beton' OR Materiaal = 'asfalt'" }, 'filter bewaard bij het pakket');
   // Een nieuw pakket begint zonder filter
   await P.goto(`${server.url}/#/werkpakketten/nieuw`);
@@ -250,6 +281,8 @@ test('Werkpakket samenstellen met een filter: voorwaarde bouwen met knoppen, op 
   await P.waitForSelector('#pk-sqlfilter .dv-filter[open]');
   assert.equal(await P.inputValue(`${gis} textarea`), "type <> 'Groenvak'", 'eigen filter van dit pakket');
   await wachtTot(async () => /2 objecten in pakket/.test(await P.textContent('#teller')), { wat: 'bestaande objecten' });
+  assert.equal(await P.isChecked('#f-ophoeveelheid'), true, 'hoeveelheden blijven aan bij bewerken');
+  await P.uncheck('#f-ophoeveelheid');
   await P.click(`${dec} [data-fk=wis]`);
   await P.fill(`${gis} textarea`, "code = 'KW-003'");
   await P.press(`${gis} textarea`, 'Tab');
@@ -258,6 +291,7 @@ test('Werkpakket samenstellen met een filter: voorwaarde bouwen met knoppen, op 
   await wachtTot(async () => /3 objecten in pakket/.test(await P.textContent('#teller')), { wat: '3 in pakket' });
   await P.click('#form button[type=submit]');
   await wachtTot(async () => (await lokaal(P, 'werkpakketten')).find((x) => x.id === pakket.id).objecten.length === 3, { wat: 'bewerkt pakket opgeslagen' });
+  assert.deepEqual((await lokaal(P, 'werkpakketten')).find((x) => x.id === pakket.id).posten, [], 'uit = geen hoeveelheden');
   assert.deepEqual((await lokaal(P, 'werkpakketten')).find((x) => x.id === pakket.id).selectieFilter, { gis: "code = 'KW-003'", dec: '' }, 'aangepast filter bewaard');
   assert.deepEqual(fouten, []);
 });

@@ -374,6 +374,9 @@ De keuzes worden per apparaat onthouden. De legenda met de knop *Opmaak* staat o
 
 Naast een frequentie kan een werkpakket voorgeschreven hoeveelheden hebben, bijvoorbeeld *300 m² zetsteen herstel*.
 
+- **Optie per werkpakket**: zet *Afrekenen op hoeveelheden* aan als je het pakket op hoeveelheden afrekent; pas dan verschijnen de
+  bestekposten om de hoeveelheden in te vullen (er staat meteen een lege regel klaar). Uit = geen bestekposten en voortgang op objecten.
+  Bestaande pakketten met bestekposten hebben de optie aan.
 - **Inrichten** (Werkpakketten → pakket bewerken → *Hoeveelheden*): voeg bestekposten toe met omschrijving, hoeveelheid en eenheid (m², m¹, m³, ton, kg, stuks, uur). De hoeveelheid geldt **per ronde**.
 - **Voortgang meten op**: *Objecten* (elk gekoppeld object moet aan de beurt, zoals voorheen) of *Hoeveelheid*. Bij *Hoeveelheid* zijn de gekoppelde objecten de plekken waar het werk **kan** gebeuren; niet elk object hoeft aan de beurt. Is de hoeveelheid bereikt, dan staan de overige objecten op *Niet nodig* (grijs op de kaart) en telt de voortgang op de hoeveelheid.
 - **Formulier**: bij elke registratie vraagt het werkformulier per post *Uitgevoerde hoeveelheid* (verplicht; 0 als het daar niet van toepassing was), met erbij hoeveel er in deze ronde al gedaan is en hoeveel er nog openstaat. Gedeeltelijke registraties tellen mee.
@@ -1082,8 +1085,13 @@ Op het dashboard (pc) kiest iedereen zelf wat hij ziet: **Dashboard aanpassen**.
 eigen indeling met **Als standaard voor dit project** instellen als startpunt voor iedereen in het project.
 
 Beschikbare blokken: Kerncijfers (tegels), Uitgevoerde werkzaamheden, Lopende rondes – op schema?, Voortgang per werkpakket, Open
-maatregelen, Vervolgacties, Te beoordelen (alleen voor beoordelaars), Staat van het areaal (verdeling conditie/oordeel), Inspectieplanning
+maatregelen, Vervolgacties, Te beoordelen (alleen voor beoordelaars), Staat van het areaal (verdeling conditie/oordeel; zie hieronder), Inspectieplanning
 (verlopen/binnenkort), Kaart, Recente inspecties en Recente werkzaamheden.
+
+**Staat van het areaal** is gekoppeld aan de NEN 2767-decompositie: er wordt geteld per laagste onderdeel (meestal het bouwdeel), met de
+laatst gemeten bouwdeelscore. Heeft een bouwdeel geen eigen score, dan telt de zwaarste uitkomst van de GIS-objecten die eraan (of aan het
+element/object erboven) hangen. Zonder decompositie zijn de GIS-objecten de eenheden. Bomen met boomveiligheidsklasse *Geen gebreken* tellen
+niet mee in deze tegel (attentie- en risicobomen wel).
 
 **Kerncijfers (tegels)**: staat standaard bovenaan. In **Dashboard aanpassen** klap je in het blok **Tegels kiezen** open en vink je
 aan welke tegels je ziet (volgorde = volgorde van aanvinken). De keuze hoort bij je indeling, dus ook bij *Als standaard voor dit project*.
@@ -1419,6 +1427,9 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
   staan, en of er objecten verborgen zijn door de andere filters; met **Op de kaart** zoom je opnieuw in, met **Wissen** haal je de keuze weg.
   In de lijst onderaan is elke code klikbaar (📍): de kaart zoomt naar dat object en markeert het; de regel blijft gemarkeerd. Objecten
   zonder locatie staan als *geen locatie* in de lijst.
+- **Klikken op de kaart** wijst een object standaard alleen aan (markering op de kaart, regel gemarkeerd in de lijst). Toevoegen of
+  verwijderen door te klikken is een optie: vink *Objecten aanklikken om toe te voegen of te verwijderen* aan boven de kaart. De knoppen
+  *Gebied toevoegen* / *Gebied eruit* werken altijd.
 - **Werkpakket samenstellen met een filter (optioneel, SQL)**: bij *Objecten samenstellen* (nieuw werkpakket én bewerken) staat onder de gewone filters het blok
   *Filteren met een voorwaarde*. Met knoppen, zonder SQL-kennis: kies een **veld**, een **voorwaarde** (*is gelijk aan*, *bevat*, *begint met*,
   *is één van*, *is groter dan*, *is leeg* …) en een **waarde** (de bestaande waarden worden voorgesteld) en klik **Toevoegen** (of Enter);

@@ -508,3 +508,19 @@ test('verwante onderdelen voor het filter in werkpakketten: eronder én erboven'
   assert.deepEqual([...D.verwanteKnopen(idx, ['e2'])].sort(), ['b2', 'e2', 'o1']);
   assert.deepEqual([...D.metVoorouders(idx, ['b2'])].sort(), ['b2', 'e2', 'o1']);
 });
+
+test('staat van het areaal per laagste onderdeel, met gekoppelde GIS-objecten ook via de ouder', () => {
+  const idx = D.index([
+    { id: 'o', niveau: 'object', code: 'O1', naam: 'Brug' },
+    { id: 'e', niveau: 'element', code: 'E1', naam: 'Dek', ouder: 'o' },
+    { id: 'b1', niveau: 'bouwdeel', code: 'B1', naam: 'Dekplaat', ouder: 'e' },
+    { id: 'b2', niveau: 'bouwdeel', code: 'B2', naam: 'Slijtlaag', ouder: 'e' },
+    { id: 'e2', niveau: 'element', code: 'E2', naam: 'Leeg', ouder: 'o' },
+  ]);
+  const objecten = [{ id: 'g1', decomp: 'b1' }, { id: 'g2', decomp: 'e' }, { id: 'g3' }];
+  const uit = D.staatPerOnderdeel(idx, objecten, new Map([['b2', { score: 4 }]]));
+  assert.deepEqual(uit.map((x) => [x.knoop.id, x.score, x.objecten.map((o) => o.id)]), [
+    ['b1', null, ['g2', 'g1']], ['b2', 4, ['g2']], ['e2', null, []],
+  ]);
+  assert.deepEqual(D.staatPerOnderdeel(null, objecten), []);
+});

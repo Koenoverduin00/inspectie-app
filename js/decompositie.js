@@ -1040,3 +1040,18 @@ export function metVoorouders(idx, ids) {
   for (const id of ids) for (const x of pad(idx, id)) uit.add(x.id);
   return uit;
 }
+
+/**
+ * Staat van het areaal op basis van de decompositie: per laagste onderdeel (meestal het bouwdeel)
+ * de laatst gemeten score en de GIS-objecten die eraan (of aan een bovenliggend onderdeel) hangen.
+ * @returns {{ knoop: object, score: number|null, objecten: object[] }[]}
+ */
+export function staatPerOnderdeel(idx, objecten, scores = new Map()) {
+  if (!idx?.knopen?.length) return [];
+  const perKnoop = objectenPerKnoop(objecten, idx);
+  return idx.knopen.filter((k) => !(idx.kinderen.get(k.id) ?? []).length).map((k) => {
+    const gezien = new Set();
+    const objs = pad(idx, k.id).flatMap((x) => perKnoop.get(x.id) ?? []).filter((o) => !gezien.has(o.id) && gezien.add(o.id));
+    return { knoop: k, score: scores.get(k.id)?.score ?? null, objecten: objs };
+  });
+}

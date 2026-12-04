@@ -2931,3 +2931,6 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .pk-naar svg { width: .95rem; height: .95rem; color: var(--primair); flex: none; }
 .pk-naar:hover strong { text-decoration: underline; }
 #z-rijen tr.aangewezen td { background: color-mix(in srgb, var(--primair) 12%, transparent); }
+.samenstel-kaartbalk .kaartkies { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; padding: .3rem .6rem; border-radius: 8px; }
+.samenstel-kaartbalk .kaartkies input { width: 18px; height: 18px; margin: 0; }
+.hoeveelhedenkaart > .vink { margin-bottom: .5rem; }

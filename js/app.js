@@ -3708,26 +3708,47 @@ async function dashboard() {
     : '<p class="leeg">Niets te beoordelen.</p>'}</section>`,
     },
     condities: {
-      titel: 'Staat van het areaal', uitleg: 'Verdeling van de laatste conditie of het laatste oordeel per object.', breed: false,
+      titel: 'Staat van het areaal', uitleg: 'Verdeling van de laatste conditie of het laatste oordeel per onderdeel van de NEN 2767-decompositie; zonder decompositie per GIS-object.', breed: false,
       html: () => {
+        // Klasse van een object of onderdeel; null = telt niet mee (bomen zonder gebreken horen niet in de staat van het areaal).
+        const NIET_GEINSPECTEERD = { k: 'Nog niet geïnspecteerd', kleur: '#c3cad1', rang: 50 };
+        const klasseVanScore = (c) => ({ k: `${c} · ${CONDITIES[c].label}`, kleur: CONDITIES[c].kleur, rang: c });
+        const klasseVan = (s) => {
+          if (s?.conditie) return klasseVanScore(s.conditie);
+          if (s?.oordeel) return { k: s.oordeel.label, kleur: s.oordeel.kleur, rang: 10 + (Number(s.oordeel.waarde) || 0) };
+          if (s?.bvk) return s.bvk === 'geen' ? null : { k: `Boomveiligheid: ${BV.BVK[s.bvk]?.kort ?? s.bvk}`, kleur: BV.BVK[s.bvk]?.kleur ?? '#8a96a3', rang: 30 };
+          if (s?.laatste) return { k: 'Geïnspecteerd (overig)', kleur: '#5b6875', rang: 40 };
+          return NIET_GEINSPECTEERD;
+        };
+        const idx = decompIndex(project);
+        const onderdelen = idx ? D.staatPerOnderdeel(idx, objecten, laatsteScores(inspecties)) : [];
+        const klassen = onderdelen.length
+          ? onderdelen.map((x) => {
+            if (x.score) return klasseVanScore(x.score);
+            // Geen eigen bouwdeelscore: de zwaarste uitkomst van de gekoppelde GIS-objecten.
+            const ks = x.objecten.map((o) => klasseVan(status.get(o.id)));
+            const geteld = ks.filter(Boolean);
+            if (!geteld.length) return ks.length ? null : NIET_GEINSPECTEERD;
+            const conditie = geteld.filter((k) => k.rang <= 6).sort((a, b) => b.rang - a.rang)[0];
+            return conditie ?? geteld.filter((k) => k !== NIET_GEINSPECTEERD).sort((a, b) => a.rang - b.rang)[0] ?? NIET_GEINSPECTEERD;
+          })
+          : objecten.map((o) => klasseVan(status.get(o.id)));
         const per = new Map();
-        for (const o of objecten) {
-          const s = status.get(o.id);
-          let k; let kleur; let rang;
-          if (s?.conditie) { k = `${s.conditie} · ${CONDITIES[s.conditie].label}`; kleur = CONDITIES[s.conditie].kleur; rang = s.conditie; }
-          else if (s?.oordeel) { k = s.oordeel.label; kleur = s.oordeel.kleur; rang = 10 + (Number(s.oordeel.waarde) || 0); }
-          else if (s?.bvk) { k = `Boomveiligheid: ${BV.BVK[s.bvk]?.kort ?? s.bvk}`; kleur = BV.BVK[s.bvk]?.kleur ?? '#8a96a3'; rang = 30; }
-          else if (s?.laatste) { k = 'Geïnspecteerd (overig)'; kleur = '#5b6875'; rang = 40; }
-          else { k = 'Nog niet geïnspecteerd'; kleur = '#c3cad1'; rang = 50; }
-          const x = per.get(k) ?? { n: 0, kleur, rang };
+        for (const c of klassen) {
+          if (!c) continue;
+          const x = per.get(c.k) ?? { n: 0, kleur: c.kleur, rang: c.rang };
           x.n += 1;
-          per.set(k, x);
+          per.set(c.k, x);
         }
         const lijst = [...per.entries()].sort((a, b) => a[1].rang - b[1].rang);
         const top = Math.max(1, ...lijst.map(([, x]) => x.n));
-        return `<section class="kaart">${kop2('Staat van het areaal', '#/objecten', 'Objecten')}
-          <div class="verdeling">${lijst.map(([k, x]) => `<div class="balk"><span>${esc(k)}</span>
-            <div class="spoor"><div class="vulling" style="width:${(x.n / top) * 100}%;background:${x.kleur}"></div></div><strong>${x.n}</strong></div>`).join('')}</div></section>`;
+        const niveaus = [...new Set(onderdelen.map((x) => x.knoop.niveau))];
+        return `<section class="kaart" data-staat="${onderdelen.length ? 'decompositie' : 'gis'}">${kop2('Staat van het areaal', onderdelen.length ? '#/decompositie' : '#/objecten', onderdelen.length ? 'Decompositie' : 'Objecten')}
+          <p class="zacht" style="margin:.1rem 0 .5rem"><small>${onderdelen.length
+    ? `Per ${niveaus.length === 1 ? D.NIVEAU_LABEL[niveaus[0]]?.toLowerCase() ?? 'onderdeel' : 'onderdeel'} van de NEN 2767-decompositie (${onderdelen.length})`
+    : `Per GIS-object (${objecten.length}) – er is geen decompositie`}</small></p>
+          ${lijst.length ? `<div class="verdeling">${lijst.map(([k, x]) => `<div class="balk"><span>${esc(k)}</span>
+            <div class="spoor"><div class="vulling" style="width:${(x.n / top) * 100}%;background:${x.kleur}"></div></div><strong>${x.n}</strong></div>`).join('')}</div>` : '<p class="leeg">Nog niets om te tonen.</p>'}</section>`;
       },
     },
     planning: {
@@ -17143,12 +17164,16 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       </section>
       <section class="kaart hoeveelhedenkaart" data-fn="hoeveelheden">
         <h2>Hoeveelheden (bestekposten)</h2>
+        <label class="vink"><input type="checkbox" id="f-ophoeveelheid" name="opHoeveelheid" ${p.opHoeveelheid || p.posten?.length ? 'checked' : ''}>
+          <span><strong>Afrekenen op hoeveelheden</strong><small>Aanzetten als je dit werkpakket op hoeveelheden afrekent; dan vul je hieronder de hoeveelheden in.</small></span></label>
+        <div id="hv-invoer">
         <p><small>Voorgeschreven hoeveelheden per ronde, bijv. <em>Zetsteen herstel – 300 m²</em>. In het werkformulier wordt dan per post gevraagd hoeveel er is gedaan, en je ziet hoever je bent.</small></p>
         <div class="tabelhouder"><table class="posttabel"><thead><tr><th>Omschrijving</th><th>Hoeveelheid</th><th>Eenheid</th><th></th></tr></thead><tbody id="posten"></tbody></table></div>
         <button type="button" class="knop klein" id="post-erbij">＋ Bestekpost</button>
         <div class="veld breed" id="voortgangop" style="margin-top:.75rem"><label>Voortgang meten op</label>
           ${segment('voortgangOp', p.voortgangOp === 'hoeveelheid' ? 'hoeveelheid' : 'objecten', [['objecten', 'Objecten – elk gekoppeld object moet af'], ['hoeveelheid', 'Hoeveelheid – alleen waar nodig, tot de hoeveelheid is bereikt']])}
           <small>Kies <strong>Hoeveelheid</strong> als het werk niet op alle gekoppelde objecten gebeurt (bijv. 300 m² zetsteen herstel op specifieke plekken langs de oevers). De gekoppelde objecten zijn dan de plekken waar het <em>kan</em>; is de hoeveelheid bereikt, dan zijn de rest "niet nodig".</small></div>
+        </div>
       </section>
       <section class="kaart planningswijze">
         <h2>Planningswijze</h2>
@@ -17210,8 +17235,9 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
         <div class="samenstel-kaartbalk">
           <button type="button" class="knop klein" id="gebied-erin" title="Sleep op de kaart een rechthoek om alle objecten erin toe te voegen">${I.gebied} Gebied toevoegen</button>
           <button type="button" class="knop klein" id="gebied-eruit" title="Sleep op de kaart een rechthoek om die objecten uit het pakket te halen">${I.gebied} Gebied eruit</button>
+          <label class="vink kaartkies"><input type="checkbox" id="kaart-kiezen"><span>Objecten aanklikken om toe te voegen of te verwijderen</span></label>
           <span class="legenda"><span><i style="background:${IN_PAKKET_KLEUR}"></i>In pakket</span><span><i style="background:${NIET_GEKOZEN_KLEUR}"></i>Niet in pakket</span></span>
-          <small id="kaart-hint">Klik op een object om het toe te voegen of eruit te halen.</small>
+          <small id="kaart-hint"></small>
         </div>
         <div id="samenstelkaart" class="samenstelkaart"><p class="leeg">Kaart laden…</p></div>
         <div class="tabelhouder" style="max-height:480px;overflow:auto;border:1px solid var(--rand);border-radius:8px"><table>
@@ -17577,18 +17603,30 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       const n = k.toon(new Set(zichtbaar.map((o) => o.id)));
       k.herkleur();
       const zonder = zichtbaar.length - n;
-      $('#kaart-hint').textContent = `${n} op de kaart${zonder ? ` · ${zonder} zonder locatie (alleen in de lijst)` : ''} · klik op een object om het toe te voegen of eruit te halen.`;
+      $('#kaart-hint').textContent = `${n} op de kaart${zonder ? ` · ${zonder} zonder locatie (alleen in de lijst)` : ''} · ${$('#kaart-kiezen').checked ? 'klik op een object om het toe te voegen of eruit te halen' : 'klik op een object om het in de lijst te zien'}.`;
     });
   };
   const kaartKlaar = tekenObjectenKaart($('#samenstelkaart'), {
     objecten,
     kleurVan: (o) => (gekozen.has(o.id) ? IN_PAKKET_KLEUR : NIET_GEKOZEN_KLEUR),
     opKlik: (o) => {
+      // Kiezen via de kaart is een optie; standaard wijst een klik het object alleen aan (in de lijst).
+      if (!$('#kaart-kiezen').checked) { wijsAanInLijst(o); return; }
       if (gekozen.has(o.id)) gekozen.delete(o.id); else gekozen.add(o.id);
       formulierGewijzigd = true;
       toon();
     },
   });
+  const wijsAanInLijst = (o) => {
+    kaartKlaar.then((k) => k?.toonGroep([o.id], `${o.code}${o.naam && o.naam !== o.code ? ` – ${o.naam}` : ''}`));
+    $('#z-rijen').querySelectorAll('tr.aangewezen').forEach((r) => r.classList.remove('aangewezen'));
+    const rij = $('#z-rijen').querySelector(`[data-kies="${CSS.escape(o.id)}"]`)?.closest('tr');
+    if (!rij) return melding(`${o.code} staat niet in de lijst (verborgen door de filters).`);
+    rij.classList.add('aangewezen');
+    const houder = rij.closest('.tabelhouder');
+    houder.scrollTop = rij.offsetTop - houder.clientHeight / 2;
+  };
+  $('#kaart-kiezen').addEventListener('change', () => { kaartKlaar.then(() => toon()); });
   const gebiedKnop = (knop, erin) => {
     $(knop).onclick = async () => {
       const k = await kaartKlaar;
@@ -17654,6 +17692,13 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     app.querySelector('#voortgangop').hidden = !posten.length;
   };
   tekenPosten();
+  const zetHoeveelheid = () => {
+    const aan = form.elements.opHoeveelheid.checked;
+    $('#hv-invoer').hidden = !aan;
+    if (aan && !posten.length) { posten.push({ id: nieuwId(), omschrijving: '', hoeveelheid: '', eenheid: 'm2' }); tekenPosten(); }
+  };
+  form.elements.opHoeveelheid.addEventListener('change', () => { zetHoeveelheid(); if (form.elements.opHoeveelheid.checked) $('#posten [data-pf=omschrijving]')?.focus(); });
+  zetHoeveelheid();
   app.querySelector('#posten').addEventListener('input', (e) => {
     const x = e.target.closest('[data-pf]');
     if (!x) return;
@@ -17704,8 +17749,9 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       deelsAfmelden: form.elements.deelsAfmelden.checked,
       registratieNiveau: form.elements.registratieNiveau?.value ?? (id ? bron.registratieNiveau ?? '' : ''),
       datumsGelijk: form.elements.datumsGelijk.checked,
-      posten: posten.filter((x) => Number(String(x.hoeveelheid).replace(',', '.')) > 0).map((x) => ({ id: x.id, omschrijving: String(x.omschrijving ?? '').trim(), hoeveelheid: Number(String(x.hoeveelheid).replace(',', '.')), eenheid: x.eenheid || 'm2' })),
-      voortgangOp: form.elements.voortgangOp.value === 'hoeveelheid' ? 'hoeveelheid' : 'objecten',
+      opHoeveelheid: form.elements.opHoeveelheid.checked,
+      posten: !form.elements.opHoeveelheid.checked ? [] : posten.filter((x) => Number(String(x.hoeveelheid).replace(',', '.')) > 0).map((x) => ({ id: x.id, omschrijving: String(x.omschrijving ?? '').trim(), hoeveelheid: Number(String(x.hoeveelheid).replace(',', '.')), eenheid: x.eenheid || 'm2' })),
+      voortgangOp: form.elements.opHoeveelheid.checked && form.elements.voortgangOp.value === 'hoeveelheid' ? 'hoeveelheid' : 'objecten',
       // Welke definitieve decompositieversie gold bij het samenstellen.
       decompVersie: decBoom ? decBoom.versie : (bron?.decompVersie ?? null),
       // Boomveiligheidscontrole: uit welke kolom de basisgegevens komen en wie de eigenaar (EIG) is; eenmalig per werkpakket.
