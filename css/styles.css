@@ -1523,7 +1523,6 @@ td.actiecel .knoppen { justify-content: flex-end; flex-wrap: wrap; }
 .pk-tel { min-width: 3.2rem; text-align: right; color: var(--zacht, #6b7785); }
 .pk-tel.deels { color: #b06a00; font-weight: 600; }
 .pk-tel.vol { color: #1a7f37; font-weight: 600; }
-.pk-filterchip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem; background: var(--achtergrond); border: 1px solid var(--rand); border-radius: 999px; padding: .2rem .3rem .2rem .75rem; margin: 0 0 .75rem; }
 .periodekiezer { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .periodekiezer select, .periodekiezer input[type=date] { width: auto; margin: 0; }
 .bord-melding.zacht { color: var(--zacht, #6b7785); }
@@ -2917,3 +2916,18 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .pk-sqlfilter > summary { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 .pk-sqlfilter > summary svg { width: 1rem; height: 1rem; }
 .dv-filters.enkel { grid-template-columns: minmax(0, 1fr); max-width: 40rem; }
+
+/* Werkpakket samenstellen: gekozen onderdeel uit de decompositie, en naar een object op de kaart */
+.pk-gekozen { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem 1rem; flex-wrap: wrap;
+  border: 1px solid var(--rand); border-left: 4px solid var(--primair); border-radius: 8px; background: var(--achtergrond); padding: .6rem .75rem; margin: 0 0 .75rem; }
+.pk-gekozen-tekst { min-width: 0; flex: 1 1 22rem; display: flex; flex-direction: column; gap: .2rem; }
+.pk-gekozen-kop { display: flex; align-items: center; gap: .3rem; font-size: .74rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--tekst-zacht); }
+.pk-gekozen-kop svg { width: .95rem; height: .95rem; }
+.pk-gekozen-naam { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; font-size: .98rem; line-height: 1.3; }
+.pk-gekozen-pad { color: var(--tekst-zacht); line-height: 1.35; overflow-wrap: anywhere; }
+.pk-gekozen-tel { color: var(--tekst-zacht); }
+.pk-gekozen-knoppen { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+.pk-naar { display: inline-flex; align-items: center; gap: .3rem; text-decoration: none; }
+.pk-naar svg { width: .95rem; height: .95rem; color: var(--primair); flex: none; }
+.pk-naar:hover strong { text-decoration: underline; }
+#z-rijen tr.aangewezen td { background: color-mix(in srgb, var(--primair) 12%, transparent); }

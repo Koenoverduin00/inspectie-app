@@ -1413,6 +1413,12 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
   en een optionele opmerking (met datum en wie); de opmerking staat in de versiegeschiedenis. Werkpakketten gebruiken altijd de laatste definitieve versie; wijzig je daarna iets (nieuwe
   levering of aanpassing in de app), dan zie je *Concept: gewijzigd na versie N* en blijven werkpakketten op versie N tot je de nieuwe versie
   definitief maakt. De versiegeschiedenis staat op de decompositiepagina.
+- **Werkpakket samenstellen: waar ligt het?** Kies je in de boom *Kiezen via de NEN 2767-decompositie* een object, element of bouwdeel, dan
+  zoomt de kaart er automatisch naartoe en markeert de objecten eronder (gestippelde rand met de naam; klik op ✕ om de markering te wissen).
+  Boven de knoppen staat een net label met het gekozen onderdeel, het pad erboven, hoeveel objecten eronder hangen en hoeveel er op de kaart
+  staan, en of er objecten verborgen zijn door de andere filters; met **Op de kaart** zoom je opnieuw in, met **Wissen** haal je de keuze weg.
+  In de lijst onderaan is elke code klikbaar (📍): de kaart zoomt naar dat object en markeert het; de regel blijft gemarkeerd. Objecten
+  zonder locatie staan als *geen locatie* in de lijst.
 - **Werkpakket samenstellen met een filter (optioneel, SQL)**: bij *Objecten samenstellen* (nieuw werkpakket én bewerken) staat onder de gewone filters het blok
   *Filteren met een voorwaarde*. Met knoppen, zonder SQL-kennis: kies een **veld**, een **voorwaarde** (*is gelijk aan*, *bevat*, *begint met*,
   *is één van*, *is groter dan*, *is leeg* …) en een **waarde** (de bestaande waarden worden voorgesteld) en klik **Toevoegen** (of Enter);

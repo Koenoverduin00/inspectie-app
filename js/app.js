@@ -13596,6 +13596,8 @@ async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, po
       bovenop();
     },
     zichtbareIds: () => new Set(zichtbaar),
+    /** Markering van toonGroep weghalen. */
+    wisMarkering() { markering?.wis(); markering = null; },
     /** Element/beheerobject aanwijzen: alle bouwdelen gemarkeerd en in beeld. */
     toonGroep(ids, label) {
       map.closePopup();
@@ -17399,8 +17401,24 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     const fel = $('#pk-decompfilter');
     if (fel) {
       const k = decFilter ? decIdx.perId.get(decFilter) : null;
-      fel.innerHTML = k ? `<div class="pk-filterchip">${I.filter ?? ''} Filter decompositie v${decBoom.versie}: ${niveauChip(k.niveau)} <strong>${esc(D.padTekst(decIdx, k.id))}</strong>
-        <button type="button" class="knop klein" data-dwis aria-label="Filter wissen">${I.kruis}</button></div>` : '';
+      if (k) {
+        const onder = objOnder.get(k.id) ?? [];
+        const zicht = zichtbaar.length;
+        const opKaart = zichtbaar.filter((o) => objectGeometrie(o)).length;
+        const voorouders = D.pad(decIdx, k.id).slice(0, -1);
+        fel.innerHTML = `<div class="pk-gekozen">
+          <div class="pk-gekozen-tekst">
+            <small class="pk-gekozen-kop">${I.filter ?? ''} Gekozen in de decompositie (versie ${decBoom.versie})</small>
+            <div class="pk-gekozen-naam">${niveauChip(k.niveau)} <strong>${k.code ? `${esc(k.code)} ` : ''}${esc(k.naam)}</strong></div>
+            ${voorouders.length ? `<small class="pk-gekozen-pad">${voorouders.map((x) => esc(x.code ? `${x.code} ${x.naam}` : x.naam)).join(' › ')}</small>` : ''}
+            <small class="pk-gekozen-tel">${onder.length} object${onder.length === 1 ? '' : 'en'} hieronder · ${opKaart} op de kaart${zicht < onder.length
+    ? ` · <span class="fouttekst">${onder.length - zicht} verborgen door de andere filters</span>` : ''}</small>
+          </div>
+          <div class="pk-gekozen-knoppen">
+            ${opKaart ? `<button type="button" class="knop klein" data-dzoom>${I.kaart} Op de kaart</button>` : ''}
+            <button type="button" class="knop klein" data-dwis>${I.kruis} Wissen</button>
+          </div></div>`;
+      } else fel.innerHTML = '';
     }
     const el = $('#pk-boom');
     if (!el) return;
@@ -17432,7 +17450,24 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     el.innerHTML = html ? `<ul class="dk-boom">${html}</ul>` : '<p class="leeg">Geen onderdelen met gekoppelde GIS-objecten gevonden.</p>';
   };
   app.querySelector('#pk-dzoek')?.addEventListener('input', tekenDecomp);
-  app.querySelector('#pk-decompfilter')?.addEventListener('click', (e) => { if (e.target.closest('[data-dwis]')) { decFilter = null; toon(); } });
+  // Het gekozen onderdeel op de kaart: inzoomen en markeren (gestippelde rand met naam).
+  const kaartInBeeld = () => {
+    const el = $('#samenstelkaart');
+    const r = el?.getBoundingClientRect();
+    if (r && (r.top < 0 || r.bottom > window.innerHeight)) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  const toonGekozenOpKaart = () => kaartKlaar.then((k) => {
+    if (!k || !decFilter) return;
+    const kn = decIdx.perId.get(decFilter);
+    const ids = zichtbaar.filter((o) => objectGeometrie(o)).map((o) => o.id);
+    if (!ids.length) { k.wisMarkering(); return; }
+    k.toonGroep(ids, `${D.NIVEAU_LABEL[kn.niveau]} ${kn.code ? `${kn.code} ` : ''}${kn.naam}`);
+    kaartInBeeld();
+  });
+  app.querySelector('#pk-decompfilter')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-dwis]')) { decFilter = null; kaartKlaar.then((k) => k?.wisMarkering()); toon(); kaartKlaar.then((k) => k?.toon(new Set(zichtbaar.map((o) => o.id)), { inzoomen: true })); }
+    if (e.target.closest('[data-dzoom]')) toonGekozenOpKaart();
+  });
   app.querySelector('#pk-boom')?.addEventListener('click', (e) => {
     const t = e.target.closest('[data-dklap],[data-dfilter],[data-derin],[data-deruit]');
     if (!t) return;
@@ -17442,7 +17477,8 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       decFilter = decFilter === dfilter ? null : dfilter;
       D.pad(decIdx, dfilter).forEach((x) => decOpen.add(x.id));
       toon();
-      kaartKlaar.then((k) => k?.toon(new Set(zichtbaar.map((o) => o.id)), { inzoomen: true }));
+      if (decFilter) toonGekozenOpKaart();
+      else kaartKlaar.then((k) => { k?.wisMarkering(); k?.toon(new Set(zichtbaar.map((o) => o.id)), { inzoomen: true }); });
       return;
     }
     const kid = derin || deruit;
@@ -17523,7 +17559,8 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     $('#z-rijen').innerHTML = zichtbaar.length ? zichtbaar.slice(0, max).map((o) => `
       <tr class="${gekozen.has(o.id) ? 'gekozen' : ''}">
         <td><input type="checkbox" data-kies="${esc(o.id)}" ${gekozen.has(o.id) ? 'checked' : ''} aria-label="${esc(o.code)} in pakket"></td>
-        <td><strong>${esc(o.code)}</strong></td><td>${esc(o.naam)}</td><td class="verberg-mobiel">${esc(o.type || '–')}</td>
+        <td>${objectGeometrie(o) ? `<button type="button" class="linkknop pk-naar" data-naar="${esc(o.id)}" title="Toon ${esc(o.code)} op de kaart">${I.punaise ?? ''}<strong>${esc(o.code)}</strong></button>`
+    : `<strong>${esc(o.code)}</strong> <small class="zacht" title="Dit object heeft geen locatie">geen locatie</small>`}</td><td>${esc(o.naam)}</td><td class="verberg-mobiel">${esc(o.type || '–')}</td>
         <td class="verberg-mobiel">${esc(laagNaam.get(o.laagId) ?? '–')}</td><td>${oordeelLabel(status.get(o.id))}</td></tr>`).join('')
       + (zichtbaar.length > max ? `<tr><td colspan="6" class="leeg">+ ${zichtbaar.length - max} meer (verfijn het filter om ze te zien; "alle toevoegen" neemt ze wel mee)</td></tr>` : '')
       : '<tr><td colspan="6" class="leeg">Geen objecten met dit filter.</td></tr>';
@@ -17576,6 +17613,18 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
   ['#z-laag', '#z-type'].forEach((s) => $(s).addEventListener('change', () => { kf.ververs(); toon(); }));
   ['#z-conditie', '#z-planning', '#z-toon'].forEach((s) => $(s).addEventListener('change', toon));
   $('#z-zoek').addEventListener('input', toon);
+  // Klik op een code in de lijst: naar dat object op de kaart (inzoomen en markeren).
+  $('#z-rijen').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-naar]');
+    if (!b) return;
+    const o = objecten.find((x) => x.id === b.dataset.naar);
+    const k = await kaartKlaar;
+    if (!k || !o) return;
+    k.toonGroep([o.id], `${o.code}${o.naam && o.naam !== o.code ? ` – ${o.naam}` : ''}`);
+    $('#z-rijen').querySelectorAll('tr.aangewezen').forEach((r) => r.classList.remove('aangewezen'));
+    b.closest('tr').classList.add('aangewezen');
+    kaartInBeeld();
+  });
   $('#z-rijen').addEventListener('change', (e) => {
     const k = e.target.dataset.kies;
     if (!k) return;

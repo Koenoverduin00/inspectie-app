@@ -210,6 +210,29 @@ test('Werkpakket samenstellen met een filter: voorwaarde bouwen met knoppen, op 
   if (FOTO) await P.screenshot({ path: `${FOTO}/pakket-filter.png`, fullPage: true });
   await P.click('#alles-erin');
   await wachtTot(async () => /2 objecten in pakket/.test(await P.textContent('#teller')), { wat: '2 in pakket' });
+  // Onderdeel kiezen in de boom: net label, en de kaart zoomt naar de objecten eronder met een markering
+  const pr = (await lokaal(P, 'projecten')).find((x) => x.decompositie?.knopen?.some((k) => k.code === 'B1'));
+  const b1 = pr.decompositie.knopen.find((k) => k.code === 'B1').id;
+  const zoom = () => P.evaluate(() => document.querySelector('#samenstelkaart').leafletKaart.getZoom());
+  const zoomVoor = await zoom();
+  await P.click(`[data-dfilter="${b1}"]`);
+  await P.waitForSelector('.pk-gekozen');
+  assert.match(await P.textContent('.pk-gekozen'), /B1 Dekplaat/);
+  assert.match(await P.textContent('.pk-gekozen'), /O1 Brug › E1 Dek/);
+  assert.match(await P.textContent('.pk-gekozen'), /1 object hieronder · 1 op de kaart/);
+  await P.waitForSelector('#samenstelkaart .groepmarkering');
+  assert.match(await P.textContent('#samenstelkaart .groepmarkering'), /Bouwdeel B1 Dekplaat/);
+  assert.ok((await zoom()) > zoomVoor, 'ingezoomd op het gekozen onderdeel');
+  if (FOTO) await (await P.$('#pk-decompfilter')).evaluate((el) => el.closest('section').scrollIntoView());
+  if (FOTO) await P.screenshot({ path: `${FOTO}/pakket-gekozen.png`, clip: await P.evaluate(() => { const r = document.querySelector('#pk-decompfilter').getBoundingClientRect(); const k = document.querySelector('#samenstelkaart').getBoundingClientRect(); return { x: r.x - 20, y: r.y + window.scrollY - 20, width: r.width + 40, height: k.bottom - r.top + 40 }; }), fullPage: true });
+  await P.click('.pk-gekozen [data-dwis]');
+  await wachtTot(async () => (await P.locator('#samenstelkaart .groepmarkering').count()) === 0, { wat: 'markering weg' });
+  // Klik op een code in de lijst: naar dat object op de kaart
+  await P.click('#z-rijen [data-naar]:has-text("KW-002")');
+  await P.waitForSelector('#samenstelkaart .groepmarkering');
+  assert.match(await P.textContent('#samenstelkaart .groepmarkering'), /KW-002/);
+  assert.equal(await P.locator('#z-rijen tr.aangewezen').count(), 1);
+  if (FOTO) await P.screenshot({ path: `${FOTO}/pakket-naar-object.png`, fullPage: true });
   // Opslaan, en daarna bij het bewerken van het bestaande pakket verder filteren
   await P.fill('#f-code', 'WP-FILTER-1');
   await P.fill('#form [name=naam]', 'Pakket met filter');
