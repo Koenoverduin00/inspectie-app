@@ -37,6 +37,7 @@ import * as MP from './msproject.js';
 import * as FM from './formulierimport.js';
 import * as RS from './rondestats.js';
 import * as HS from './herstel.js';
+import * as GH from './gebrekhistorie.js';
 import * as PV from './planningversie.js';
 import * as GR from './groepering.js';
 import * as OT from './objecttabel.js';
@@ -144,6 +145,7 @@ const ROUTES = [
   [/^\/werkpakketten\/([^/]+)\/afroep$/, 'werkpakketten', afroepFormulier],
   [/^\/werkpakketten\/([^/]+)\/bewerken$/, 'werkpakketten', (id, q) => pakketFormulier(id, q)],
   [/^\/werkpakketten\/([^/]+)\/herstel$/, 'werkpakketten', (id, q) => herstelLijst(id, q)],
+  [/^\/werkpakketten\/([^/]+)\/gebrekenhistorie$/, 'werkpakketten', (id, q) => gebrekenhistorie(id, q)],
   [/^\/werkpakketten\/([^/]+)$/, 'werkpakketten', pakketDetail],
   [/^\/m\/pakketten$/, 'm-pakket', mobielePakketten],
   [/^\/m\/pakket\/([^/]+)$/, 'm-pakket', mobielPakket],
@@ -7165,6 +7167,10 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
   const taak = taakId ? await db.haal('taken', taakId) : null;
   const pakket = await laadPakketView(staat.werkpakketId, staat.rondeId);
   if (pakket) staat.rondeId = pakket.rondeId;
+  // Gebrekenhistorie (terugkerende schouw): gebreken uit eerdere rondes van dit werkpakket nalopen.
+  const volgGebreken = Boolean(pakket?.gebrekenVolgen);
+  const projInspecties = volgGebreken ? await inProject('inspecties') : [];
+  staat.afgemeld = [...(bestaand?.afgemeld ?? [])];
   if (!bestaand && staat.werkpakketId && !pakket) {
     app.innerHTML = leegKaart('Dit werkpakket bestaat niet (meer).', `<a class="knop" href="${mobiel ? '#/m/inspectie' : '#/inspecties/nieuw'}">Ander werkpakket kiezen</a>`);
     return;
@@ -7251,6 +7257,7 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
       <section class="kaart" id="extra-blok" hidden><h2>Extra gegevens</h2><div class="extra-velden"></div></section>
       <section class="kaart" id="bouwdelen-blok" hidden></section>
       <section class="kaart" id="oordeel-blok" hidden></section>
+      <section class="kaart historieblok" id="historie-blok" hidden></section>
       <div class="mtussen"><h2 id="gebreken-kop">Gebreken</h2><div id="totaal"></div></div>
       <div id="gebreken"></div>
       <button type="button" class="knop mgroot" id="gebrek-toevoegen">＋ Gebrek vastleggen</button>
@@ -7274,6 +7281,7 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
       <section class="kaart" id="bouwdelen-blok" hidden></section>
       <section>
         <section class="kaart" id="oordeel-blok" hidden></section>
+        <section class="kaart historieblok" id="historie-blok" hidden></section>
         <div class="paginakop"><h2 style="margin:0" id="gebreken-kop">Gebreken</h2>
           <button type="button" class="knop" id="gebrek-toevoegen">+ Gebrek toevoegen</button></div>
         <div id="gebreken"></div>
@@ -7433,7 +7441,7 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
            ${v.maatregel}${v.urgentie}${v.kosten}${v.status}${v.gps}${v.fotos}</div>`;
     return `
     <div class="gebrek" data-gebrek="${i}" style="border-left-color:${CONDITIES[gebrekScore(g)].kleur}">
-      <div class="gebrek-kop"><h3 style="margin:0">Gebrek ${i + 1}</h3>
+      <div class="gebrek-kop"><h3 style="margin:0">Gebrek ${i + 1}${g.bekendSinds ? ` <span class="label-status binnenkort bekendlabel">${esc(GH.bekendSindsTekst(g.bekendSinds, datumNL))}</span>` : ''}</h3>
         <div class="knoppen"><span data-score="${i}">${scoreVoor(g)}</span>
         <button type="button" class="knop klein gevaar" data-gebrek-weg="${i}">${mobiel ? I.verwijder : 'Verwijderen'}</button></div></div>
       ${inhoud}
@@ -7472,7 +7480,7 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
            <div class="velden" style="margin-top:.75rem">${v.locatie}${a.maatregel}${a.urgentie}${a.kosten}${a.status}</div></details>`
       : `<div class="velden">${v.onderdeel}${v.gebrek}${v.locatie}${v.oordeel}${v.toelichting}${v.extra}${a.maatregel}${a.urgentie}${a.kosten}${a.status}${v.gps}${v.fotos}</div>`;
     return `<div class="gebrek" data-gebrek="${i}" style="border-left-color:${esc(o.kleur)}">
-      <div class="gebrek-kop"><h3 style="margin:0">Bevinding ${i + 1}</h3>
+      <div class="gebrek-kop"><h3 style="margin:0">Bevinding ${i + 1}${g.bekendSinds ? ` <span class="label-status binnenkort bekendlabel">${esc(GH.bekendSindsTekst(g.bekendSinds, datumNL))}</span>` : ''}</h3>
         <div class="knoppen"><span data-score="${i}">${oordeelChip(o)}</span>
         <button type="button" class="knop klein gevaar" data-gebrek-weg="${i}">${mobiel ? I.verwijder : 'Verwijderen'}</button></div></div>
       ${inhoud}</div>`;
@@ -7544,7 +7552,47 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
       bevBlokken.set(k, { el: plek, blok: extraBlok(plek, bevDefs, { extra: x.extra }, { ns: `b${bevTeller++}-`, nieuw: nieuweBevinding }) });
     });
     for (const k of [...bevBlokken.keys()]) if (!bevindingVan(k)) bevBlokken.delete(k);
+    toonHistorie();
   };
+  // Bekende gebreken uit eerdere rondes: nog aanwezig (wordt een gebrek in deze inspectie, met dezelfde reeks), hersteld of niet meer van toepassing.
+  function toonHistorie() {
+    const el = app.querySelector('#historie-blok');
+    if (!el) return;
+    const oid = app.querySelector('#form [name=objectId]')?.value || staat.objectId;
+    const bekend = volgGebreken && methodiek() !== 'checklist' && oid ? GH.bekendeGebreken(projInspecties, pakket, oid, { behalve: id }) : [];
+    el.hidden = !bekend.length;
+    if (!bekend.length) { el.innerHTML = ''; return; }
+    const keuzeVan = (r) => (staat.gebreken.some((g) => g.reeks === r.reeks) ? 'aanwezig' : staat.afgemeld.find((a) => a.reeks === r.reeks)?.status ?? '');
+    const KEUZE = { aanwezig: ['Nog aanwezig', 'slecht'], ...Object.fromEntries(Object.entries(GH.AFMELDINGEN).map(([k, v]) => [k, [v, 'afgerond']])) };
+    const klaar = bekend.filter((r) => keuzeVan(r)).length;
+    el.innerHTML = `<div class="mtussen"><h2 style="margin:0">${I.taak} Bekende gebreken uit eerdere rondes</h2>
+        <span class="label-status ${klaar === bekend.length ? 'afgerond' : 'binnenkort'}" id="historie-teller">${klaar} van ${bekend.length} nagelopen</span></div>
+      <p class="hulptekst" style="margin:.35rem 0 .5rem">Loop ze na: is het gebrek er nog, dan komt het in deze inspectie terug (met foto's en ernst van nu). Hersteld of niet meer van toepassing? Dan verdwijnt het uit de open gebreken.</p>
+      <ul class="historielijst">${bekend.map((r) => {
+    const k = keuzeVan(r);
+    const ernst = r.verloop.at(-1)?.ernst;
+    const oordeel = !ernst && r.verloop.at(-1)?.oordeel ? GH.zwaarte(r.verloop.at(-1)) : '';
+    return `<li data-reeks="${esc(r.reeks)}" class="${k ? 'gekozen' : ''}">
+        <div><strong>${esc(r.naam)}</strong>${r.gebrek?.bouwdeel ? ` <small class="zacht">· ${esc(r.gebrek.bouwdeel)}</small>` : ''}${ernst ? ` <span class="ernstchip ${esc(ernst)}">${esc(ernst)}</span>` : ''}${oordeel ? ` <small class="zacht">· ${esc(oordeel)}</small>` : ''}
+          <br><small class="zacht">${esc(GH.bekendSindsTekst({ ronde: r.eerste.ronde, datum: r.eerste.datum }, datumNL))} · ${r.keer}× gezien${r.gebrek?.toelichting ? ` · ${esc(String(r.gebrek.toelichting).slice(0, 80))}` : ''}</small></div>
+        <div class="knoppen">${k ? `<span class="label-status ${KEUZE[k][1]}">${KEUZE[k][0]}</span> <button type="button" class="knop klein" data-hist="terug" data-reeks="${esc(r.reeks)}">Ongedaan maken</button>`
+    : `<button type="button" class="knop klein primair" data-hist="aanwezig" data-reeks="${esc(r.reeks)}">Nog aanwezig</button>
+          <button type="button" class="knop klein" data-hist="hersteld" data-reeks="${esc(r.reeks)}">${I.vink} Hersteld</button>
+          <button type="button" class="knop klein" data-hist="vervallen" data-reeks="${esc(r.reeks)}">Niet meer van toepassing</button>`}</div></li>`;
+  }).join('')}</ul>`;
+    el.onclick = (e) => {
+      const b = e.target.closest('[data-hist]');
+      if (!b) return;
+      const r = bekend.find((x) => x.reeks === b.dataset.reeks);
+      if (!r) return;
+      staat.gebreken = staat.gebreken.filter((g) => g.reeks !== r.reeks);
+      staat.afgemeld = staat.afgemeld.filter((a) => a.reeks !== r.reeks);
+      if (b.dataset.hist === 'aanwezig') staat.gebreken.push(GH.voortzetten(r, nieuwId()));
+      else if (b.dataset.hist !== 'terug') staat.afgemeld.push(GH.afmelding(r, b.dataset.hist));
+      formulierGewijzigd = true;
+      toonGebreken();
+    };
+  }
   // Overzichtsfoto's alleen als het inspectietype erom vraagt; al gemaakte foto's blijven altijd zichtbaar.
   const toonAlgemeneFotos = () => {
     app.querySelector('#algemene-fotos-veld').hidden = !(type?.overzichtsfotos || staat.fotos.length);
@@ -7575,6 +7623,7 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
     if (!k) return;
     if (e.target.open) openDetails.add(k); else openDetails.delete(k);
   }, true);
+  if (volgGebreken) form.addEventListener('change', (e) => { if (e.target.name === 'objectId') toonHistorie(); });
 
   form.addEventListener('input', (e) => {
     formulierGewijzigd = true;
@@ -7781,6 +7830,7 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
         kostenraming: g.kostenraming === '' || g.kostenraming == null ? '' : Number(g.kostenraming), maatregelStatus: g.maatregelStatus ?? 'open',
         ...gpsVan(g), fotoIds: fotos.map((f) => f.id),
         ...(g.extra && Object.keys(g.extra).length ? { extra: g.extra } : {}),
+        ...(g.reeks ? { reeks: g.reeks, bekendSinds: g.bekendSinds ?? null } : {}),
       })) : staat.gebreken.map(({ fotos, ...g }) => ({
         ...g,
         intensiteit: Number(g.intensiteit) || 1,
@@ -7789,6 +7839,7 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
         kostenraming: g.kostenraming === '' ? '' : Number(g.kostenraming),
         fotoIds: fotos.map((f) => f.id),
       })),
+      ...(staat.afgemeld.length || bestaand?.afgemeld ? { afgemeld: staat.afgemeld } : {}),
       beoordeling: beoordelingBijOpslaan(bestaand, status === 'afgerond'),
       aangemaakt: bestaand?.aangemaakt ?? nu,
       gewijzigd: nu,
@@ -17651,6 +17702,9 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
           <div class="veld breed"><label class="vink"><input type="checkbox" name="deelsAfmelden" ${p.deelsAfmelden ? 'checked' : ''}>
             <span><strong>Gedeeltelijk afmelden per object toestaan</strong><small>Voor werk met meerdere ploegen op hetzelfde vak (bijv. vanaf het land en vanaf het water).
               Uitvoerders krijgen dan de knop <em>Deels gedaan</em> en de vraag <em>Is het vak volledig klaar?</em>; een vak is pas gereed na "volledig klaar". Alleen voor werkzaamheden.</small></span></label></div>
+          <div class="veld breed"><label class="vink"><input type="checkbox" name="gebrekenVolgen" ${p.gebrekenVolgen ? 'checked' : ''}>
+            <span><strong>Gebrekenhistorie bijhouden (terugkerende schouw)</strong><small>Voor schouw- en inspectierondes. De inspecteur ziet per object de gebreken uit eerdere rondes
+              en meldt ze af als <em>nog aanwezig</em>, <em>hersteld</em> of <em>niet meer van toepassing</em>. Zo bouw je per object een overzicht van gebreken op: sinds wanneer, hoe vaak gezien en hoe de ernst verloopt.</small></span></label></div>
           <div class="veld breed"><label for="f-omschrijving">Instructie voor de uitvoerder</label>
             <textarea id="f-omschrijving" name="omschrijving" maxlength="2000">${esc(p.omschrijving)}</textarea></div>
         </div>
@@ -17691,7 +17745,8 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       <section class="pw-gepland">
         <div class="mtussen"><h2>Rondes / taken</h2>
           <div class="knoppen"><label class="aantal-rondes">Aantal rondes <input type="number" id="aantal-rondes" min="1" max="52" value="${rondes.length}"></label>
-            <button type="button" class="knop" id="ronde-plus">＋ Ronde</button></div></div>
+            <button type="button" class="knop" id="ronde-plus">＋ Ronde</button>
+            <button type="button" class="knop primair" id="reeks-inplannen" title="Meerdere rondes in één keer aanmaken met vaste tussenpozen">${I.kalender} Reeks inplannen</button></div></div>
         <p class="hulptekst">Geef per ronde de duur op; elke ronde mag anders zijn. In de <a href="#/planning${id ? `?pakket=${esc(id)}` : ''}">Planning</a> kies je daarna de startdatum en
           schuif je de rondes in de tijd. Een ronde geldt voor alle objecten van het pakket, tenzij er (via Excel) een deelselectie is opgegeven.</p>
         <div id="rondes"></div>
@@ -17862,6 +17917,26 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     $('#aantal-rondes').value = rondes.length;
     tekenRondes();
   };
+  // Reeks inplannen: bijv. elke 2 maanden een schouw van 2 weken, het hele jaar in één keer.
+  const reeksInplannen = async () => {
+    const laatste = rondes[rondes.length - 1];
+    const leeg = !laatste.start && laatste.status === 'gepland';
+    const keuze = await reeksDialoog(laatste, { vervangLaatste: leeg });
+    if (!keuze) return;
+    const basis = Number(laatste.nummer) || rondes.length;
+    const m = String(laatste.naam ?? '').match(/^(.*?)(\d+)(\D*)$/);
+    const naamFn = (nummer) => (m ? `${m[1]}${Number(m[2]) + (nummer - basis)}${m[3]}` : `${laatste.naam || 'Ronde'} ${nummer}`);
+    const nieuw = GH.reeksInplannen(laatste, { ...keuze, volgnummer: leeg ? basis : basis + 1, naamFn });
+    if (!nieuw.length) return melding('Geen rondes: controleer de startdatum en het aantal of de einddatum.', 'fout');
+    if (leeg) rondes.pop();
+    nieuw.forEach((r, n) => rondes.push({ ...r, id: leeg && n === 0 ? laatste.id : nieuwId() }));
+    $('#aantal-rondes').value = rondes.length;
+    formulierGewijzigd = true;
+    tekenRondes();
+    melding(`${nieuw.length} rondes ingepland: ${datumNL(nieuw[0].start)} t/m ${datumNL(nieuw.at(-1).eind)}`);
+  };
+  $('#reeks-inplannen').onclick = reeksInplannen;
+  if (q.get('reeks') && bron) setTimeout(reeksInplannen, 0);
 
   // --- Boomveiligheidscontrole: basisgegevens eenmalig instellen (bron per veld + eigenaar) ---
   const isBvcPakket = () => rondes.some((r) => r.soort === 'inspectie' && r.inspectiesoort === BV.BVC_SOORT)
@@ -18348,6 +18423,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       toegewezen: [...form.querySelectorAll('input[name=toegewezen]:checked')].map((c) => c.value),
       vrijgaveVereist: form.elements.vrijgaveVereist.checked,
       deelsAfmelden: form.elements.deelsAfmelden.checked,
+      gebrekenVolgen: form.elements.gebrekenVolgen.checked,
       registratieNiveau: form.elements.registratieNiveau?.value ?? (id ? bron.registratieNiveau ?? '' : ''),
       datumsGelijk: form.elements.datumsGelijk.checked,
       opHoeveelheid: form.elements.opHoeveelheid.checked,
@@ -18509,6 +18585,55 @@ async function volgendePakketcode() {
   return `WP-${jaar}-${String((nrs.length ? Math.max(...nrs) : 0) + 1).padStart(3, '0')}`;
 }
 
+/** Venster "Reeks inplannen": start, elke N weken/maanden, duur, aantal of tot. Geeft de keuze of null. */
+function reeksDialoog(laatste, { vervangLaatste = false } = {}) {
+  const na = laatste.eind || laatste.start;
+  const start = na ? PL.isoVan(PL.dagNr(na) + 1) : vandaag();
+  const duur = PL.duurVan(laatste);
+  const d = document.createElement('dialog');
+  d.className = 'dialoog reeksdialoog';
+  d.innerHTML = `<form method="dialog" id="reeksform">
+    <div class="paginakop" style="margin:0 0 .5rem"><h2 style="margin:0">${I.kalender} Reeks inplannen</h2>
+      <button type="button" class="knop klein" data-weg aria-label="Sluiten">${I.kruis}</button></div>
+    <p class="hulptekst">${vervangLaatste ? `De reeks begint met <strong>${esc(laatste.naam)}</strong> (nog niet ingepland)` : `Na <strong>${esc(laatste.naam)}</strong> komen de nieuwe rondes`}
+      met dezelfde soort${laatste.soort === 'inspectie' ? ` (${esc(laatste.inspectiesoort || 'Schouw')})` : laatste.werksoort ? ` (${esc(laatste.werksoort)})` : ''}. Datums kun je daarna nog in de planning verschuiven.</p>
+    <div class="velden">
+      <div class="veld"><label for="rk-start" class="vereist">Eerste ronde start op</label><input type="date" id="rk-start" required value="${esc(start)}"></div>
+      <div class="veld"><label for="rk-elk">Elke</label><div class="duurveld">
+        <input type="number" id="rk-elk" min="1" max="52" value="${laatste.soort === 'inspectie' ? 2 : 4}">
+        <select id="rk-eenheid">${optie('maanden', 'maanden', laatste.soort === 'inspectie' ? 'maanden' : 'weken')}${optie('weken', 'weken', laatste.soort === 'inspectie' ? 'maanden' : 'weken')}</select></div></div>
+      <div class="veld"><label for="rk-duur">Duur per ronde (dagen)</label><input type="number" id="rk-duur" min="1" max="365" value="${duur}"></div>
+      <div class="veld"><label>Hoeveel</label>${segment('rk-tot', 'aantal', [['aantal', 'Aantal rondes'], ['tot', 'Tot datum']])}</div>
+      <div class="veld" data-rk="aantal"><label for="rk-aantal">Aantal rondes</label><input type="number" id="rk-aantal" min="1" max="60" value="6"></div>
+      <div class="veld" data-rk="tot" hidden><label for="rk-einde">Tot en met</label><input type="date" id="rk-einde" value="${esc(`${start.slice(0, 4)}-12-31`)}"></div>
+    </div>
+    <p id="rk-voorbeeld" class="hulptekst"></p>
+    <div class="knoppen"><button type="button" class="knop" data-weg>Annuleren</button><button type="submit" class="knop primair" id="rk-ok">Inplannen</button></div></form>`;
+  document.body.append(d);
+  d.showModal();
+  const $d = (x) => d.querySelector(x);
+  const keuze = () => {
+    const tot = d.querySelector('input[name="rk-tot"]:checked')?.value === 'tot';
+    return { start: $d('#rk-start').value, elk: Number($d('#rk-elk').value), eenheid: $d('#rk-eenheid').value, duur: Number($d('#rk-duur').value),
+      aantal: tot ? 0 : Number($d('#rk-aantal').value), tot: tot ? $d('#rk-einde').value : '' };
+  };
+  const voorbeeld = () => {
+    const k = keuze();
+    d.querySelectorAll('[data-rk]').forEach((x) => { x.hidden = x.dataset.rk !== (k.aantal ? 'aantal' : 'tot'); });
+    const r = GH.reeksInplannen(laatste, k);
+    $d('#rk-voorbeeld').innerHTML = r.length ? `${r.length} rondes: ${r.slice(0, 4).map((x) => datumNL(x.start)).join(', ')}${r.length > 4 ? ` … ${datumNL(r.at(-1).start)}` : ''}` : 'Nog geen rondes: vul een startdatum en een aantal of einddatum in.';
+  };
+  d.addEventListener('input', voorbeeld);
+  d.addEventListener('change', voorbeeld);
+  voorbeeld();
+  return new Promise((resolve) => {
+    const klaar = (w) => { d.close(); d.remove(); resolve(w); };
+    d.addEventListener('cancel', (e) => { e.preventDefault(); klaar(null); });
+    d.addEventListener('click', (e) => { if (e.target.closest('[data-weg]')) klaar(null); });
+    $d('#reeksform').addEventListener('submit', (e) => { e.preventDefault(); klaar(keuze()); });
+  });
+}
+
 function volgendeRondeNaam(naam) {
   const m = String(naam).match(/^(.*?)(\d+)(\D*)$/);
   return m ? `${m[1]}${Number(m[2]) + 1}${m[3]}` : `${naam} (herhaling)`;
@@ -18550,7 +18675,9 @@ async function pakketDetail(id, q = new URLSearchParams()) {
       <div class="knoppen">
         ${magBeheren() ? `<a class="knop" href="#/werkpakketten/${esc(id)}/bewerken">Bewerken</a>
           ${afroep ? `<a class="knop primair" href="#/werkpakketten/${esc(id)}/afroep">＋ Afroep</a>` : `<a class="knop" href="#/planning?pakket=${esc(id)}">${I.kalender} Inplannen</a>
-          <a class="knop" href="#/werkpakketten/${esc(id)}/bewerken?nieuweRonde=1">＋ Volgende ronde</a>`}
+          <a class="knop" href="#/werkpakketten/${esc(id)}/bewerken?nieuweRonde=1">＋ Volgende ronde</a>
+          <a class="knop" href="#/werkpakketten/${esc(id)}/bewerken?reeks=1" title="Meerdere rondes in één keer inplannen">${I.kalender} Reeks inplannen</a>`}
+          ${pr.gebrekenVolgen ? `<a class="knop" href="#/werkpakketten/${esc(id)}/gebrekenhistorie">${I.taak} Gebrekenhistorie</a>` : ''}
           <a class="knop" href="#/werkpakketten/nieuw?kopie=${esc(id)}" title="Kopie van het hele pakket">${I.kopie} Kopiëren</a>` : ''}
         ${pr.vrijgaveVereist ? `<a class="knop" href="#/vrijgaven/nieuw?pakket=${esc(id)}">${I.blad} Vrijgave</a>` : ''}
         ${magBeheren() ? '<button class="knop gevaar" id="verwijder">Verwijderen</button>' : ''}
@@ -18744,6 +18871,46 @@ const gebrekOmschrijving = (gb) => esc([gb.bouwdeel, gb.gebrek || gb.omschrijvin
 
 const HERSTEL_SELECTIE = new Map();
 /** Herstellijst van een ronde: besluiten per gebrek en doorzetten naar een herstelronde. Niets gaat automatisch. */
+/** Gebrekenhistorie van een werkpakket met terugkerende schouw: per object welke gebreken er zijn, sinds wanneer en hoe vaak gezien. */
+async function gebrekenhistorie(pakketId, q = new URLSearchParams()) {
+  const g = await pakketGegevens();
+  const pr = g.pakketten.find((x) => x.id === pakketId && pakketZichtbaar(x));
+  if (!pr) { app.innerHTML = leegKaart('Werkpakket niet gevonden.', '<a class="knop" href="#/werkpakketten">Terug</a>'); return; }
+  const code = (oid) => g.objectMap.get(oid)?.code ?? '?';
+  const reeksen = GH.historie(g.inspecties, pr).sort((a, b) => ({ open: 0 }[a.status] ?? 1) - ({ open: 0 }[b.status] ?? 1)
+    || String(code(a.objectId)).localeCompare(String(code(b.objectId)), 'nl', { numeric: true }) || String(a.eerste.datum).localeCompare(String(b.eerste.datum)));
+  const t = GH.samenvatting(reeksen);
+  const STATUS = { open: ['Open', 'binnenkort'], hersteld: ['Hersteld', 'afgerond'], vervallen: ['Niet meer van toepassing', ''] };
+  const rondeTekst = (m) => `${m.ronde ? `R${m.ronde}` : '–'} <small class="zacht">${m.datum ? datumNL(m.datum) : ''}</small>`;
+  app.innerHTML = `
+    <div class="paginakop"><div><p><a href="#/werkpakketten/${esc(pakketId)}">← ${wpNaam(pr)}</a></p><h1>Gebrekenhistorie</h1>
+      <p>${t.totaal} gebreken · <strong>${t.open} open</strong> · ${t.hersteld} hersteld · ${t.vervallen} niet meer van toepassing · ${t.herhaald} in meer dan één ronde gezien</p></div>
+      <div class="knoppen"><button class="knop" id="gh-export">${I.exporteer} Exporteren (CSV)</button></div></div>
+    ${pr.gebrekenVolgen ? '' : '<div class="kaart mhier">Gebrekenhistorie staat uit voor dit werkpakket. Zet hem aan bij <em>Bewerken</em>.</div>'}
+    <div class="filters"><select id="gh-status" aria-label="Status">${optie('', 'Alle')}${optie('open', 'Open', q.get('status') ?? 'open')}${optie('hersteld', 'Hersteld', q.get('status') ?? 'open')}${optie('vervallen', 'Niet meer van toepassing', q.get('status') ?? 'open')}</select>
+      <input type="search" id="gh-zoek" placeholder="Zoek object of gebrek…" aria-label="Zoeken"></div>
+    <section class="kaart" style="padding:0"><div class="tabelhouder"><table id="gh-tabel">
+      <thead><tr><th>Object</th><th>Gebrek</th><th>Status</th><th>Eerst gezien</th><th>Laatst gezien</th><th>Keer</th><th class="verberg-mobiel">Verloop ernst / oordeel</th></tr></thead>
+      <tbody>${reeksen.map((r) => `<tr data-status="${r.status}" data-zoek="${esc(`${code(r.objectId)} ${r.naam}`.toLowerCase())}">
+        <td><a href="#/objecten/${esc(r.objectId)}"><strong>${esc(code(r.objectId))}</strong></a></td>
+        <td><a href="#/inspecties/${esc(r.laatste.inspectieId)}">${esc(r.naam)}</a>${r.gebrek?.bouwdeel ? `<br><small class="zacht">${esc(r.gebrek.bouwdeel)}</small>` : ''}</td>
+        <td><span class="label-status ${STATUS[r.status]?.[1] ?? ''}">${STATUS[r.status]?.[0] ?? esc(r.status)}</span>${r.afgemeld ? `<br><small class="zacht">${r.afgemeld.ronde ? `R${r.afgemeld.ronde} · ` : ''}${datumNL(r.afgemeld.datum)}</small>` : ''}</td>
+        <td>${rondeTekst(r.eerste)}</td><td>${rondeTekst(r.laatste)}</td><td>${r.keer}×</td>
+        <td class="verberg-mobiel">${r.verloop.map((v) => (v.ernst ? `<span class="ernstchip ${esc(v.ernst)}">${esc(v.ernst)}</span>` : esc(GH.zwaarte(v) || '–'))).join(' → ')}</td></tr>`).join('')}
+        <tr id="gh-leeg" hidden><td colspan="7" class="leeg">Geen gebreken${reeksen.length ? ' met dit filter' : ' vastgelegd in afgeronde rondes'}.</td></tr></tbody></table></div></section>`;
+  const filter = () => {
+    const st = app.querySelector('#gh-status').value;
+    const z = app.querySelector('#gh-zoek').value.trim().toLowerCase();
+    let n = 0;
+    app.querySelectorAll('#gh-tabel tr[data-status]').forEach((r) => { r.hidden = (st && r.dataset.status !== st) || (z && !r.dataset.zoek.includes(z)); if (!r.hidden) n++; });
+    app.querySelector('#gh-leeg').hidden = n > 0;
+  };
+  app.querySelector('#gh-status').onchange = filter;
+  app.querySelector('#gh-zoek').oninput = filter;
+  filter();
+  app.querySelector('#gh-export').onclick = () => download(`gebrekenhistorie-${String(pr.code || pr.naam).replace(/[^\w-]+/g, '_')}-${vandaag()}.csv`, csv(GH.exportRijen(reeksen, { objectCode: code })), 'text/csv;charset=utf-8');
+}
+
 async function herstelLijst(pakketId, q = new URLSearchParams()) {
   const g = await pakketGegevens();
   const pr = g.pakketten.find((x) => x.id === pakketId && pakketZichtbaar(x));

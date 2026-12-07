@@ -155,12 +155,15 @@ export function bijwerken(koppeling, inspecties, bestaande, { nu = '', conditieV
         continue;
       }
       if (!goed) continue;
+      // Gebrek uit een eerdere schouwronde dat nog aanwezig is (zelfde reeks): er is al een werkpunt voor, geen dubbele.
+      if (g.reeks && [...bestaande.values(), ...nieuw].some((x) => x.koppelingId === kid && x.bron?.objectId === i.objectId
+        && (x.bron.reeks || x.bron.gebrekId) === g.reeks && x.status !== 'vervallen')) continue;
       if (koppeling.vanaf && String(i.datum ?? '') < koppeling.vanaf) continue;
       if (!past(koppeling.filter, g, { conditie: conditieVan(g, i), oordeel: oordeelLabel(i, g) })) continue;
       const uitgevoerd = g.maatregelStatus === 'uitgevoerd';
       nieuw.push({
         id, projectId: i.projectId, koppelingId: kid,
-        bron: { inspectieId: i.id, gebrekId: gid, objectId: i.objectId, pakketId: i.werkpakketId, rondeId: i.rondeId ?? '' },
+        bron: { inspectieId: i.id, gebrekId: gid, reeks: g.reeks || gid, objectId: i.objectId, pakketId: i.werkpakketId, rondeId: i.rondeId ?? '' },
         doel: { pakketId: koppeling.doelPakketId, rondeId: '' },
         momentopname: momentopname(g, i),
         status: uitgevoerd ? 'gedaan' : koppeling.modus === 'altijd' ? 'open' : 'te beoordelen',

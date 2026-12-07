@@ -2465,3 +2465,38 @@ een nieuwe `app.js` gebruikt. Een nieuwe module voeg je toe aan de import map é
 netwerk te wachten. De startpagina komt eerst van de server (zo zie je een update meteen), maar de app wacht daar hoogstens 3 seconden op.
 Na een update haalt de app alle bestanden van de nieuwe versie vers op en ruimt de oude cache op. Gemeten met 300 ms vertraging per bestand:
 herhaald starten van 2,5 s (37 bestanden van de server) naar 0,4 s (2 bestanden); zonder internet van 2,5 naar 0,4 s.
+
+## Terugkerende schouw: gebrekenhistorie en rondes als reeks inplannen
+
+Voor contracten met een vaste schouw (bijvoorbeeld elke 2 maanden) bouwt het werkpakket per object een overzicht van gebreken op.
+
+**Aanzetten:** werkpakket → Bewerken → **Gebrekenhistorie bijhouden (terugkerende schouw)**. De optie staat standaard uit.
+
+**In het inspectieformulier** staat dan het blok **Bekende gebreken uit eerdere rondes**. Daarin staan de openstaande gebreken van dit object uit afgeronde, niet-afgekeurde inspecties van eerdere rondes. Per gebrek kies je:
+
+- **Nog aanwezig**: het gebrek komt terug in deze inspectie, met dezelfde gegevens en hetzelfde reeksnummer (`reeks`), maar zonder foto's. Je legt het oordeel of de ernst van nu vast. Het label *Bekend sinds R1 (datum)* blijft erbij staan.
+- **Hersteld** of **Niet meer van toepassing**: het gebrek wordt bij deze inspectie afgemeld (`afgemeld`) en komt niet meer terug in de volgende ronde.
+
+Een teller laat zien hoeveel gebreken al zijn nagelopen. Dit geldt voor NEN 2767 en voor oordeel-inspecties. Checklist, BVC en STOWA hebben hun eigen opbouw en doen niet mee.
+
+**Gebrekenhistorie** (knop op de werkpakketpagina) toont per object en per gebrek:
+
+- de status;
+- eerst en laatst gezien (ronde en datum);
+- hoe vaak het gebrek is gezien;
+- het verloop van de ernst of het oordeel, bijvoorbeeld `oordeel 2 → oordeel 3`.
+
+Je kunt filteren op status en zoeken. Met **Exporteren (CSV)** krijg je één regel per gebrek.
+
+**Koppelschema:** een gebrek dat in een volgende ronde *nog aanwezig* is, maakt geen tweede werkpunt aan. Het werkpunt van de eerste melding blijft gelden (werkpunten bewaren `bron.reeks`).
+
+**Reeks inplannen:** de knop staat in het werkpakketformulier bij *Rondes / taken* en op de werkpakketpagina. Je vult in:
+
+- de startdatum;
+- de tussenpoos (*elke N maanden of weken*; bij een schouw standaard 2 maanden);
+- de duur per ronde;
+- het aantal rondes of een einddatum.
+
+Alle rondes worden in één keer aangemaakt, met dezelfde soort als de laatste ronde. Bij maanden blijft de dag van de maand gelijk; bestaat die dag niet, dan wordt het de laatste dag van de maand. Is de laatste ronde nog niet ingepland, dan begint de reeks met die ronde. Een voorbeeld onder het venster laat de datums vooraf zien. Daarna kun je de datums in de planning nog verschuiven.
+
+Code: `js/gebrekhistorie.js` (historie, voortzetten, afmelden, export, `reeksInplannen`) met tests in `tests/gebrekhistorie.test.js` en `tests/e2e/gebrekhistorie.e2e.test.mjs`.

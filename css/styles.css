@@ -2982,3 +2982,12 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .ernstchip.gering { background: #4c9a2a; }
 .ernstchip.serieus { background: #e07b00; }
 .ernstchip.ernstig { background: #b3261e; }
+
+/* Gebrekenhistorie (terugkerende schouw) */
+.historielijst { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.historielijst li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; padding: .6rem .75rem; border: 1px solid var(--rand); border-left: 4px solid #e07b00; border-radius: 8px; }
+.historielijst li.gekozen { border-left-color: #1a7f37; opacity: .85; }
+.historielijst .knoppen { margin: 0; }
+.bekendlabel { font-size: .75rem; font-weight: 500; vertical-align: middle; margin-left: .35rem; }
+.reeksdialoog { max-width: 640px; width: calc(100% - 32px); }
+.reeksdialoog .velden { margin-bottom: .5rem; }
