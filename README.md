@@ -1121,6 +1121,8 @@ Wisselen gebeurt direct, zonder dat de pagina opnieuw laadt of verspringt.
 gebaseerd: **voortgang** (te doen / gedaan / overgeslagen in de actieve ronde), **werkpakket** (elk pakket een eigen kleur) of **laatste oordeel**.
 De legenda en het aantal objecten staan onder de kaart; een klik op een object toont per werkpakket de status. Je keuze wordt in je
 dashboardindeling bewaard.
+Ook **geplande** rondes tellen mee (niet alleen actieve en afgeronde): objecten die nog niet gedaan zijn, krijgen de kleur *Te doen* en
+niet het grijs van *Overgeslagen*. (De mobiele kaart van de uitvoerders toont nog steeds alleen actieve rondes.)
 Net als op de mobiele kaart telt per werkpakket alleen de **actuele ronde**: van de rondes in de periode die bovenaan het
 dashboard is gekozen (standaard dit jaar) de ronde die het dichtst bij vandaag ligt; afgeronde rondes tellen mee. In de popup
 staat welke ronde dat is (bijv. *Jaarlijkse schouw (Schouw 2026, 1 apr – 30 apr 2026): gedaan*). Kies *Volgend jaar* om de

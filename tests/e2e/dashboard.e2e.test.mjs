@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestserver } from './testserver.mjs';
-import { chromium, toestel, projectMetVoorbeelddata } from './hulp.mjs';
+import { chromium, toestel, projectMetVoorbeelddata, wachtTot } from './hulp.mjs';
 
 const FOTO = process.env.SCHERMAFBEELDINGEN; // map voor schermafbeeldingen (optioneel)
 const tegelIds = (P) => P.$$eval('.tegels .tegel', (x) => x.map((e) => e.dataset.tegelid));
@@ -59,5 +59,48 @@ test('Kerncijfers: tegels kiezen, opdrachtgever ziet geen interne tegels', { tim
   await P.click('[data-tegelkiezer] > summary');
   assert.equal(await P.$$eval('[data-tegel=urenWeek], [data-tegel=raming], [data-tegel=teBeoordelen]', (x) => x.length), 0, 'interne tegels niet te kiezen');
   if (FOTO) await P.screenshot({ path: `${FOTO}/tegels-opdrachtgever.png`, fullPage: false });
+  assert.deepEqual(fouten, []);
+});
+
+test('Dashboardkaart: objecten van een geplande ronde zijn te doen (rood), niet grijs', { timeout: 180_000 }, async (t) => {
+  const server = await startTestserver();
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); await server.stop(); });
+  const { pagina: P, fouten } = await toestel(browser, server);
+  const { project, pakket } = await projectMetVoorbeelddata(P, 'Kaartproject');
+  // Alle rondes van het pakket op "gepland", rond vandaag, en de kaart alleen dit pakket in voortgangskleur.
+  const nu = new Date().toISOString().slice(0, 10);
+  const plus = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+  await P.evaluate(({ id, start, eind }) => new Promise((r) => {
+    const q = indexedDB.open('inspectie-app');
+    q.onsuccess = () => {
+      const st = q.result.transaction('werkpakketten', 'readwrite').objectStore('werkpakketten');
+      const g = st.get(id);
+      g.onsuccess = () => {
+        const p = g.result;
+        p.rondes = (p.rondes ?? [{ id: 'r1', nummer: 1, naam: 'Ronde 1', soort: 'werk' }]).map((x, n) => ({ ...x, status: 'gepland', start: n ? '' : start, eind: n ? '' : eind }));
+        st.put(p).onsuccess = () => r();
+      };
+    };
+  }), { id: pakket.id, start: nu, eind: plus(14) });
+  await P.evaluate((k) => localStorage.setItem(k.sleutel, JSON.stringify([{ id: 'kaart', breed: true, opties: { pakketten: [k.id], kleur: 'voortgang' } }])),
+    { sleutel: `inspectie-app:dashboard:${project.id}:opdrachtnemer`, id: pakket.id });
+  await P.goto(`${server.url}/#/objecten`);
+  await P.goto(`${server.url}/#/`);
+  await P.waitForSelector('[data-dashkaart]');
+  await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('[data-dashkaart]')?.leafletKaart)), { wat: 'kaart geladen' });
+  const kleuren = await wachtTot(async () => {
+    const k = await P.evaluate((ids) => {
+      const uit = [];
+      document.querySelector('[data-dashkaart]').leafletKaart.eachLayer((l) => { if (l.object && ids.includes(l.object.id)) l.eachLayer?.((x) => uit.push(x.options.fillColor ?? x.options.color)) ?? uit.push(l.options.fillColor); });
+      return uit;
+    }, pakket.objecten);
+    return k.length ? k : null;
+  }, { wat: 'objecten van het pakket op de kaart' });
+  const open = await P.evaluate(() => getComputedStyle(document.querySelector('[data-dashlegenda] span')).getPropertyValue('--k').trim());
+  const grijs = '#8a96a3';
+  assert.ok(!kleuren.includes(grijs), `geen grijze objecten: ${[...new Set(kleuren)]}`);
+  assert.ok(kleuren.includes(open), `objecten die nog niet gedaan zijn in de kleur "te doen" (${open}): ${[...new Set(kleuren)]}`);
+  if (FOTO) await P.screenshot({ path: `${FOTO}/dashkaart-gepland.png`, fullPage: true });
   assert.deepEqual(fouten, []);
 });

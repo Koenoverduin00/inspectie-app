@@ -3957,7 +3957,7 @@ async function dashboard() {
     // Per pakket alleen de actuele ronde (zoals op de mobiele kaart): in de gekozen periode de ronde die het dichtst bij
     // vandaag ligt; afgeronde rondes tellen mee, pakketten op afroep houden hun lopende afroepen.
     const actueel = new Map();
-    for (const x of kaartRondes(g)) actueel.set(x.pakket.id, [...(actueel.get(x.pakket.id) ?? []), x]);
+    for (const x of kaartRondes(g, g.pakketten, rondePeriode(), { metGepland: true })) actueel.set(x.pakket.id, [...(actueel.get(x.pakket.id) ?? []), x]);
     const rondeVgs = (p) => (actueel.get(p.id) ?? []).map((x) => ({ vg: x.voortgang, r: rondesVan(p).find((r) => r.id === x.pakket.rondeId), v: x.pakket }))
       .filter((x) => x.vg && x.r);
     const inPakket = (o, p) => (p.objecten ?? []).includes(o.id);
@@ -8799,10 +8799,11 @@ const inKaartBereik = (v, ik, bereik = kaartBereik()) => (bereik === 'alle' ? tr
  * Rondes voor de kaart en de locatiepagina: per werkpakket alleen de actuele ronde (in de gekozen periode, het dichtst bij vandaag).
  * Afgeronde rondes tellen mee, zodat werk dat dit jaar al gedaan is groen blijft; pakketten op afroep houden al hun lopende afroepen.
  */
-function kaartRondes(g, pakketten = g.pakketten, bereik = rondePeriode()) {
+function kaartRondes(g, pakketten = g.pakketten, bereik = rondePeriode(), { metGepland = false } = {}) {
   const uit = [];
   for (const p of pakketten) {
-    for (const r of rondesVan(p).filter((x) => x.status === 'actief' || (x.status === 'afgerond' && !isAfroep(p)))) {
+    // metGepland (dashboard): ook geplande rondes; die objecten zijn nog te doen (rood), niet grijs.
+    for (const r of rondesVan(p).filter((x) => x.status === 'actief' || (!isAfroep(p) && (x.status === 'afgerond' || (metGepland && x.status === 'gepland'))))) {
       const sleutel = `${p.id}:${r.id}`;
       uit.push({ pakket: g.views.get(sleutel), open: g.rondeVoortgang.get(sleutel).open, voortgang: g.rondeVoortgang.get(sleutel), afroep: isAfroep(p) });
     }
