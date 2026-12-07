@@ -1143,6 +1143,18 @@ uitvoerder, foto's en locatie) staan er altijd in, en per werksoort voeg je met 
 op telefoon en pc). **Vragen voor alle werkzaamheden** geldt voor elke werksoort. De medewerker krijgt automatisch het formulier van
 de werksoort uit het werkpakket. Werksoorten toevoegen, hernoemen, volgorde en "locatie intekenen" blijven op **Werksoorten**.
 
+## Standaardvragen per project (altijd bovenaan)
+
+Instellingen → **Standaardvragen** heeft drie tabbladen: **Werkzaamheden**, **Inspecties** en **Schouw**. Een vraag hier staat in
+élk formulier van die soort, altijd bovenaan het blok met extra vragen. Daaronder, na de tussenkop *Vragen bij dit formulier*,
+volgen de vragen van het formulier zelf: per werksoort (Werkformulieren) of per inspectietype (Inspectietypen).
+
+- Bij schouw & inspectie kies je per standaardvraag: *Inspecties en schouw*, *Alleen inspecties* of *Alleen schouw*.
+- Of een inspectietype een inspectie of een schouw is, stel je in bij het type (*Soort formulier*); standaard is een type met
+  "schouw" in de naam een schouw.
+- Technisch zijn standaardvragen de vragen zonder "alleen bij"; bestaande algemene vragen zijn dus automatisch standaardvragen
+  (bij inspecties voor inspecties én schouw). In de exports staan ze zoals elke andere vraag (één kolom per vraag).
+
 ## Soort inspectie en weer
 
 - **Soort inspectie** ligt vast in het formulier: die komt uit het werkpakket (de ronde), bij een incident is het

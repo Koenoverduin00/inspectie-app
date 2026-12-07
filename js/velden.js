@@ -77,10 +77,20 @@ export function voldoetAan(bron, waarde, verwacht) {
  * Velden voor een formulier, gefilterd op de gekozen soort (leeg 'alleenBij' = altijd) en, als de antwoorden
  * worden meegegeven, op voorwaarden ("alleen tonen als …"). Een veld waarvan het bronveld verborgen is, is ook verborgen.
  */
-export function zichtbareVelden(defs, formulier, soort = '', extra = null) {
+// Standaardvragen van het project: vragen zonder "alleen bij" staan in elk formulier van die soort, altijd bovenaan.
+// Bij schouw & inspectie kies je per standaardvraag of hij bij inspecties, bij schouw of bij beide hoort (voor).
+export const VOOR = { '': 'Inspecties en schouw', inspectie: 'Alleen inspecties', schouw: 'Alleen schouw' };
+export const GROEPEN = { werk: 'Werkzaamheden', inspectie: 'Inspecties', schouw: 'Schouw' };
+export const isStandaard = (d) => !(d?.alleenBij ?? []).length;
+/** Hoort een vraag bij een formulier van deze groep (inspectie of schouw)? Lege groep = niet filteren. */
+export const pastBijGroep = (d, groep) => !groep || d?.formulier !== 'inspectie' || !d?.voor || d.voor === groep;
+/** Standaardvragen eerst, daarna de vragen van het formulier zelf (volgorde verder ongewijzigd). */
+export const standaardEerst = (defs) => [...defs.filter(isStandaard), ...defs.filter((d) => !isStandaard(d))];
+
+export function zichtbareVelden(defs, formulier, soort = '', extra = null, { groep = '' } = {}) {
   // soort === null: niet op soort filteren (dat is al gebeurd).
-  const opSoort = (defs ?? []).filter((d) => d.formulier === formulier
-    && (soort === null || !d.alleenBij?.length || d.alleenBij.includes(soort)));
+  const opSoort = standaardEerst((defs ?? []).filter((d) => d.formulier === formulier
+    && (soort === null || !d.alleenBij?.length || d.alleenBij.includes(soort)) && pastBijGroep(d, groep)));
   if (!extra) return opSoort;
   const perId = new Map(opSoort.map((d) => [d.id, d]));
   const zichtbaar = new Map();
@@ -189,6 +199,8 @@ export function normaliseer(def) {
     verplicht: Boolean(def.verplicht), hulptekst: String(def.hulptekst ?? '').trim(),
     alleenBij: [...new Set(def.alleenBij ?? [])],
   };
+  // Standaardvraag bij schouw & inspectie: alleen inspecties, alleen schouw, of (leeg) beide.
+  if (d.formulier === 'inspectie' && !d.alleenBij.length && (def.voor === 'inspectie' || def.voor === 'schouw')) d.voor = def.voor;
   if (d.type === 'getal') Object.assign(d, { eenheid: String(def.eenheid ?? '').trim(), min: def.min ?? '', max: def.max ?? '' });
   if (d.type === 'keuze' || d.type === 'checklist' || d.type === 'meerkeuze') {
     d.opties = [...new Set((def.opties ?? []).map((o) => String(o).trim()).filter(Boolean))];

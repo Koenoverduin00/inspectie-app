@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zichtbareVelden, controleer, toonWaarde, isLeeg, extraFotoIds, normaliseer } from '../js/velden.js';
+import { zichtbareVelden, controleer, toonWaarde, isLeeg, extraFotoIds, normaliseer, isStandaard } from '../js/velden.js';
+import { groepVan, momentopname } from '../js/inspectietypen.js';
 
 const defs = [
   { id: 'm2', formulier: 'werk', label: 'Gemaaid', type: 'getal', eenheid: 'm²', min: 0, max: 5000, verplicht: true, alleenBij: ['Groenonderhoud'] },
@@ -12,14 +13,14 @@ const defs = [
 
 test('zichtbaarheid per formulier en soort', () => {
   assert.deepEqual(zichtbareVelden(defs, 'werk', 'Reparatie').map((d) => d.id), ['afval', 'vm']);
-  assert.deepEqual(zichtbareVelden(defs, 'werk', 'Groenonderhoud').map((d) => d.id), ['m2', 'afval', 'vm']);
+  assert.deepEqual(zichtbareVelden(defs, 'werk', 'Groenonderhoud').map((d) => d.id), ['afval', 'vm', 'm2'], 'standaardvragen van het project bovenaan');
   assert.deepEqual(zichtbareVelden(defs, 'inspectie').map((d) => d.id), ['chk', 'foto']);
   assert.deepEqual(zichtbareVelden(undefined, 'werk'), []);
 });
 
 test('verplicht en grenzen', () => {
   const werk = zichtbareVelden(defs, 'werk', 'Groenonderhoud');
-  assert.deepEqual(controleer(werk, {}), ['Gemaaid is verplicht', 'Verkeersmaatregel is verplicht']);
+  assert.deepEqual(controleer(werk, {}), ['Verkeersmaatregel is verplicht', 'Gemaaid is verplicht']);
   assert.deepEqual(controleer(werk, { m2: '6000', vm: false }), ['Gemaaid mag maximaal 5000 zijn']);
   assert.deepEqual(controleer(werk, { m2: '-1', vm: true }), ['Gemaaid moet minimaal 0 zijn']);
   assert.deepEqual(controleer(werk, { m2: 0, vm: false }), [], 'nul en "nee" zijn geldige antwoorden');
@@ -86,4 +87,28 @@ test('voorwaardelijke velden (alleen tonen als …)', () => {
   assert.deepEqual(zichtbareVelden(d, 'werk').map((x) => x.id).length, 5, 'zonder antwoorden: alle velden (beheer)');
   assert.deepEqual(controleer(zichtbareVelden(d, 'werk', '', { afv: false }), { afv: false }), [], 'verborgen verplicht veld telt niet');
   assert.deepEqual(normaliseer({ id: 'x', label: 'X', type: 'tekst', toonAls: { veld: 'afv', waarde: 'Ja' } }).toonAls, { veld: 'afv', waarde: 'Ja' });
+});
+
+test('Standaardvragen: bovenaan, en bij schouw & inspectie per groep', () => {
+  const v = [
+    { id: 'eigen', formulier: 'inspectie', label: 'Alleen bij Schouw', type: 'tekst', alleenBij: ['Schouw'] },
+    { id: 'beide', formulier: 'inspectie', label: 'Altijd', type: 'tekst' },
+    { id: 'insp', formulier: 'inspectie', label: 'Alleen inspecties', type: 'tekst', voor: 'inspectie' },
+    { id: 'sch', formulier: 'inspectie', label: 'Alleen schouw', type: 'tekst', voor: 'schouw' },
+  ];
+  assert.deepEqual(zichtbareVelden(v, 'inspectie', 'Schouw', null, { groep: 'schouw' }).map((d) => d.id), ['beide', 'sch', 'eigen']);
+  assert.deepEqual(zichtbareVelden(v, 'inspectie', 'Visuele inspectie', null, { groep: 'inspectie' }).map((d) => d.id), ['beide', 'insp']);
+  assert.deepEqual(zichtbareVelden(v, 'inspectie', 'Schouw').map((d) => d.id), ['beide', 'insp', 'sch', 'eigen'], 'zonder groep: niet filteren');
+  assert.equal(isStandaard(v[0]), false);
+  assert.equal(isStandaard(v[1]), true);
+  // "voor" alleen bij standaardvragen van schouw & inspectie
+  assert.equal(normaliseer({ ...v[3] }).voor, 'schouw');
+  assert.equal(normaliseer({ ...v[3], alleenBij: ['Schouw'] }).voor, undefined);
+  assert.equal(normaliseer({ ...v[3], formulier: 'werk' }).voor, undefined);
+  assert.equal(normaliseer({ ...v[1], voor: 'raar' }).voor, undefined);
+  // Groep van een inspectietype: zelf gekozen, anders "schouw" in de naam
+  assert.equal(groepVan({ naam: 'Voorjaarsschouw' }), 'schouw');
+  assert.equal(groepVan({ naam: 'Conditiemeting NEN 2767' }), 'inspectie');
+  assert.equal(groepVan({ naam: 'Schouw', groep: 'inspectie' }), 'inspectie');
+  assert.equal(momentopname({ naam: 'Schouw', methodiek: 'oordeel' }).groep, 'schouw');
 });

@@ -45,6 +45,46 @@ test('Werkformulieren per werksoort; soort inspectie vast; weer automatisch opge
   await P.waitForSelector('form [name=omschrijving]');
   await wachtTot(async () => /Gemaaide oppervlakte/.test(await P.textContent('#extra-blok')), { wat: 'eigen vraag in het werkformulier' });
 
+  // --- Standaardvragen van het project: altijd bovenaan, apart voor werkzaamheden, inspecties en schouw ---
+  const nieuweVraag = async (label) => {
+    await P.click('#nieuw');
+    await P.fill('#v-label', label);
+    await P.click('#veldform button[type=submit]');
+    await wachtTot(async () => (await lokaal(P, 'projecten')).find((p) => p.id === project.id)?.velden?.some((d) => d.label === label), { wat: `vraag ${label}` });
+  };
+  await P.goto(`${server.url}/#/standaardvragen`);
+  await P.waitForSelector('h1:has-text("Standaardvragen")');
+  assert.match(await P.textContent('.tabbalk .actief'), /Standaardvragen/);
+  assert.match(await P.textContent('.tabs .tab.actief'), /Werkzaamheden/);
+  assert.equal(await P.$('#v-voor'), null);
+  await nieuweVraag('Werkplek veilig ingericht');
+  await P.goto(`${server.url}/#/standaardvragen?formulier=inspectie&groep=schouw`);
+  await P.waitForSelector('.tabs .tab.actief:has-text("Schouw")');
+  await P.click('#nieuw');
+  assert.equal(await P.$eval('#v-voor', (s) => s.value), 'schouw', 'nieuwe vraag op het tabblad Schouw: alleen schouw');
+  assert.ok(await P.$eval('input[name=alleenBij]', (e) => e.closest('.veld').hidden), 'geen "alleen bij" bij standaardvragen');
+  await P.click('#annuleer');
+  await nieuweVraag('Schouwroute gevolgd');
+  await P.goto(`${server.url}/#/standaardvragen?formulier=inspectie&groep=inspectie`);
+  await P.waitForSelector('.tabs .tab.actief:has-text("Inspecties")');
+  await nieuweVraag('Inspectie-instructie gelezen');
+  const vragen = (await lokaal(P, 'projecten')).find((p) => p.id === project.id).velden;
+  assert.deepEqual(vragen.filter((d) => d.label !== 'Gemaaide oppervlakte').map((d) => [d.label, d.formulier, d.alleenBij.length, d.voor ?? '']),
+    [['Werkplek veilig ingericht', 'werk', 0, ''], ['Schouwroute gevolgd', 'inspectie', 0, 'schouw'], ['Inspectie-instructie gelezen', 'inspectie', 0, 'inspectie']]);
+  assert.doesNotMatch(await P.textContent('.veldlijst'), /Schouwroute/, 'schouwvraag niet op het tabblad Inspecties');
+  if (FOTO) await P.screenshot({ path: `${FOTO}/standaardvragen.png`, fullPage: true });
+  // Werkformulier: standaardvraag bovenaan, daarna de vragen van de werksoort
+  await P.goto(`${server.url}/#/werkzaamheden/nieuw?pakket=${pakket.id}&object=${pakket.objecten[0]}&ronde=${pakket.rondes[0].id}`);
+  await wachtTot(async () => /Gemaaide oppervlakte/.test(await P.textContent('#extra-blok')), { wat: 'werkvragen' });
+  const werkVolgorde = await P.$$eval('#extra-blok [data-extraveld]', (x) => x.map((e) => e.textContent.trim().split('\n')[0].trim()));
+  assert.deepEqual(werkVolgorde, ['Werkplek veilig ingericht', 'Vragen bij dit formulier', 'Gemaaide oppervlakte']);
+  if (FOTO) await P.screenshot({ path: `${FOTO}/werkformulier-standaardvragen.png`, fullPage: true });
+  // Schouw (uit het werkpakket): de schouwvraag wel, de inspectievraag niet
+  const schouwPakket = (await lokaal(P, 'werkpakketten')).find((p) => p.projectId === project.id && p.code === 'WP-DEMO-002');
+  await P.goto(`${server.url}/#/inspecties/nieuw?pakket=${schouwPakket.id}&object=${schouwPakket.objecten[0]}&ronde=${schouwPakket.rondes[0].id}`);
+  await wachtTot(async () => /Schouwroute gevolgd/.test(await P.textContent('#extra-blok')), { wat: 'schouwvraag in de schouw' });
+  assert.doesNotMatch(await P.textContent('#extra-blok'), /Inspectie-instructie/);
+
   // --- Inspectie: soort ligt vast, weer wordt automatisch opgehaald ---
   const vak = (await lokaal(P, 'objecten')).find((o) => o.projectId === project.id && o.code === 'GV-001');
   await P.goto(`${server.url}/#/inspecties/nieuw?calamiteit=1&object=${vak.id}`);
@@ -52,8 +92,10 @@ test('Werkformulieren per werksoort; soort inspectie vast; weer automatisch opge
   assert.equal(await P.$('select[name=soort]'), null, 'soort is geen keuzelijst meer');
   assert.equal(await P.$eval('input[name=soort]', (e) => e.value), 'Inspectie na incident / calamiteit');
   await wachtTot(async () => (await P.$eval('#f-weer', (s) => s.value)) === 'Regen', { wat: 'weer automatisch ingevuld' });
+  assert.match(await P.textContent('#extra-blok'), /Inspectie-instructie gelezen/);
+  assert.doesNotMatch(await P.textContent('#extra-blok'), /Schouwroute/, 'incident is een inspectie, geen schouw');
   assert.match(await P.textContent('#weer-bron'), /Automatisch opgehaald: 9 °C, wind 21 km\/u/);
-  assert.match(weerVragen[0], /latitude=52\.08&longitude=5\.13/, 'afgeronde positie van het object');
+  assert.match(weerVragen.at(-1), /latitude=52\.08&longitude=5\.13/, 'afgeronde positie van het object');
   if (FOTO) await P.screenshot({ path: `${FOTO}/inspectie-soort-weer.png` });
   // Zelf aanpassen kan nog
   await P.selectOption('#f-weer', 'Bewolkt');

@@ -73,6 +73,13 @@ export function methodiekVan(i) {
 
 /** Vraagt het formulier per bevinding naar een onderdeel en een gebrek? Standaard wel; per formulier uit te zetten. */
 export const vragenVan = (t) => ({ onderdeelAan: t?.onderdeelAan !== false, gebrekAan: t?.gebrekAan !== false });
+/**
+ * Is een inspectietype een inspectie of een schouw? (Bepaalt welke standaardvragen van het project erin staan.)
+ * Zelf in te stellen per type; anders: "schouw" in de naam = schouw.
+ */
+export const GROEPEN = { inspectie: 'Inspectie', schouw: 'Schouw' };
+export const groepVan = (t) => (GROEPEN[t?.groep] ? t.groep : /schouw/i.test(String(t?.naam ?? '')) ? 'schouw' : 'inspectie');
+
 export const vraagtOnderdeel = (t) => t?.onderdeelAan !== false;
 export const vraagtGebrek = (t) => t?.gebrekAan !== false;
 
@@ -80,7 +87,7 @@ export const vraagtGebrek = (t) => t?.gebrekAan !== false;
 export function momentopname(t) {
   if (!t) return null;
   const { id, naam, methodiek, schaal, onderdelen, gebreken, punten, oordeelRegel, overzichtsfotos, bron } = t;
-  return { id, naam, methodiek, schaal, onderdelen, gebreken, punten, oordeelRegel, overzichtsfotos: Boolean(overzichtsfotos), ...vragenVan(t),
+  return { id, naam, methodiek, groep: groepVan(t), schaal, onderdelen, gebreken, punten, oordeelRegel, overzichtsfotos: Boolean(overzichtsfotos), ...vragenVan(t),
     ...(t.nen ? { nen: nenVan(t) } : {}), versie: bron?.versie ?? null };
 }
 
@@ -150,7 +157,7 @@ export function controleer(t, { andereNamen = [] } = {}) {
   return {
     fouten,
     type: {
-      ...t, naam, methodiek, omschrijving: String(t?.omschrijving ?? '').trim(),
+      ...t, naam, methodiek, groep: groepVan({ ...t, naam }), omschrijving: String(t?.omschrijving ?? '').trim(),
       schaal: schaal.length ? schaal : STANDAARD_SCHAAL.map((x) => ({ ...x })),
       onderdelen: schoon(t?.onderdelen), gebreken: schoon(t?.gebreken), punten,
       oordeelRegel: t?.oordeelRegel === 'handmatig' ? 'handmatig' : 'slechtste',
