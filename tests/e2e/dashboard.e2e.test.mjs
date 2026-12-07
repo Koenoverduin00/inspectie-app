@@ -102,5 +102,13 @@ test('Dashboardkaart: objecten van een geplande ronde zijn te doen (rood), niet 
   assert.ok(!kleuren.includes(grijs), `geen grijze objecten: ${[...new Set(kleuren)]}`);
   assert.ok(kleuren.includes(open), `objecten die nog niet gedaan zijn in de kleur "te doen" (${open}): ${[...new Set(kleuren)]}`);
   if (FOTO) await P.screenshot({ path: `${FOTO}/dashkaart-gepland.png`, fullPage: true });
+  // Werkpakketpagina: popup op de kaart → venster met alle eigenschappen
+  await P.goto(`${server.url}/#/werkpakketten/${pakket.id}`);
+  await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('#pakketkaart')?.leafletKaart)), { wat: 'pakketkaart' });
+  await wachtTot(() => P.evaluate(() => { let ok = false; document.querySelector('#pakketkaart').leafletKaart.eachLayer((l) => { if (!ok && l.feature && l.openPopup) { l.openPopup(); ok = true; } }); return ok; }), { wat: 'popup open' });
+  await P.click('#pakketkaart [data-eigenschappen]');
+  await P.waitForSelector('dialog.eigenschappen[open]');
+  assert.match(await P.textContent('dialog.eigenschappen'), /Gegevens/);
+  assert.ok(await P.evaluate(() => document.querySelector('#pakketkaart').offsetHeight) >= 420);
   assert.deepEqual(fouten, []);
 });

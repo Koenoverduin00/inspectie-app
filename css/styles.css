@@ -441,7 +441,7 @@ body.modus-mobiel .toast { bottom: auto; top: calc(64px + env(safe-area-inset-to
 .samensteller select, .samensteller input { flex: 1 1 160px; }
 tr.gekozen td { background: color-mix(in srgb, var(--ok) 9%, transparent); }
 td input[type=checkbox] { width: 20px; height: 20px; min-height: 0; }
-#pakketkaart, #herstelkaart { height: 55vh; min-height: 320px; margin: 0; padding: 0; }
+#pakketkaart, #herstelkaart { height: 65vh; min-height: 420px; margin: 0; padding: 0; }
 #herstelkaart { height: 45vh; }
 .popupknoppen { display: flex; gap: .4rem; margin-top: .4rem; }
 .popupknoppen .knop { min-height: 34px; }
@@ -885,7 +885,7 @@ body.inlogscherm main#app { padding: 0; max-width: none; margin: 0; }
 .samenstel-kaartbalk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-bottom: .5rem; }
 .samenstel-kaartbalk .legenda { display: flex; flex-direction: row; gap: .75rem; flex-wrap: wrap; }
 .samenstel-kaartbalk small { color: var(--tekst-zacht); flex-basis: 100%; }
-.samenstelkaart { height: 380px; border: 1px solid var(--rand); border-radius: 8px; overflow: hidden; margin-bottom: .75rem; }
+.samenstelkaart { height: max(520px, 60vh); border: 1px solid var(--rand); border-radius: 8px; overflow: hidden; margin-bottom: .75rem; }
 .kaart-gebied, .kaart-gebied .leaflet-interactive { cursor: crosshair !important; }
 .objectenkaart { height: 60vh; min-height: 360px; margin: 0; padding: 0; overflow: hidden; }
 .objectzoek { align-items: center; }
@@ -2934,3 +2934,15 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .samenstel-kaartbalk .kaartkies { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; padding: .3rem .6rem; border-radius: 8px; }
 .samenstel-kaartbalk .kaartkies input { width: 18px; height: 18px; margin: 0; }
 .hoeveelhedenkaart > .vink { margin-bottom: .5rem; }
+
+.dialoog.eigenschappen { width: min(680px, calc(100vw - 16px)); max-height: calc(100dvh - 32px); padding: 1rem; }
+.dialoog.eigenschappen[open] { display: flex; flex-direction: column; }
+.eig-inhoud { overflow: auto; flex: 1; min-height: 0; }
+.eig-inhoud h3 { margin: .75rem 0 .35rem; font-size: 1rem; }
+.eig-tabel { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.eig-tabel th { text-align: left; font-weight: 600; color: var(--tekst-zacht); width: 38%; padding: .3rem .5rem .3rem 0; vertical-align: top; text-transform: none; letter-spacing: 0; }
+.eig-tabel td { padding: .3rem 0; word-break: break-word; }
+.eig-tabel tr + tr { border-top: 1px solid var(--rand); }
+.eig-zoek { width: 100%; margin-bottom: .4rem; }
+.eig-pakket { margin: 0 0 .25rem; }
+.eig-knoppen { margin-top: .75rem; justify-content: flex-end; }

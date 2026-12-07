@@ -3019,6 +3019,54 @@ function koppelObjectKeuze(root, objecten, { idVeld = 'f-object' } = {}) {
   });
 }
 
+/**
+ * Venster met alle eigenschappen van een object (vlak, lijn of punt): gegevens, decompositie, laatste oordeel en alle GIS-kenmerken.
+ * knoppen: [{ tekst, primair, actie }] – een actie sluit het venster.
+ */
+function toonEigenschappen(o, { laag = '', status = null, extra = '', knoppen = [] } = {}) {
+  if (!o) return;
+  const leeg = (v) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
+  const rij = (k, v, html = false) => (leeg(v) ? '' : `<tr><th>${esc(k)}</th><td>${html ? v : esc(v)}</td></tr>`);
+  const idx = decompIndex();
+  const knopen = idx ? D.knoopIdsVan(o).filter((id) => idx.perId.has(id)) : [];
+  const kenmerken = Object.entries(o.kenmerken ?? {}).filter(([, v]) => !leeg(v) && typeof v !== 'object');
+  const d = document.createElement('dialog');
+  d.className = 'dialoog eigenschappen';
+  d.innerHTML = `<div class="paginakop" style="margin:0 0 .5rem"><div><h2 style="margin:0">${esc(o.code || '')}${o.naam && o.naam !== o.code ? ` – ${esc(o.naam)}` : ''}</h2>
+      <small class="zacht">${[o.type, laag && `laag ${laag}`, o.geometrie ? geometrieInfo(o) : (o.lat ? 'Punt' : 'Geen locatie')].filter(Boolean).map(esc).join(' · ')}</small></div>
+      <button type="button" class="knop klein" data-weg aria-label="Sluiten">${I.kruis}</button></div>
+    ${extra}
+    <div class="eig-inhoud">
+      <h3>Gegevens</h3>
+      <table class="eig-tabel">${rij('Code', o.code)}${rij('Naam', o.naam)}${rij('Type', o.type)}${rij('Laag', laag)}${rij('Materiaal', o.materiaal)}${rij('Bouwjaar', o.bouwjaar)}
+        ${rij('Afmetingen', o.lengte || o.breedte ? `${o.lengte || '?'} × ${o.breedte || '?'} m` : '')}${rij('Beheerder', o.beheerder)}${rij('Locatie', o.locatie)}${rij('Status', o.status)}
+        ${rij('Geometrie', o.geometrie ? geometrieInfo(o) : '')}${rij('Coördinaten', o.lat && o.lng ? `${o.lat}, ${o.lng}` : '')}
+        ${rij('Inspectie-interval', Number(o.inspectieInterval) > 0 ? `${o.inspectieInterval} jaar` : '')}
+        ${status ? rij('Laatste oordeel', status.laatste ? `${oordeelLabel(status)} <small class="zacht">${datumNL(status.laatste.datum)}</small>` : 'Nog niet geïnspecteerd', true) : ''}
+        ${knopen.length ? rij('Decompositie', knopen.map((id) => `${niveauChip(idx.perId.get(id).niveau)} ${esc(D.padTekst(idx, id))}`).join('<br>'), true) : ''}
+        ${rij('Notities', o.notities)}</table>
+      <h3>GIS-kenmerken <small class="zacht">(${kenmerken.length})</small></h3>
+      ${kenmerken.length > 8 ? '<input type="search" data-eigzoek placeholder="Zoek in de kenmerken…" autocomplete="off" class="eig-zoek">' : ''}
+      ${kenmerken.length ? `<table class="eig-tabel" data-eigkenmerken>${kenmerken.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>` : '<p class="leeg">Geen GIS-kenmerken.</p>'}
+    </div>
+    <div class="knoppen eig-knoppen"><a class="knop" href="#/objecten/${esc(o.id)}">Object openen</a>
+      ${knoppen.map((k, n) => `<button type="button" class="knop${k.primair ? ' primair' : ''}" data-eigknop="${n}">${k.tekst}</button>`).join('')}</div>`;
+  document.body.append(d);
+  d.showModal();
+  const sluit = () => { d.close(); d.remove(); };
+  d.addEventListener('cancel', (e) => { e.preventDefault(); sluit(); });
+  d.addEventListener('click', (e) => {
+    if (e.target === d || e.target.closest('[data-weg]') || e.target.closest('a[href]')) { sluit(); return; }
+    const k = e.target.closest('[data-eigknop]');
+    if (k) { sluit(); knoppen[Number(k.dataset.eigknop)].actie(); }
+  });
+  d.querySelector('[data-eigzoek]')?.addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    d.querySelectorAll('[data-eigkenmerken] tr').forEach((r) => { r.hidden = Boolean(q) && !r.textContent.toLowerCase().includes(q); });
+  });
+  return d;
+}
+
 /** Keuzevenster met tabbladen Zoeken / Kaart / Decompositie; geeft het gekozen object-id of null. */
 async function kiesObject(objecten, { modus = 'zoek', huidig = '' } = {}) {
   const idx = decompIndex();
@@ -16449,8 +16497,16 @@ async function tekenPakketKaart(el, { pakket, objecten, statusVan, positie = nul
         : `<small>${st === 'gedaan' ? I.vink + ' Gedaan' : st === 'ingediend' ? `${I.wacht} Wacht op beoordeling` : I.overslaan + ' Overgeslagen'}</small>`;
     const grp = groepVoor(pakket, o.id);
     return `<strong>${esc(o.code)}</strong> – ${esc(o.naam)}${grp ? `<br><small class="groeplabel">${I.lagen} ${esc(GR.groepNaam(grp))} – samen afmelden</small>
-      <br><button type="button" class="linkknop" data-kaartgroep="${esc(o.id)}">${I.locatie} Toon alle bouwdelen van dit ${esc(GR.NIVEAU_KORT[grp.knoop.niveau])}</button>` : ''}<br>${knoppen}${mobiel ? '' : `<br><a href="#/objecten/${esc(o.id)}">Object openen</a>`}`;
+      <br><button type="button" class="linkknop" data-kaartgroep="${esc(o.id)}">${I.locatie} Toon alle bouwdelen van dit ${esc(GR.NIVEAU_KORT[grp.knoop.niveau])}</button>` : ''}<br>${knoppen}<button type="button" class="linkknop" data-eigenschappen="${esc(o.id)}">${I.lijst} Alle eigenschappen</button>${mobiel ? '' : `<br><a href="#/objecten/${esc(o.id)}">Object openen</a>`}`;
   };
+  // Popup → venster met alle eigenschappen van het vlak.
+  el.addEventListener('click', async (e) => {
+    const k = e.target.closest('[data-eigenschappen]');
+    if (!k) return;
+    const o = objectMap.get(k.dataset.eigenschappen);
+    const lagen = await inProject('lagen');
+    toonEigenschappen(o, { laag: lagen.find((l) => l.id === o?.laagId)?.naam ?? '' });
+  });
   const laag = L.geoJSON(fc, {
     style: (f) => statusStijl(statusVan(f.properties.id), f.geometry.type.includes('Point')),
     pointToLayer: (f, ll) => L.circleMarker(ll, statusStijl(statusVan(f.properties.id), true)),
@@ -17604,7 +17660,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       const n = k.toon(new Set(zichtbaar.map((o) => o.id)));
       k.herkleur();
       const zonder = zichtbaar.length - n;
-      $('#kaart-hint').textContent = `${n} op de kaart${zonder ? ` · ${zonder} zonder locatie (alleen in de lijst)` : ''} · ${$('#kaart-kiezen').checked ? 'klik op een object om het toe te voegen of eruit te halen' : 'klik op een object om het in de lijst te zien'}.`;
+      $('#kaart-hint').textContent = `${n} op de kaart${zonder ? ` · ${zonder} zonder locatie (alleen in de lijst)` : ''} · ${$('#kaart-kiezen').checked ? 'klik op een object om het toe te voegen of eruit te halen' : 'klik op een object voor alle eigenschappen'}.`;
     });
   };
   const kaartKlaar = tekenObjectenKaart($('#samenstelkaart'), {
@@ -17612,7 +17668,20 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     kleurVan: (o) => (gekozen.has(o.id) ? IN_PAKKET_KLEUR : NIET_GEKOZEN_KLEUR),
     opKlik: (o) => {
       // Kiezen via de kaart is een optie; standaard wijst een klik het object alleen aan (in de lijst).
-      if (!$('#kaart-kiezen').checked) { wijsAanInLijst(o); return; }
+      if (!$('#kaart-kiezen').checked) {
+        wijsAanInLijst(o);
+        const erin = gekozen.has(o.id);
+        toonEigenschappen(o, {
+          laag: laagNaam.get(o.laagId) ?? '', status: status.get(o.id),
+          extra: `<p class="eig-pakket">${erin ? `<span class="label-status afgerond">${I.vink} In dit werkpakket</span>` : '<span class="label-status">Niet in dit werkpakket</span>'}</p>`,
+          knoppen: [{ tekst: erin ? '− Uit het pakket halen' : '＋ Toevoegen aan pakket', primair: !erin, actie: () => {
+            if (erin) gekozen.delete(o.id); else gekozen.add(o.id);
+            formulierGewijzigd = true;
+            toon();
+          } }],
+        });
+        return;
+      }
       if (gekozen.has(o.id)) gekozen.delete(o.id); else gekozen.add(o.id);
       formulierGewijzigd = true;
       toon();

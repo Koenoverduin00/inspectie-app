@@ -1429,7 +1429,11 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
   staan, en of er objecten verborgen zijn door de andere filters; met **Op de kaart** zoom je opnieuw in, met **Wissen** haal je de keuze weg.
   In de lijst onderaan is elke code klikbaar (📍): de kaart zoomt naar dat object en markeert het; de regel blijft gemarkeerd. Objecten
   zonder locatie staan als *geen locatie* in de lijst.
-- **Klikken op de kaart** wijst een object standaard alleen aan (markering op de kaart, regel gemarkeerd in de lijst). Toevoegen of
+- **Klikken op de kaart** wijst een object standaard aan (markering op de kaart, regel gemarkeerd in de lijst) en opent een **venster met
+  alle eigenschappen** van het vlak: gegevens (code, naam, type, laag, materiaal, bouwjaar, afmetingen, beheerder, locatie, geometrie met
+  oppervlakte/lengte), laatste oordeel, de plek in de decompositie en álle GIS-kenmerken (met zoekveld bij veel kenmerken). Vanuit het
+  venster haal je het object uit het pakket of voeg je het toe. Ook op de werkpakketpagina staat in de popup van een object
+  *Alle eigenschappen*. De kaarten bij werkpakketten zijn hoger gemaakt. Toevoegen of
   verwijderen door te klikken is een optie: vink *Objecten aanklikken om toe te voegen of te verwijderen* aan boven de kaart. De knoppen
   *Gebied toevoegen* / *Gebied eruit* werken altijd.
 - **Werkpakket samenstellen met een filter (optioneel, SQL)**: bij *Objecten samenstellen* (nieuw werkpakket én bewerken) staat onder de gewone filters het blok

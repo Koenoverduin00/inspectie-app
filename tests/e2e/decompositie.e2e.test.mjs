@@ -247,7 +247,26 @@ test('Werkpakket samenstellen met een filter: voorwaarde bouwen met knoppen, op 
   assert.equal(await P.isChecked('#kaart-kiezen'), false, 'kiezen via de kaart staat standaard uit');
   await klikOpKaart('KW-001');
   await wachtTot(async () => /KW-001/.test(await P.textContent('#z-rijen tr.aangewezen')), { wat: 'KW-001 aangewezen in de lijst' });
+  // Venster met alle eigenschappen van het vlak
+  await P.waitForSelector('dialog.eigenschappen[open]');
+  const eig = await P.textContent('dialog.eigenschappen');
+  assert.match(eig, /KW-001/);
+  assert.match(eig, /In dit werkpakket/);
+  assert.match(eig, /GIS-kenmerken/);
+  assert.match(eig, /Decompositie/);
+  if (FOTO) await P.screenshot({ path: `${FOTO}/pakket-eigenschappen.png` });
+  await P.click('dialog.eigenschappen [data-weg]');
+  await P.waitForSelector('dialog.eigenschappen', { state: 'detached' });
   assert.match(await P.textContent('#teller'), /2 objecten in pakket/, 'klik veranderde niets aan het pakket');
+  assert.ok(await P.evaluate(() => document.querySelector('#samenstelkaart').offsetHeight) >= 520, 'kaart is hoger');
+  // Uit het venster: uit het pakket halen en weer toevoegen
+  await klikOpKaart('KW-001');
+  await P.click('dialog.eigenschappen [data-eigknop]');
+  await wachtTot(async () => /1 objecten in pakket/.test(await P.textContent('#teller')), { wat: 'KW-001 eruit via het venster' });
+  await klikOpKaart('KW-001');
+  assert.match(await P.textContent('dialog.eigenschappen'), /Niet in dit werkpakket/);
+  await P.click('dialog.eigenschappen [data-eigknop]');
+  await wachtTot(async () => /2 objecten in pakket/.test(await P.textContent('#teller')), { wat: 'KW-001 erin via het venster' });
   await P.check('#kaart-kiezen');
   await wachtTot(async () => /toe te voegen of eruit te halen/.test(await P.textContent('#kaart-hint')), { wat: 'hint kiezen' });
   await klikOpKaart('KW-001');
