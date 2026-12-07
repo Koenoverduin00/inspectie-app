@@ -17658,6 +17658,11 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
   // Rondes (taken): bestaande pakketten zonder rondes krijgen hun ene ronde expliciet.
   const rondes = rondesVan(p).map((r) => ({ ...r, ...(kopie ? { id: nieuwId(), status: 'gepland', start: '', eind: '' } : {}) }));
   if (!bron) Object.assign(rondes[0], { id: nieuwId(), naam: 'Ronde 1', soort: 'werk', werksoort: '', inspectiesoort: 'Schouw', start: '', eind: '', status: 'gepland' });
+  // Pakket op afroep zonder afroepen dat naar "Vooraf gepland" gaat: begin met één ronde in de soort van de afroepen.
+  if (!rondes.length) {
+    rondes.push({ id: nieuwId(), nummer: 1, naam: 'Ronde 1', soort: p.afroepSoort === 'inspectie' ? 'inspectie' : 'werk', werksoort: p.afroepSoort === 'inspectie' ? '' : p.afroepWerksoort ?? '',
+      inspectiesoort: p.afroepSoort === 'inspectie' ? p.afroepInspectiesoort || 'Schouw' : 'Schouw', start: '', eind: '', status: 'gepland', objectIds: null });
+  }
   if (q.get('nieuweRonde') && bron) {
     const laatste = rondes[rondes.length - 1];
     rondes.push({ ...laatste, id: nieuwId(), nummer: (Number(laatste.nummer) || rondes.length) + 1, naam: volgendeRondeNaam(laatste.naam), start: '', eind: '', status: 'gepland', duur: PL.duurVan(laatste) });
@@ -18402,6 +18407,9 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     const bestaandeCode = (await inProject('werkpakketten')).find((x) => x.code && x.code.toLowerCase() === code.toLowerCase() && x.id !== id);
     if (bestaandeCode) return melding(`Pakketcode ${code} is al in gebruik.`, 'fout');
     const afroep = form.elements.planning.value === 'afroep';
+    // Van vooraf gepland naar op afroep: de geplande rondes vervallen (registraties blijven bewaard).
+    const vervallen = afroep && id && !isAfroep(bron) ? (bron.rondes ?? []).filter((r) => r.start || r.status !== 'gepland') : [];
+    if (vervallen.length && !(await bevestig(`Op afroep heeft geen vaste rondes: ${vervallen.length === 1 ? 'de geplande ronde vervalt' : `de ${vervallen.length} geplande rondes vervallen`}. Registraties blijven bewaard. Doorgaan?`))) return;
     for (const r of afroep ? [] : rondes) {
       if (!String(r.naam ?? '').trim()) return melding(`Geef ronde R${r.nummer} een naam.`, 'fout');
       if (r.start && r.eind && r.eind < r.start) return melding(`Ronde R${r.nummer}: einddatum ligt vóór de start.`, 'fout');

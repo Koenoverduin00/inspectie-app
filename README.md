@@ -2499,4 +2499,8 @@ Je kunt filteren op status en zoeken. Met **Exporteren (CSV)** krijg je één re
 
 Alle rondes worden in één keer aangemaakt, met dezelfde soort als de laatste ronde. Bij maanden blijft de dag van de maand gelijk; bestaat die dag niet, dan wordt het de laatste dag van de maand. Is de laatste ronde nog niet ingepland, dan begint de reeks met die ronde. Een voorbeeld onder het venster laat de datums vooraf zien. Daarna kun je de datums in de planning nog verschuiven. Namen lopen door (*Schouw 3* → *Schouw 4*); een jaartal aan het eind telt niet als volgnummer (*Onderhoud 2026* → *Onderhoud 2026 – ronde 2*).
 
+**Planningswijze wisselen:**
+- **Van *Op afroep* naar *Vooraf gepland*:** het formulier begint met één ronde in de soort van de afroepen. Die kun je direct aanvullen met *＋ Ronde* of *Reeks inplannen*.
+- **Van *Vooraf gepland* naar *Op afroep*:** de app vraagt eerst om bevestiging, omdat de geplande rondes dan vervallen. Registraties blijven bewaard.
+
 Code: `js/gebrekhistorie.js` (historie, voortzetten, afmelden, export, `reeksInplannen`) met tests in `tests/gebrekhistorie.test.js` en `tests/e2e/gebrekhistorie.e2e.test.mjs`.

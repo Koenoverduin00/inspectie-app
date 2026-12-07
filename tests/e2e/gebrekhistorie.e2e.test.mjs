@@ -129,5 +129,30 @@ test('Schouw: reeks inplannen en gebrekenhistorie over rondes', { timeout: 300_0
   await P.fill('#rk-aantal', '2');
   await P.click('#rk-ok');
   await wachtTot(async () => (await lokaal(P, 'werkpakketten')).find((p) => p.id === werk.id).rondes.length === werk.rondes.length + 5, { wat: 'reeks vanuit de planning' });
+
+  // --- Planningswijze wisselen: gepland → op afroep (met bevestiging) → weer gepland, met een ronde om in te plannen ---
+  const groen = (await lokaal(P, 'werkpakketten')).find((p) => p.code === 'WP-DEMO-001');
+  await P.goto(`${server.url}/#/werkpakketten/${groen.id}/bewerken`);
+  await P.waitForSelector('#form');
+  await P.click('input[name=planning][value=afroep] + span');
+  await P.click('#form button[type=submit]');
+  await P.waitForSelector('dialog.appvraag');
+  assert.match(await P.textContent('dialog.appvraag'), /geplande rondes vervallen/);
+  await P.click('dialog.appvraag [data-av=ja]');
+  await wachtTot(async () => (await lokaal(P, 'werkpakketten')).find((p) => p.id === groen.id).planning === 'afroep', { wat: 'op afroep' });
+  await P.goto(`${server.url}/#/werkpakketten/${groen.id}/bewerken`);
+  await P.waitForSelector('#form.modus-afroep');
+  await P.click('input[name=planning][value=gepland] + span');
+  assert.equal(await P.$$eval('#rondes .ronde', (x) => x.length), 1, 'terug naar gepland: één ronde klaar');
+  await P.click('#reeks-inplannen');
+  await P.waitForSelector('dialog.reeksdialoog');
+  await P.fill('#rk-start', '2027-04-05');
+  await P.fill('#rk-aantal', '3');
+  await P.click('#rk-ok');
+  await wachtTot(async () => (await P.$$eval('#rondes .ronde', (x) => x.length)) === 3, { wat: 'drie rondes' });
+  await P.click('#form button[type=submit]');
+  await wachtTot(async () => { const x = (await lokaal(P, 'werkpakketten')).find((p) => p.id === groen.id); return x.planning === 'gepland' && x.rondes.length === 3; }, { wat: 'weer gepland met rondes' });
+  const groenNa = (await lokaal(P, 'werkpakketten')).find((p) => p.id === groen.id);
+  assert.deepEqual(groenNa.rondes.map((r) => [r.naam, r.start, r.soort]), [['Ronde 1', '2027-04-05', 'werk'], ['Ronde 2', '2027-05-03', 'werk'], ['Ronde 3', '2027-05-31', 'werk']]);
   assert.deepEqual(fouten, []);
 });
