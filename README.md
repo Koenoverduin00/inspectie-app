@@ -839,6 +839,14 @@ De lijst op de objectenpagina toont standaard **100 regels per pagina**, met kno
     tabel zijwaarts.
 - **CSV exporteren** bevat nu ook alle GIS-kolommen.
 
+## Kilometrering vaarwegen en snelwegen op de kaarten
+
+Op alle kaarten staan vanaf zoomniveau 14 (ongeveer schaal 1:35.000 en dichterbij) de **kilometerraaien van de vaarwegen**
+(bijv. *35,0*) en de **hectometerpaaltjes langs de rijkswegen** (bijv. *796*). Bron: Nationaal Wegenbestand van Rijkswaterstaat via PDOK
+(`nwbvaarwegen` laag *kmmarkeringen* en `nwbwegen` laag *hectopunten*). De labels hebben een witte gloed zodat ze op de luchtfoto
+leesbaar zijn; ze liggen boven de objecten maar klikken gaat door naar het object eronder. In het kaartpaneel (knop lagen, rechtsboven)
+zet je *Kilometrering vaarwegen* en *Hectometrering snelwegen* los aan of uit; de keuze wordt per apparaat onthouden (standaard aan).
+
 ## Objecten zoeken en de kaart in werkpakketten en inspecties
 
 - **Zoeken** werkt op code, naam, type, locatie én GIS-kenmerken, met meerdere woorden tegelijk (bijv. `gazon noord`).

@@ -12828,6 +12828,24 @@ for (const a of Object.values(ACHTERGRONDEN)) a.voorbeeld ??= vb(a.url, 15, 1682
 const KADASTER = { url: `${PDOK}/kadaster/kadastralekaart/wmts/v5_0/Kadastralekaart/EPSG:3857/{z}/{x}/{y}.png`,
   opties: { minZoom: 17, maxZoom: 22, maxNativeZoom: 20, attribution: PDOK_ATTR('Kadastrale kaart') + ' / Kadaster', className: 'kadasterlaag' } };
 
+// Kilometrering van Rijkswaterstaat (NWB): kilometerraaien langs de vaarwegen en hectometerpaaltjes langs de rijkswegen.
+// Pas zichtbaar vanaf zoomniveau 14 (de dienst tekent tot schaal 1:50.000). Per apparaat aan/uit te zetten; standaard aan.
+const KILOMETRERING = {
+  vaarwegen: { naam: 'Kilometrering vaarwegen', url: `${PDOK}/rws/nwbvaarwegen/wms/v1_0`, laag: 'kmmarkeringen', stijl: 'kmmarkeringen_met_labels', bron: 'NWB Vaarwegen' },
+  wegen: { naam: 'Hectometrering snelwegen', url: `${PDOK}/rws/nwbwegen/wms/v1_0`, laag: 'hectopunten', stijl: '', bron: 'NWB Wegen' },
+};
+const KM_MIN_ZOOM = 14;
+function maakKilometrering(L, map, id) {
+  if (!map.getPane('kilometrering')) {
+    const pane = map.createPane('kilometrering');
+    pane.style.zIndex = 420; // boven de objecten, onder labels en popups
+    pane.style.pointerEvents = 'none';
+  }
+  const k = KILOMETRERING[id];
+  return L.tileLayer.wms(k.url, { layers: k.laag, styles: k.stijl, format: 'image/png', transparent: true, version: '1.3.0', pane: 'kilometrering',
+    minZoom: KM_MIN_ZOOM, maxZoom: 22, className: `kmlaag kmlaag-${id}`, attribution: `${PDOK_ATTR(k.bron)} / Rijkswaterstaat` });
+}
+
 function maakAchtergrond(L, a) {
   const laag = L.tileLayer(a.url, { ...a.opties, className: 'achtergrondlaag' });
   return a.onder ? L.layerGroup([laag, L.tileLayer(a.onder.url, { ...a.opties, ...a.onder.opties, minZoom: 0, className: 'achtergrondlaag' })]) : laag;
@@ -12849,6 +12867,9 @@ function voegAchtergrondToe(L, map, { ingewonnen = false } = {}) {
   const kadaster = L.tileLayer(KADASTER.url, KADASTER.opties);
   let metKadaster = instelling.lees('kadaster') === '1';
   if (metKadaster) kadaster.addTo(map);
+  const kmLagen = Object.fromEntries(Object.keys(KILOMETRERING).map((id) => [id, maakKilometrering(L, map, id)]));
+  const kmAan = (id) => instelling.lees(`km:${id}`, '1') !== '0';
+  for (const id of Object.keys(kmLagen)) if (kmAan(id)) kmLagen[id].addTo(map);
   let huidig = keuze;
   lagen[huidig].addTo(map);
   const KaartKeuze = L.Control.extend({
@@ -12859,6 +12880,7 @@ function voegAchtergrondToe(L, map, { ingewonnen = false } = {}) {
         <div class="kaartkeuze-paneel" hidden role="dialog" aria-label="Achtergrondkaart">
           <div class="kaartkeuze-opties" role="radiogroup" aria-label="Achtergrond">${Object.entries(ACHTERGRONDEN).map(([id, a]) => `<button type="button" role="radio" data-ak="${id}" aria-checked="${id === huidig}" class="${id === huidig ? 'actief' : ''}" title="${esc(a.naam)}"><i class="kk-voorbeeld kk-${id}" style="background-image:url('${esc(a.voorbeeld)}')"></i><span>${esc(a.kort ?? a.naam)}</span></button>`).join('')}</div>
           <label class="kaartkeuze-extra"><input type="checkbox" data-kadaster ${metKadaster ? 'checked' : ''}><span>Perceelgrenzen (Kadaster) <small>zichtbaar bij inzoomen</small></span></label>
+          ${Object.entries(KILOMETRERING).map(([id, k]) => `<label class="kaartkeuze-extra"><input type="checkbox" data-km="${id}" ${kmAan(id) ? 'checked' : ''}><span>${esc(k.naam)} <small>Rijkswaterstaat · zichtbaar bij inzoomen</small></span></label>`).join('')}
           <label class="kaartkeuze-sterkte"><span>Sterkte</span><input type="range" min="10" max="100" step="10" value="${helderheid}" aria-label="Sterkte achtergrond"><output>${helderheid}%</output></label>
           ${ingewonnen ? `<div class="kaartkeuze-ingewonnen"><b>Eerder ingewonnen</b>
             <label><input type="checkbox" data-iw="vormen"><i class="iw-teken iw-vorm"></i><span>Punten, lijnen en vlakken uit andere registraties <small data-iwn="vormen"></small></span></label>
@@ -12884,6 +12906,11 @@ function voegAchtergrondToe(L, map, { ingewonnen = false } = {}) {
         instelling.schrijf('achtergrond', huidig);
         div.querySelectorAll('[data-ak]').forEach((x) => { const aan = x.dataset.ak === huidig; x.classList.toggle('actief', aan); x.setAttribute('aria-checked', String(aan)); });
       });
+      div.querySelectorAll('[data-km]').forEach((x) => x.addEventListener('change', () => {
+        const id = x.dataset.km;
+        instelling.schrijf(`km:${id}`, x.checked ? '1' : '0');
+        if (x.checked) kmLagen[id].addTo(map); else map.removeLayer(kmLagen[id]);
+      }));
       div.querySelector('[data-kadaster]').addEventListener('change', (e) => {
         metKadaster = e.target.checked;
         instelling.schrijf('kadaster', metKadaster ? '1' : '0');

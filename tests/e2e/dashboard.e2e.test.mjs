@@ -112,3 +112,35 @@ test('Dashboardkaart: objecten van een geplande ronde zijn te doen (rood), niet 
   assert.ok(await P.evaluate(() => document.querySelector('#pakketkaart').offsetHeight) >= 420);
   assert.deepEqual(fouten, []);
 });
+
+test('Kaarten: kilometrering van vaarwegen en snelwegen (RWS) vanaf zoomniveau 14, aan/uit te zetten', { timeout: 180_000 }, async (t) => {
+  const server = await startTestserver();
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); await server.stop(); });
+  const { pagina: P } = await toestel(browser, server);
+  const { project } = await projectMetVoorbeelddata(P, 'Kilometerproject');
+  await P.evaluate((k) => localStorage.setItem(k, JSON.stringify([{ id: 'kaart', breed: true }])), `inspectie-app:dashboard:${project.id}:opdrachtnemer`);
+  await P.goto(`${server.url}/#/objecten`);
+  await P.goto(`${server.url}/#/`);
+  await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('[data-dashkaart]')?.leafletKaart)), { wat: 'kaart' });
+  const kaart = (zoom, ll) => P.evaluate(([z, [lat, lng]]) => document.querySelector('[data-dashkaart]').leafletKaart.setView([lat, lng], z, { animate: false }), [zoom, ll]);
+  const tegels = (id) => P.$$eval(`[data-dashkaart] .kmlaag-${id} img`, (x) => x.map((i) => i.src));
+  // Uitgezoomd: niets
+  await kaart(11, [52.07, 5.13]);
+  await P.waitForTimeout(500);
+  assert.equal((await tegels('wegen')).length, 0, 'niet zichtbaar bij uitzoomen');
+  // A27 bij Utrecht en het Amsterdam-Rijnkanaal: ingezoomd wel
+  await kaart(15, [52.083, 5.149]);
+  await wachtTot(async () => (await tegels('wegen')).length > 0 && (await tegels('vaarwegen')).length > 0, { wat: 'kilometrering geladen' });
+  assert.ok((await tegels('wegen')).every((u) => /nwbwegen.*hectopunten/.test(u)));
+  assert.ok((await tegels('vaarwegen')).every((u) => /nwbvaarwegen.*kmmarkeringen/.test(u)));
+  await P.waitForTimeout(2500);
+  if (FOTO) await (await P.$('[data-dashkaart]')).screenshot({ path: `${FOTO}/kilometrering.png` });
+  if (FOTO) { await kaart(15, [52.096, 5.072]); await P.waitForTimeout(3000); await (await P.$('[data-dashkaart]')).screenshot({ path: `${FOTO}/kilometrering-vaarweg.png` }); }
+  // Uitzetten in het kaartpaneel (per apparaat onthouden)
+  await P.click('[data-dashkaart] .kaartkeuze-knop');
+  await P.uncheck('[data-dashkaart] [data-km=wegen]');
+  await wachtTot(async () => (await tegels('wegen')).length === 0, { wat: 'snelwegen uit' });
+  assert.ok((await tegels('vaarwegen')).length > 0, 'vaarwegen blijven aan');
+  assert.equal(await P.evaluate(() => localStorage.getItem('inspectie-app:km:wegen')), '0');
+});

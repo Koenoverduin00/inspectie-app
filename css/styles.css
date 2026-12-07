@@ -2968,3 +2968,5 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .leaflet-tooltip.intekenlabel { background: #e6007e; color: #fff; border: 2px solid #fff; border-radius: 999px; padding: .15rem .55rem; font-weight: 700; font-size: .8rem; box-shadow: 0 2px 6px rgba(0,0,0,.35); white-space: nowrap; }
 .leaflet-tooltip.intekenlabel::before { display: none; }
 .leaflet-tooltip.intekenlabel svg { width: 13px; height: 13px; vertical-align: -2px; }
+/* Kilometrering (RWS): witte gloed zodat de kleine labels leesbaar zijn op de luchtfoto */
+.kmlaag { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #fff); }
