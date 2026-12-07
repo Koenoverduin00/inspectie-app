@@ -80,3 +80,52 @@ test('onderdelen en gebreken uit een tabel met twee kolommen', () => {
   assert.deepEqual(TY.lijstenUitTabel([['Rijbaan', 'Rafeling']]), { onderdelen: ['Rijbaan'], gebreken: ['Rafeling'] });
   assert.deepEqual(TY.samenvoegen(['Rijbaan'], ['RIJBAAN', ' Berm ', '']), ['Rijbaan', 'Berm']);
 });
+
+test('NEN 2767: gebrekenlijst inlezen met kopregel en ernst', () => {
+  const l = TY.gebrekenlijstUitTabel([
+    ['Gebrekenlijst opdrachtgever'], [],
+    ['Code', 'Bouwdeel', 'Gebrek', 'Ernst'],
+    ['B1', 'Beton', 'Scheurvorming', 'Serieus'],
+    ['B2', 'Beton', 'Wapeningscorrosie', 3],
+    ['B2', 'Beton', 'wapeningscorrosie', 3], // dubbel
+    ['', '', 'Vervuiling', 'G'],
+    ['', 'Staal', 'Corrosie', 'onbekend'],
+  ]);
+  assert.deepEqual(l.map((x) => [x.code, x.bouwdeel, x.gebrek, x.ernst]), [
+    ['B1', 'Beton', 'Scheurvorming', 'serieus'], ['B2', 'Beton', 'Wapeningscorrosie', 'ernstig'],
+    ['', '', 'Vervuiling', 'gering'], ['', 'Staal', 'Corrosie', ''],
+  ]);
+  // Zonder kopregel: A = bouwdeel, B = gebrek, C = ernst
+  assert.deepEqual(TY.gebrekenlijstUitTabel([['Hout', 'Houtrot', 'ernstig']]), [{ code: '', bouwdeel: 'Hout', gebrek: 'Houtrot', ernst: 'ernstig' }]);
+  assert.equal(TY.ernstUit('Ernstig'), 'ernstig');
+  assert.equal(TY.ernstUit(''), '');
+});
+
+test('NEN 2767: gebreken per bouwdeel met vaste ernst', () => {
+  const t = { methodiek: 'nen', nen: { gebrekenlijst: [
+    { bouwdeel: 'Beton', gebrek: 'Scheurvorming', ernst: 'serieus' }, { bouwdeel: 'Staal', gebrek: 'Corrosie', ernst: 'ernstig' },
+    { bouwdeel: '', gebrek: 'Vervuiling', ernst: 'gering' }] } };
+  assert.deepEqual(TY.nenGebreken(t, 'beton').map((x) => x.gebrek), ['Scheurvorming', 'Vervuiling']);
+  assert.deepEqual(TY.nenGebreken(t, '').map((x) => x.gebrek), ['Scheurvorming', 'Corrosie', 'Vervuiling']);
+  assert.deepEqual(TY.nenGebreken(t, 'Hout').map((x) => x.gebrek), ['Scheurvorming', 'Corrosie', 'Vervuiling'], 'onbekend bouwdeel: hele lijst');
+  assert.equal(TY.nenErnst(t, 'Staal', 'corrosie'), 'ernstig');
+  assert.equal(TY.nenErnst(t, 'Staal', 'Iets anders'), '');
+  assert.deepEqual(TY.nenBouwdelen(t), ['Beton', 'Staal']);
+  // Zonder lijst: de eigen gebreken van het type of de standaardlijst, ernst zelf kiezen
+  assert.deepEqual(TY.nenGebreken({ methodiek: 'nen' }, 'x', ['A', 'B']), [{ gebrek: 'A', ernst: '', code: '' }, { gebrek: 'B', ernst: '', code: '' }]);
+  assert.deepEqual(TY.nenBouwdelen({ methodiek: 'nen' }, { standaard: ['Landhoofd'] }), ['Landhoofd']);
+});
+
+test('NEN 2767: bouwdeel uit een kolom van de GIS-objecten', () => {
+  const t = { methodiek: 'nen', nen: { bouwdeelBron: 'gis', bouwdeelKolom: 'BOUWDEEL' } };
+  const objecten = [{ kenmerken: { bouwdeel: 'Kademuur' } }, { kenmerken: { Bouwdeel: 'Brugdek', x: 1 } }, { kenmerken: { BOUWDEEL: 'Kademuur' } }, { kenmerken: {} }];
+  assert.deepEqual(TY.nenBouwdelen(t, { object: objecten[0], objecten }), ['Kademuur', 'Brugdek'], 'eigen waarde eerst');
+  assert.equal(TY.nenStandaardBouwdeel(t, objecten[1]), 'Brugdek');
+  assert.equal(TY.nenStandaardBouwdeel({ methodiek: 'nen' }, objecten[1]), '');
+  assert.deepEqual(TY.gisKolommen(objecten), ['bouwdeel', 'x']);
+  // Opslaan: instellingen gaan mee in het type en de momentopname bij de inspectie
+  const { type } = TY.controleer({ naam: 'NEN', methodiek: 'nen', nen: { bouwdeelBron: 'gis', bouwdeelKolom: ' BOUWDEEL ', gebrekenlijst: [{ gebrek: ' Rot ', ernst: 'E' }] } });
+  assert.deepEqual(type.nen, { bouwdeelBron: 'gis', bouwdeelKolom: 'BOUWDEEL', gebrekenlijst: [{ code: '', bouwdeel: '', gebrek: 'Rot', ernst: 'ernstig' }] });
+  assert.deepEqual(TY.momentopname(type).nen, type.nen);
+  assert.equal(TY.nenVan({ nen: { bouwdeelBron: 'raar' } }).bouwdeelBron, 'decompositie');
+});

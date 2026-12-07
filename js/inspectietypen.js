@@ -80,7 +80,8 @@ export const vraagtGebrek = (t) => t?.gebrekAan !== false;
 export function momentopname(t) {
   if (!t) return null;
   const { id, naam, methodiek, schaal, onderdelen, gebreken, punten, oordeelRegel, overzichtsfotos, bron } = t;
-  return { id, naam, methodiek, schaal, onderdelen, gebreken, punten, oordeelRegel, overzichtsfotos: Boolean(overzichtsfotos), ...vragenVan(t), versie: bron?.versie ?? null };
+  return { id, naam, methodiek, schaal, onderdelen, gebreken, punten, oordeelRegel, overzichtsfotos: Boolean(overzichtsfotos), ...vragenVan(t),
+    ...(t.nen ? { nen: nenVan(t) } : {}), versie: bron?.versie ?? null };
 }
 
 const schaalVan = (i) => (i?.type?.schaal?.length ? i.type.schaal : STANDAARD_SCHAAL);
@@ -157,6 +158,7 @@ export function controleer(t, { andereNamen = [] } = {}) {
       overzichtsfotos: Boolean(t?.overzichtsfotos),
       // Onderdeel en gebrek per bevinding: standaard gevraagd, per formulier uit te zetten.
       ...vragenVan(t),
+      ...(methodiek === 'nen' || t?.nen ? { nen: nenVan(t) } : {}),
     },
   };
 }
@@ -265,4 +267,138 @@ export function samenvoegen(lijst, erbij) {
     if (n && !gezien.has(n.toLowerCase())) { gezien.add(n.toLowerCase()); uit.push(n); }
   }
   return uit;
+}
+
+// ---------------------------------------------------------------------------
+// NEN 2767: waar komt het bouwdeel per gebrek vandaan, en welke gebreken (met vaste ernst) horen erbij.
+// NEN 2767-4 legt per bouwdeel/materiaal vast welke gebreken er zijn en hoe ernstig die zijn (gering, serieus, ernstig).
+// Die lijsten zijn van NEN (auteursrecht); de opdrachtgever of het bedrijf leest ze hier in uit Excel of CSV.
+// ---------------------------------------------------------------------------
+export const BOUWDEEL_BRONNEN = {
+  decompositie: { label: 'Decompositie', uitleg: 'De bouwdelen uit de decompositie die bij het object horen (per bouwdeel een conditie). Heeft het object geen decompositie, dan de lijst hieronder.' },
+  gis: { label: 'Kolom uit het GIS-bestand', uitleg: 'De waarden uit een kolom van de GIS-objecten (bijv. "bouwdeel" of "type"). Bij een nieuw gebrek staat de waarde van het object al ingevuld.' },
+  lijst: { label: 'Gebrekenlijst', uitleg: 'De bouwdelen uit de ingelezen gebrekenlijst hieronder (zonder lijst: een algemene lijst).' },
+};
+
+const gelijk = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+
+/** Ernst uit tekst of getal: gering/serieus/ernstig, G/S/E of 1/2/3. Onbekend = ''. */
+export function ernstUit(x) {
+  const v = String(x ?? '').trim().toLowerCase();
+  if (!v) return '';
+  if (/^(1|g|gering)/.test(v)) return 'gering';
+  if (/^(2|s|serieus)/.test(v)) return 'serieus';
+  if (/^(3|e|ernstig)/.test(v)) return 'ernstig';
+  return '';
+}
+
+function schoneGebrekenlijst(lijst) {
+  const gezien = new Set();
+  const uit = [];
+  for (const x of lijst ?? []) {
+    const gebrek = String(x?.gebrek ?? '').trim();
+    if (!gebrek) continue;
+    const r = { code: String(x?.code ?? '').trim(), bouwdeel: String(x?.bouwdeel ?? '').trim(), gebrek, ernst: ernstUit(x?.ernst) };
+    const k = `${r.bouwdeel.toLowerCase()}|${gebrek.toLowerCase()}`;
+    if (gezien.has(k)) continue;
+    gezien.add(k);
+    uit.push(r);
+  }
+  return uit;
+}
+
+/** NEN-instellingen van een type, altijd compleet. */
+export function nenVan(t) {
+  const n = t?.nen ?? {};
+  return {
+    bouwdeelBron: BOUWDEEL_BRONNEN[n.bouwdeelBron] ? n.bouwdeelBron : 'decompositie',
+    bouwdeelKolom: String(n.bouwdeelKolom ?? '').trim(),
+    gebrekenlijst: schoneGebrekenlijst(n.gebrekenlijst),
+  };
+}
+
+/**
+ * Gebrekenlijst uit een tabel (Excel/CSV). Kolommen op kopregel: Code, Bouwdeel (of Element/Onderdeel/Materiaal), Gebrek, Ernst.
+ * Zonder herkenbare kopregel: A = bouwdeel, B = gebrek, C = ernst.
+ * @param {any[][]} regels
+ * @returns {{ code: string, bouwdeel: string, gebrek: string, ernst: string }[]}
+ */
+export function gebrekenlijstUitTabel(regels) {
+  const rijen = (regels ?? []).map((r) => (r ?? []).map(celTekst));
+  // Kopregel: minstens twee gevulde cellen, waarvan één de gebrekkolom (een titel als "Gebrekenlijst …" telt niet).
+  const kopNr = rijen.findIndex((r) => r.filter(Boolean).length >= 2 && r.some((c) => /gebrek/i.test(c) && !/code|ernst/i.test(c)));
+  let kol = { bouwdeel: 0, gebrek: 1, ernst: 2, code: -1 };
+  let start = 0;
+  if (kopNr >= 0 && kopNr < 10) {
+    const kop = rijen[kopNr];
+    const zoek = (re, niet = /$^/) => kop.findIndex((c) => re.test(c) && !niet.test(c));
+    kol = {
+      gebrek: zoek(/gebrek/i, /code|ernst|nummer/i),
+      bouwdeel: zoek(/bouwdeel|element|onderdeel|materiaal/i, /code/i),
+      ernst: zoek(/ernst/i),
+      code: zoek(/code|^nr\.?$|nummer/i),
+    };
+    start = kopNr + 1;
+  }
+  const cel = (r, i) => (i >= 0 ? r[i] ?? '' : '');
+  return schoneGebrekenlijst(rijen.slice(start).map((r) => ({
+    code: cel(r, kol.code), bouwdeel: cel(r, kol.bouwdeel), gebrek: cel(r, kol.gebrek), ernst: cel(r, kol.ernst),
+  })));
+}
+
+const kenmerkVan = (o, kolom) => {
+  if (!o?.kenmerken || !kolom) return '';
+  const k = Object.keys(o.kenmerken).find((x) => gelijk(x, kolom));
+  const v = k == null ? '' : o.kenmerken[k];
+  return v == null ? '' : String(v).trim();
+};
+
+/** Kolomnamen van de GIS-kenmerken (voor de keuze van de bouwdeelkolom), op naam gesorteerd. */
+export function gisKolommen(objecten) {
+  const namen = new Map();
+  for (const o of objecten ?? []) for (const k of Object.keys(o?.kenmerken ?? {})) if (!namen.has(k.toLowerCase())) namen.set(k.toLowerCase(), k);
+  return [...namen.values()].sort((a, b) => a.localeCompare(b, 'nl'));
+}
+
+/**
+ * Keuzelijst van bouwdelen voor een gebrek (als er niet per decompositie-bouwdeel wordt gescoord).
+ * @param {object} t inspectietype
+ * @param {{ object?: object, objecten?: object[], standaard?: string[] }} o
+ */
+export function nenBouwdelen(t, { object = null, objecten = [], standaard = [] } = {}) {
+  const n = nenVan(t);
+  if (n.bouwdeelBron === 'gis' && n.bouwdeelKolom) {
+    const eigen = kenmerkVan(object, n.bouwdeelKolom);
+    const alle = samenvoegen([], (objecten ?? []).map((o) => kenmerkVan(o, n.bouwdeelKolom))).sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
+    return samenvoegen(eigen ? [eigen] : [], alle);
+  }
+  const uitLijst = samenvoegen([], n.gebrekenlijst.map((x) => x.bouwdeel));
+  if (uitLijst.length) return uitLijst;
+  return t?.onderdelen?.length ? [...t.onderdelen] : [...standaard];
+}
+
+/** Het bouwdeel dat bij een nieuw gebrek alvast wordt ingevuld (de GIS-waarde van het object), anders ''. */
+export function nenStandaardBouwdeel(t, object) {
+  const n = nenVan(t);
+  return n.bouwdeelBron === 'gis' ? kenmerkVan(object, n.bouwdeelKolom) : '';
+}
+
+/**
+ * Gebreken om uit te kiezen bij een bouwdeel, met de ernst uit de gebrekenlijst ('' = zelf kiezen).
+ * Eerst de gebreken van dat bouwdeel, dan de algemene (zonder bouwdeel). Geen treffer: de hele lijst.
+ * @returns {{ gebrek: string, ernst: string, code: string }[]}
+ */
+export function nenGebreken(t, bouwdeel, standaard = []) {
+  const lijst = nenVan(t).gebrekenlijst;
+  if (!lijst.length) return (t?.gebreken?.length ? t.gebreken : standaard).map((gebrek) => ({ gebrek, ernst: '', code: '' }));
+  const eigen = bouwdeel ? lijst.filter((x) => x.bouwdeel && gelijk(x.bouwdeel, bouwdeel)) : [];
+  const algemeen = lijst.filter((x) => !x.bouwdeel);
+  const keuze = eigen.length ? [...eigen, ...algemeen] : lijst;
+  const gezien = new Set();
+  return keuze.filter((x) => (gezien.has(x.gebrek.toLowerCase()) ? false : gezien.add(x.gebrek.toLowerCase()))).map(({ gebrek, ernst, code }) => ({ gebrek, ernst, code }));
+}
+
+/** Ernst die de gebrekenlijst voorschrijft voor dit gebrek (bij dit bouwdeel), anders ''. */
+export function nenErnst(t, bouwdeel, gebrek) {
+  return nenGebreken(t, bouwdeel).find((x) => gelijk(x.gebrek, gebrek))?.ernst ?? '';
 }

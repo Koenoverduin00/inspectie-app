@@ -2473,6 +2473,11 @@ async function inspectietypeEditor(id, { bibliotheek = false } = {}) {
   const terug = bibliotheek ? '#/bibliotheek' : '#/inspectietypen';
   const typeVelden = bibliotheek ? (item?.velden ?? []) : TY.veldenVanType(project.velden, t.naam);
   const naamVast = Boolean(t.standaard);
+  // NEN 2767: bron van het bouwdeel (decompositie, GIS-kolom of lijst) en de gebrekenlijst met ernst.
+  const nenT = TY.nenVan(t);
+  let gebrekenlijst = nenT.gebrekenlijst.map((x) => ({ ...x }));
+  const gisObjecten = projectId() ? await inProject('objecten') : [];
+  const gisKols = TY.gisKolommen(gisObjecten);
 
   app.innerHTML = `
     <div class="paginakop"><div><p><a href="${terug}">← ${bibliotheek ? 'Formulierenbibliotheek' : 'Inspectietypen'}</a></p>
@@ -2522,8 +2527,27 @@ async function inspectietypeEditor(id, { bibliotheek = false } = {}) {
           <small>Per punt kiest de inspecteur: in orde, niet in orde of n.v.t. Het oordeel is het aantal punten dat niet in orde is.</small></div>
       </section>
       <section class="kaart" data-m="nen"><h2>NEN 2767</h2>
-        <p>Gebreken met bouwdeel, ernst, intensiteit en omvang; de conditiescore (1–6) wordt berekend. Heeft het object een gekoppelde
-          <a href="#/decompositie">decompositie</a>, dan scoort de inspecteur per bouwdeel.</p></section>
+        <p>Gebreken met bouwdeel, ernst, intensiteit en omvang; de conditiescore (1–6) wordt berekend.</p>
+        <h3>Bouwdeel per gebrek</h3>
+        <div class="methodieken" id="nen-bron">${Object.entries(TY.BOUWDEEL_BRONNEN).map(([k, b]) => `
+          <label class="methodiek"><input type="radio" name="bouwdeelBron" value="${k}" ${nenT.bouwdeelBron === k ? 'checked' : ''}>
+            <span><strong>${esc(b.label)}</strong><small>${esc(b.uitleg)}</small></span></label>`).join('')}</div>
+        <div class="velden" id="nen-kolomveld" style="margin-top:.75rem" ${nenT.bouwdeelBron === 'gis' ? '' : 'hidden'}>
+          <div class="veld"><label for="t-bdkolom" class="vereist">Kolom uit het GIS-bestand</label>
+            <input id="t-bdkolom" name="bouwdeelKolom" list="t-bdkolommen" value="${esc(nenT.bouwdeelKolom)}" maxlength="80" autocomplete="off" placeholder="kies of typ de kolomnaam">
+            <datalist id="t-bdkolommen">${gisKols.map((k) => `<option value="${esc(k)}">`).join('')}</datalist>
+            <small id="t-bdkolom-voorbeeld"></small></div>
+        </div>
+        <div class="paginakop" style="margin:1.25rem 0 .25rem"><h3 style="margin:0">Gebrekenlijst <span class="teller" id="nen-gl-teller"></span></h3>
+          <span class="knoppen"><button type="button" class="knop klein" id="nen-gl-sjabloon">${I.sjabloon} Sjabloon</button>
+            <label class="knop klein">${I.excel} Importeren uit Excel<input type="file" id="nen-gl-import" accept=".xlsx,.csv,.txt" hidden></label>
+            <button type="button" class="knop klein gevaar" id="nen-gl-wis">${I.verwijder} Lijst leegmaken</button></span></div>
+        <p><small>Volgens NEN 2767-4 hoort bij elk gebrek een vaste ernst (gering, serieus of ernstig), per bouwdeel of materiaal. Lees de gebrekenlijst van de
+          opdrachtgever in (Excel of CSV) met de kolommen <strong>Code</strong> (mag leeg), <strong>Bouwdeel</strong> (leeg = bij elk bouwdeel), <strong>Gebrek</strong> en <strong>Ernst</strong>.
+          De inspecteur ziet dan alleen de gebreken van het gekozen bouwdeel en de ernst wordt automatisch ingevuld.
+          Zonder lijst geldt een algemene lijst (geen officiële NEN-lijst) en kiest de inspecteur de ernst zelf.</small></p>
+        <div id="nen-gl"></div>
+      </section>
       <section class="kaart" id="typevragen"><h2>Vragen</h2>
         ${(() => {
     if (!bestaand) return '<p class="leeg" style="margin:0">Sla het inspectietype eerst op; daarna voeg je hier vragen toe.</p>';
@@ -2637,6 +2661,75 @@ async function inspectietypeEditor(id, { bibliotheek = false } = {}) {
       melding(`Importeren mislukt: ${fout.message}`, 'fout');
     }
   };
+  // NEN 2767: gebrekenlijst tonen, importeren en sjabloon; bron van het bouwdeel.
+  const ERNST_KORT = { gering: 'Gering', serieus: 'Serieus', ernstig: 'Ernstig', '': '–' };
+  const tekenGebrekenlijst = () => {
+    const el = app.querySelector('#nen-gl');
+    app.querySelector('#nen-gl-teller').textContent = gebrekenlijst.length || '';
+    app.querySelector('#nen-gl-wis').hidden = !gebrekenlijst.length;
+    if (!gebrekenlijst.length) { el.innerHTML = `<p class="leeg lijstleeg">Geen gebrekenlijst ingelezen – de algemene lijst (${GEBREKEN.length - 1} gebreken) wordt gebruikt.</p>`; return; }
+    const perBouwdeel = new Map();
+    for (const x of gebrekenlijst) {
+      const k = x.bouwdeel || 'Bij elk bouwdeel';
+      if (!perBouwdeel.has(k)) perBouwdeel.set(k, []);
+      perBouwdeel.get(k).push(x);
+    }
+    el.innerHTML = `<div class="tabelhouder nen-gl"><table><thead><tr><th>Bouwdeel</th><th>Code</th><th>Gebrek</th><th>Ernst</th></tr></thead><tbody>
+      ${[...perBouwdeel].map(([bd, l]) => l.map((x, n) => `<tr>${n === 0 ? `<th rowspan="${l.length}" scope="rowgroup">${esc(bd)}</th>` : ''}
+        <td>${esc(x.code)}</td><td>${esc(x.gebrek)}</td><td>${x.ernst ? `<span class="ernstchip ${esc(x.ernst)}">${ERNST_KORT[x.ernst]}</span>` : '<span class="zacht">zelf kiezen</span>'}</td></tr>`).join('')).join('')}
+      </tbody></table></div>`;
+  };
+  const toonBdKolom = () => {
+    const bron = form.elements.bouwdeelBron?.value;
+    app.querySelector('#nen-kolomveld').hidden = bron !== 'gis';
+    const kol = form.elements.bouwdeelKolom.value.trim();
+    const waarden = kol ? TY.nenBouwdelen({ nen: { bouwdeelBron: 'gis', bouwdeelKolom: kol } }, { objecten: gisObjecten }) : [];
+    app.querySelector('#t-bdkolom-voorbeeld').textContent = !kol ? (gisKols.length ? `${gisKols.length} kolommen in de GIS-objecten van dit project.` : 'Nog geen GIS-objecten met kenmerken in dit project.')
+      : waarden.length ? `${waarden.length} waarde${waarden.length === 1 ? '' : 'n'}: ${waarden.slice(0, 8).join(', ')}${waarden.length > 8 ? ', …' : ''}` : 'Deze kolom heeft (nog) geen waarden in de GIS-objecten.';
+  };
+  tekenGebrekenlijst();
+  toonBdKolom();
+  form.addEventListener('change', (e) => { if (e.target.name === 'bouwdeelBron') toonBdKolom(); });
+  form.elements.bouwdeelKolom.addEventListener('input', toonBdKolom);
+  app.querySelector('#nen-gl-wis').onclick = async () => {
+    if (!(await bevestig(`De gebrekenlijst (${gebrekenlijst.length} gebreken) leegmaken? Bestaande inspecties houden hun gebreken.`))) return;
+    gebrekenlijst = [];
+    formulierGewijzigd = true;
+    tekenGebrekenlijst();
+  };
+  app.querySelector('#nen-gl-sjabloon').onclick = async () => {
+    const ExcelJS = await PX.laadExcelJS();
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Gebrekenlijst');
+    ws.columns = [{ header: 'Code', width: 10 }, { header: 'Bouwdeel', width: 28 }, { header: 'Gebrek', width: 40 }, { header: 'Ernst', width: 12 }];
+    ws.getRow(1).font = { bold: true };
+    const rijen = gebrekenlijst.length ? gebrekenlijst : [
+      { code: '', bouwdeel: 'Voorbeeld bouwdeel', gebrek: 'Voorbeeld van een ernstig gebrek', ernst: 'ernstig' },
+      { code: '', bouwdeel: 'Voorbeeld bouwdeel', gebrek: 'Voorbeeld van een serieus gebrek', ernst: 'serieus' },
+      { code: '', bouwdeel: '', gebrek: 'Voorbeeld voor elk bouwdeel', ernst: 'gering' }];
+    for (const x of rijen) ws.addRow([x.code, x.bouwdeel, x.gebrek, x.ernst]);
+    for (let r = 2; r <= rijen.length + 200; r++) ws.getCell(`D${r}`).dataValidation = { type: 'list', allowBlank: true, formulae: ['"gering,serieus,ernstig"'] };
+    download(`gebrekenlijst-${(t.naam || 'nen2767').replace(/[^\w-]+/g, '_')}.xlsx`, await wb.xlsx.writeBuffer(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  };
+  app.querySelector('#nen-gl-import').onchange = async (e) => {
+    const bestand = e.target.files?.[0];
+    e.target.value = '';
+    if (!bestand) return;
+    try {
+      const [blad] = await leesDecompBestand(bestand);
+      const lijst = TY.gebrekenlijstUitTabel(blad?.regels ?? []);
+      if (!lijst.length) return melding('Geen gebreken gevonden. Gebruik de kolommen Code, Bouwdeel, Gebrek en Ernst (zie Sjabloon).', 'fout');
+      const zonder = lijst.filter((x) => !x.ernst).length;
+      if (gebrekenlijst.length && !(await bevestig(`De huidige gebrekenlijst (${gebrekenlijst.length}) vervangen door ${lijst.length} gebreken uit "${bestand.name}"?`))) return;
+      gebrekenlijst = lijst;
+      formulierGewijzigd = true;
+      tekenGebrekenlijst();
+      melding(`${lijst.length} gebreken ingelezen${zonder ? ` (${zonder} zonder herkenbare ernst: die kiest de inspecteur zelf)` : ''}. Vergeet niet op te slaan.`);
+    } catch (fout) {
+      console.error(fout);
+      melding(`Importeren mislukt: ${fout.message}`, 'fout');
+    }
+  };
   const tekenSchaal = () => {
     app.querySelector('#schaal').innerHTML = schaal.map((x, n) => `<div class="schaalrij">
       <span class="schaalnr">${n + 1}</span><input data-s="${n}" data-k="label" value="${esc(x.label)}" maxlength="30" placeholder="Naam niveau" aria-label="Naam niveau ${n + 1}">
@@ -2685,7 +2778,9 @@ async function inspectietypeEditor(id, { bibliotheek = false } = {}) {
       schaal, onderdelen: lijsten.onderdelen, gebreken: lijsten.gebreken, punten: regels(d.punten), oordeelRegel: d.oordeelRegel,
       overzichtsfotos: form.elements.overzichtsfotos.checked,
       onderdeelAan: form.elements.onderdeelAan.checked, gebrekAan: form.elements.gebrekAan.checked,
+      ...(d.methodiek === 'nen' || bestaand?.nen ? { nen: { bouwdeelBron: d.bouwdeelBron, bouwdeelKolom: d.bouwdeelKolom, gebrekenlijst } } : {}),
     }, { andereNamen: andere });
+    if (d.methodiek === 'nen' && d.bouwdeelBron === 'gis' && !String(d.bouwdeelKolom ?? '').trim()) return melding('Kies de kolom uit het GIS-bestand waarin het bouwdeel staat.', 'fout');
     if (fouten.length) return melding(fouten[0], 'fout');
     const nu = new Date().toISOString();
     if (bibliotheek) {
@@ -7056,7 +7151,11 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
   const typeVanSoort = (soort) => (bestaand && bestaand.soort === soort ? bestaand.type ?? null : TY.typeVoor(inspectieTypen(), soort));
   let type = bestaand ? bestaand.type ?? null : typeVanSoort(staat.soort);
   const methodiek = () => type?.methodiek ?? 'nen';
-  const perBd = () => methodiek() === 'nen' && Array.isArray(staat.bouwdelen) && staat.bouwdelen.length > 0;
+  const perBd = () => methodiek() === 'nen' && TY.nenVan(type).bouwdeelBron === 'decompositie' && Array.isArray(staat.bouwdelen) && staat.bouwdelen.length > 0;
+  // NEN 2767 zonder scoren per decompositie-bouwdeel: bouwdelen uit de GIS-kolom of de gebrekenlijst van het inspectietype.
+  const huidigObject = () => objecten.find((o) => o.id === (app.querySelector('form [name=objectId]')?.value || staat.objectId));
+  const nenBouwdeelOpties = () => TY.nenBouwdelen(type, { object: huidigObject(), objecten, standaard: BOUWDELEN.filter((b) => b !== 'Overig') });
+  const ERNST_TEKST = { gering: 'gering', serieus: 'serieus', ernstig: 'ernstig' };
   const maakChecklist = () => {
     // Alleen punten die al in dit formulier zijn opgebouwd; de opgeslagen checklist (punt + status) wordt hieronder aangevuld.
     const oud = new Map((staat.checklist ?? []).filter((c) => Array.isArray(c.fotos)).map((c) => [c.punt, c]));
@@ -7233,13 +7332,23 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
       bouwdeel: perBd()
         ? `<div class="veld"><label class="vereist">Bouwdeel</label><select data-g="${i}" data-veld="bouwdeelId"><option value="">– kies –</option>
           ${staat.bouwdelen.filter((b) => !b.nietGeinspecteerd || b.id === g.bouwdeelId).map((b) => optie(b.id, `${b.code ? `${b.code} ` : ''}${b.naam}`, g.bouwdeelId)).join('')}</select></div>`
-        : `<div class="veld"><label>Bouwdeel</label><select data-g="${i}" data-veld="bouwdeel"><option value="">– kies –</option>
-        ${BOUWDELEN.map((b) => optie(b, b, g.bouwdeel)).join('')}</select></div>`,
-      gebrek: `<div class="veld"><label>Gebrek</label><select data-g="${i}" data-veld="gebrek"><option value="">– kies –</option>
-        ${GEBREKEN.map((b) => optie(b, b, g.gebrek)).join('')}</select></div>`,
+        : (() => {
+          const opties = nenBouwdeelOpties();
+          const nen = TY.nenVan(type);
+          return `<div class="veld"><label>Bouwdeel</label><select data-g="${i}" data-veld="bouwdeel"><option value="">– kies –</option>
+            ${[...opties, ...(g.bouwdeel && !opties.includes(g.bouwdeel) ? [g.bouwdeel] : [])].map((b) => optie(b, b, g.bouwdeel)).join('')}</select>
+            ${nen.bouwdeelBron === 'gis' && nen.bouwdeelKolom ? `<small>Uit GIS-kolom <em>${esc(nen.bouwdeelKolom)}</em></small>` : ''}</div>`;
+        })(),
+      gebrek: (() => {
+        const opties = TY.nenGebreken(type, g.bouwdeel, GEBREKEN);
+        const lijst = g.gebrek && !opties.some((x) => x.gebrek === g.gebrek) ? [...opties, { gebrek: g.gebrek, ernst: '', code: '' }] : opties;
+        return `<div class="veld"><label>Gebrek</label><select data-g="${i}" data-veld="gebrek"><option value="">– kies –</option>
+          ${lijst.map((x) => optie(x.gebrek, `${x.code ? `${x.code} · ` : ''}${x.gebrek}${x.ernst ? ` (${ERNST_TEKST[x.ernst]})` : ''}`, g.gebrek)).join('')}</select></div>`;
+      })(),
       locatie: `<div class="veld"><label>Plaats</label><input data-g="${i}" data-veld="locatie" value="${esc(g.locatie)}" placeholder="bijv. steunpunt 2, zuidzijde" maxlength="200"></div>`,
       ernst: `<div class="veld"><label>Ernst</label><select data-g="${i}" data-veld="ernst">
-        ${Object.entries(ERNST).map(([k, x]) => optie(k, x.label, g.ernst)).join('')}</select></div>`,
+        ${Object.entries(ERNST).map(([k, x]) => optie(k, x.label, g.ernst)).join('')}</select>
+        <small data-ernst-bron="${i}">${TY.nenErnst(type, g.bouwdeel, g.gebrek) ? 'Volgens de gebrekenlijst' : ''}</small></div>`,
       intensiteit: `<div class="veld"><label>Intensiteit</label><select data-g="${i}" data-veld="intensiteit">
         ${Object.entries(INTENSITEIT).map(([k, x]) => optie(k, `${k} · ${x}`, g.intensiteit)).join('')}</select></div>`,
       omvang: `<div class="veld"><label>Omvang (% van bouwdeel)</label>
@@ -7455,6 +7564,16 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
     }
     g[el.dataset.veld] = el.dataset.veld === 'intensiteit' ? Number(el.value) : el.value;
     if (el.dataset.veld === 'bouwdeelId') g.bouwdeel = staat.bouwdelen.find((b) => b.id === el.value)?.naam ?? '';
+    // Gebrekenlijst (NEN 2767-4): de ernst ligt vast per gebrek; een ander bouwdeel geeft andere gebreken om uit te kiezen.
+    if (['gebrek', 'bouwdeel', 'bouwdeelId'].includes(el.dataset.veld)) {
+      const e2 = TY.nenErnst(type, g.bouwdeel, g.gebrek);
+      if (e2) g.ernst = e2;
+      if (el.dataset.veld !== 'gebrek') { toonGebreken(); toonTotaal(); return; }
+      const sel = app.querySelector(`[data-g="${i}"][data-veld=ernst]`);
+      if (sel) sel.value = g.ernst;
+      const bron = app.querySelector(`[data-ernst-bron="${i}"]`);
+      if (bron) bron.textContent = e2 ? 'Volgens de gebrekenlijst' : '';
+    }
     app.querySelector(`[data-score="${i}"]`).innerHTML = scoreVoor(g);
     app.querySelector(`[data-gebrek="${i}"]`).style.borderLeftColor = CONDITIES[gebrekScore(g)].kleur;
     app.querySelector(`[data-omvang="${i}"]`).textContent = OMVANG_KLASSEN[omvangKlasse(g.omvang) - 1].label;
@@ -7498,6 +7617,7 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
     const g = nieuwGebrek();
     const open = perBd() ? staat.bouwdelen.filter((b) => !b.nietGeinspecteerd) : [];
     if (open.length === 1) { g.bouwdeelId = open[0].id; g.bouwdeel = open[0].naam; }
+    if (!perBd() && methodiek() === 'nen') g.bouwdeel = TY.nenStandaardBouwdeel(type, huidigObject());
     staat.gebreken.push(g);
     formulierGewijzigd = true;
     toonGebreken();
@@ -14183,9 +14303,12 @@ async function planningVersieActie(actie, g, klaar) {
   klaar();
 }
 
+// Planning bewerken: pas na "Bewerken" kun je balken slepen (voorkomt per ongeluk verschuiven). Geldt tot je de pagina verlaat.
+let planBewerken = false;
 async function planningsbord(el, { focusPakket = '' } = {}) {
   const isBeheer = magBeheren();
-  let beheer = planningRecht().mag;
+  let mag = planningRecht().mag;
+  let beheer = mag && planBewerken;
   const zoom = PL.ZOOM[instelling.lees('planZoom')] ? instelling.lees('planZoom') : 'maanden';
   let anker = instelling.lees('planAnker') || vandaag();
   let filterSoort = '';
@@ -14217,7 +14340,8 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     const g = await pakketGegevens();
     const project = await actiefProject();
     const recht = planningRecht(project);
-    beheer = recht.mag;
+    mag = recht.mag;
+    beheer = mag && planBewerken;
     const pvAan = PV.instellingen(project).vastzetten;
     const laatste = pvAan ? PV.laatsteVersie(project) : null;
     const basis = laatste ? PV.basislijn(laatste) : null;
@@ -14287,6 +14411,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
         </span></div>` : '';
     el.innerHTML = `${versieBalk}
       <div class="bord-balkje">
+        ${mag ? `<button type="button" class="knop klein ${beheer ? 'primair' : ''}" id="plan-bewerken" aria-pressed="${beheer}">${beheer ? `${I.vink} Klaar met bewerken` : `${I.slot} Bewerken`}</button>` : ''}
         <div class="knoppen">
           <button class="knop klein" data-nav-bord="-1" aria-label="Eerder">◀</button>
           <button class="knop klein" data-nav-bord="0">Vandaag</button>
@@ -14299,6 +14424,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
         <span class="bord-legenda"><i style="background:${BORD_KLEUR.werk}"></i>Werkzaamheid <i style="background:${BORD_KLEUR.inspectie}"></i>Inspectie
           <i class="gepland"></i>Gepland <i class="afgerond">${I.vink}</i>Afgerond <i class="telaat"></i>Te laat${laatste ? ` <i class="basis"></i>Vastgezet (v${laatste.nummer})` : ''}</span>
       </div>
+      ${mag && !beheer ? `<p class="bord-melding zacht" id="plan-slot">${I.slot} De planning staat vast tegen per ongeluk slepen. Klik op <strong>Bewerken</strong> om periodes te verschuiven, te verlengen of in te plannen.</p>` : ''}
       ${buiten ? `<p class="bord-melding zacht">${I.kalender} ${buiten} ronde${buiten === 1 ? '' : 's'} buiten ${esc(pb.jaar ? String(pb.jaar) : pb.eigen ? `${datumNL(pb.van)} t/m ${datumNL(pb.tot)}` : pb.label.toLowerCase())} verborgen. Kies hierboven een andere periode of "Alle jaren" om ze te zien.</p>` : ''}
       <p class="bord-melding zacht" id="bord-zoekmelding" hidden></p>
       ${nietGepland ? `<p class="bord-melding">${I.punaise} ${nietGepland} ronde${nietGepland === 1 ? '' : 's'} nog niet ingepland${beheer ? ' – klik in de rij op de startdatum (de duur uit het werkpakket wordt gebruikt), of sleep over de gewenste periode.' : '.'}</p>` : ''}
@@ -14362,6 +14488,8 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     houdScroll = `${zoom}:${anker}`;
 
     el.querySelectorAll('[data-pv]').forEach((k2) => { k2.onclick = () => planningVersieActie(k2.dataset.pv, g, () => teken()); });
+    const bewerkKnop = el.querySelector('#plan-bewerken');
+    if (bewerkKnop) bewerkKnop.onclick = () => { planBewerken = !planBewerken; teken(); };
     if (!beheer) {
       el.querySelectorAll('.bord-balk').forEach((balk) => { balk.onclick = () => rondeDialoog(balk.closest('.bord-rij'), false); });
       return;
@@ -14835,7 +14963,7 @@ async function takenPagina(_, q = new URLSearchParams()) {
   const gesorteerd = sorteerTaken(lijst);
   app.innerHTML = `
     <div class="paginakop">
-      <div><h1>Planning</h1><p>Plan de rondes van de werkpakketten in de tijd${planningRecht().mag ? ': sleep een balk om te verplaatsen, sleep de randen om korter of langer te maken, of trek in een lege rij de periode' : ''}. Daaronder alle taken.</p></div>
+      <div><h1>Planning</h1><p>Plan de rondes van de werkpakketten in de tijd${planningRecht().mag ? ': zet de planning op <strong>Bewerken</strong> en sleep dan een balk om te verplaatsen, sleep de randen om korter of langer te maken, of trek in een lege rij de periode' : ''}. Daaronder alle taken.</p></div>
       <div class="knoppen"><a class="knop" href="#/planning/overzicht" title="Agenda en notulen voor het planningsoverleg">${I.bestand} Planningsoverleg</a><button type="button" class="knop" data-msproject title="Planning downloaden voor Microsoft Project">${I.exporteer} MS Project</button><button type="button" class="knop" data-msproject-import title="Gewijzigde planning uit Microsoft Project terug inlezen">${I.bestand} Uit MS Project</button>${magBeheren() ? '<a class="knop" href="#/werkpakketten/nieuw">+ Werkpakket</a>' : ''}<a class="knop" href="#/taken/nieuw">+ Taak plannen</a></div>
     </div>
     <section class="kaart bordkaart"><div id="planningsbord"><p class="leeg">Planning laden…</p></div></section>
@@ -14851,6 +14979,7 @@ async function takenPagina(_, q = new URLSearchParams()) {
       <thead><tr><th>Urgentie</th><th>Taak</th><th>Object</th><th class="verberg-mobiel">Deadline</th><th class="verberg-mobiel">Toegewezen</th><th class="verberg-mobiel">Bron</th><th></th></tr></thead>
       <tbody id="rijen"></tbody></table></div></div>
     </details>`;
+  planBewerken = false; // elke keer dat je de planning opent: eerst weer op slot
   planningsbord(app.querySelector('#planningsbord'), { focusPakket: q.get('pakket') ?? '' });
   const [bron, soort, wie, zoek] = ['#bron', '#soort', '#wie', '#taak-zoek'].map((s) => app.querySelector(s));
   const toon = () => {

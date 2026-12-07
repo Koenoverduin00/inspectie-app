@@ -193,6 +193,10 @@ Het overzicht *Werkzaamheden* toont geen uren en aantal foto's meer; de kolom St
 
 ## Planning wijzigen met bevestiging
 
+**Eerst op Bewerken.** Het planbord staat standaard op slot: balken kun je niet per ongeluk verschuiven. Klik op
+**Bewerken** om te slepen, randen te verlengen of in te plannen, en op **Klaar met bewerken** om weer op slot te zetten.
+Elke keer dat je de planning opent, staat hij weer op slot. Klikken op een balk opent de ronde zoals altijd.
+
 Elke wijziging door slepen op het planbord (verplaatsen, randen verlengen/inkorten, een periode trekken of in een lege rij
 klikken) vraagt eerst bevestiging: het venster toont de oude en de nieuwe periode en waarschuwt extra als de ronde al
 actief of afgerond is, er al objecten zijn afgemeld, het om een afroep gaat (gereed vóór verandert) of de nieuwe einddatum
@@ -1078,6 +1082,24 @@ staan drie knoppen in plaats van een lange keuzelijst:
   verschijnen daarna direct de bouwdelen die bij dat object horen.
 
 Binnen een werkpakket zie je alleen de objecten van dat pakket.
+
+## NEN 2767: bouwdeel en gebrekenlijst per inspectietype
+
+Bij een inspectietype met methodiek NEN 2767 (Instellingen → Inspectietypen) stel je in:
+
+- **Bouwdeel per gebrek** komt uit:
+  - **Decompositie** (standaard): de bouwdelen van de decompositie die bij het object horen; per bouwdeel een conditie.
+    Heeft het object geen decompositie, dan de gebrekenlijst.
+  - **Kolom uit het GIS-bestand**: kies een kolom van de GIS-objecten (bijv. *bouwdeel* of *beheertype*; hoofdletters maken niet uit).
+    De keuzelijst bevat alle waarden uit die kolom; bij een nieuw gebrek staat de waarde van het object al ingevuld.
+  - **Gebrekenlijst**: de bouwdelen uit de ingelezen gebrekenlijst.
+- **Gebrekenlijst** (Excel of CSV, zie *Sjabloon*): kolommen **Code**, **Bouwdeel** (leeg = bij elk bouwdeel), **Gebrek** en **Ernst**
+  (gering/serieus/ernstig, G/S/E of 1/2/3). Zoals NEN 2767-4 voorschrijft ligt de ernst per gebrek vast: de inspecteur ziet alleen
+  de gebreken van het gekozen bouwdeel (plus de algemene), en de ernst wordt automatisch ingevuld (aan te passen).
+  De officiële NEN 2767-4-gebrekenlijsten zijn van NEN (auteursrecht) en zitten daarom niet in de app; lees die van de
+  opdrachtgever in. Zonder lijst geldt een algemene lijst (geen officiële NEN-lijst) en kiest de inspecteur de ernst zelf.
+
+De instellingen gaan mee met het inspectietype in de bibliotheek en worden bij elke inspectie bewaard.
 
 ## Externe inspecties inlezen
 

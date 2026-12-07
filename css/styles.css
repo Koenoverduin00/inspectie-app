@@ -2974,3 +2974,11 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .leaflet-marker-icon.km-vaarweg { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; width: max-content !important; height: auto !important; white-space: nowrap; pointer-events: none; }
 .km-vaarweg .km-punt { display: block; width: 12px; height: 12px; min-width: 12px; flex: none; box-sizing: border-box; background: #0b4f6c; border: 2px solid #fff; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 .km-vaarweg span { background: #0b4f6c; color: #fff; font: 700 13px/1.2 system-ui, sans-serif; padding: 2px 7px; border-radius: 999px; border: 1.5px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+
+/* NEN 2767: gebrekenlijst bij het inspectietype */
+.nen-gl table { font-size: .9rem; }
+.nen-gl th[scope=rowgroup] { vertical-align: top; text-align: left; background: var(--vlak, transparent); }
+.ernstchip { display: inline-block; padding: .05rem .5rem; border-radius: 999px; font-size: .8rem; font-weight: 600; color: #fff; }
+.ernstchip.gering { background: #4c9a2a; }
+.ernstchip.serieus { background: #e07b00; }
+.ernstchip.ernstig { background: #b3261e; }
