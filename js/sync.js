@@ -733,7 +733,7 @@ async function verstuurFoto(regel) {
   if (regel.actie === 'opslaan') {
     const foto = await db.haal('fotos', regel.recordId);
     if (!foto) return;
-    const blob = await (await fetch(foto.data)).blob();
+    const blob = String(foto.data).startsWith('data:') ? dataUrlNaarBlob(foto.data) : await (await fetch(foto.data)).blob();
     await api(`/storage/v1/object/${BUCKET}/${fotoPad(foto.id, foto.projectId)}`, {
       method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg', 'x-upsert': 'true' }, body: blob,
     });
@@ -1061,4 +1061,16 @@ export function start(opties = {}) {
   }, 60_000);
   setInterval(controleer, CONTROLE_MS);
   synchroniseer();
+}
+
+/** data:-URL naar Blob zonder fetch (de Content-Security-Policy staat fetch op data: niet toe). */
+export function dataUrlNaarBlob(url) {
+  const komma = url.indexOf(',');
+  const kop = url.slice(0, komma);
+  const inhoud = url.slice(komma + 1);
+  const type = kop.match(/^data:([^;,]+)/)?.[1] ?? 'application/octet-stream';
+  const tekst = /;base64/i.test(kop) ? atob(inhoud) : decodeURIComponent(inhoud);
+  const bytes = new Uint8Array(tekst.length);
+  for (let i = 0; i < tekst.length; i += 1) bytes[i] = tekst.charCodeAt(i);
+  return new Blob([bytes], { type });
 }

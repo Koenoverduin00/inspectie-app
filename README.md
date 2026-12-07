@@ -839,6 +839,29 @@ De lijst op de objectenpagina toont standaard **100 regels per pagina**, met kno
     tabel zijwaarts.
 - **CSV exporteren** bevat nu ook alle GIS-kolommen.
 
+## Veiligheid
+
+De app heeft meerdere lagen beveiliging; elke laag wordt automatisch getest.
+
+- **Database (Supabase)**: rijbeveiliging (RLS) op alle tabellen; je ziet alleen projecten van je eigen bedrijf waar je lid van bent; de
+  fotomap is privé; API-sleutels worden alleen als vingerafdruk (SHA-256) bewaard. **Update 016** (`supabase/016_veiligheid.sql`) zet alle
+  functies met verhoogde rechten dicht voor niet-ingelogde bezoekers (Supabase geeft die standaard aan iedereen); alleen de API-functies
+  blijven open, daar beslist de API-sleutel. Ook nieuwe functies zijn daarna standaard dicht.
+- **Zelf controleren**: plak `supabase/veiligheidscontrole.sql` in Supabase → SQL Editor → Run (alleen lezen). Elke regel hoort *OK*
+  te zijn: RLS op alle tabellen, geen regels voor niet-ingelogden of "iedereen alles", geen open functies, vaste search_path,
+  fotomap privé, API-sleutels afgeschermd.
+- **Geen ingevoegde code (XSS)**: alle tekst van gebruikers en uit geïmporteerde bestanden (Excel, GIS, decompositie) wordt als tekst
+  getoond, nooit als HTML. De test `tests/e2e/veiligheid.e2e.test.mjs` vult alle vrije tekstvelden met aanvalscode en opent alle pagina's
+  (pc en telefoon), kaartpopups en vensters; de test controleert ook dat de detectie werkt.
+- **Content-Security-Policy** (in `index.html`): de browser voert alleen scripts van de app zelf uit; ingevoegde of externe scripts,
+  inline event-handlers, plug-ins en frames worden geblokkeerd, en gegevens gaan alleen naar Supabase, PDOK, OpenStreetMap en Digigids.
+  De hashes van de drie inline scripts veranderen bij elke versie: draai na het ophogen van de versie `node scripts/csp.mjs`
+  (`npm test` faalt als de CSP niet klopt). In de e2e-tests telt elke CSP-overtreding als fout.
+- **Clickjacking**: de app weigert te werken binnen een frame van een andere website. Links naar buiten openen met `rel="noopener"`.
+- **Nog zelf te doen in Supabase**: update **016** uitvoeren (en 014/015 als dat nog niet is gebeurd), daarna de veiligheidscontrole.
+  Aanbevolen instellingen bij Authentication: minimale wachtwoordlengte 10+, *Leaked password protection* aan, en voor beheerders
+  tweestapsverificatie (MFA).
+
 ## Kilometrering vaarwegen en snelwegen op de kaarten
 
 Op alle kaarten staan bij inzoomen de **kilometerraaien van de vaarwegen** en de **hectometerpaaltjes langs de rijkswegen**. Bron: het

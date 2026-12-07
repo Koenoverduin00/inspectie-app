@@ -493,6 +493,14 @@ function ga(hash) {
   if (location.hash === hash) router(); else location.hash = hash;
 }
 
+// Clickjacking: de app nooit binnen een frame van een andere site laten werken (GitHub Pages kan geen frame-ancestors-kop sturen).
+let inVreemdFrame = false;
+try { inVreemdFrame = window.top !== window.self && window.top.location.origin !== location.origin; } catch { inVreemdFrame = true; }
+if (inVreemdFrame) {
+  document.body.innerHTML = `<main style="padding:2rem;font-family:system-ui"><p>Om veiligheidsredenen werkt BaasOverBuiten niet binnen een andere website.</p>
+    <p><a href="${esc(location.href)}" target="_blank" rel="noopener">Open de app in een eigen venster</a></p></main>`;
+  throw new Error('BaasOverBuiten geladen in een frame van een andere site: gestopt.');
+}
 window.addEventListener('hashchange', router);
 window.addEventListener('beforeunload', (e) => {
   if (formulierGewijzigd) e.preventDefault();
@@ -852,7 +860,7 @@ async function eisDossier(q) {
           <button class="knop" type="submit">Toon</button></span>
         <label class="vink"><input type="checkbox" id="ed-fotos" ${metFotos ? 'checked' : ''}> Met foto's</label>
       </form>
-      <div class="knoppen"><button class="knop primair" onclick="window.print()">${I.bestand} Afdrukken / opslaan als PDF</button>
+      <div class="knoppen"><button class="knop primair" type="button" data-afdrukken>${I.bestand} Afdrukken / opslaan als PDF</button>
         <button class="knop" id="ed-excel">${I.excel} Excel</button></div>
     </div>
     <article class="rapport dossier">
@@ -3490,6 +3498,9 @@ document.addEventListener('click', (e) => {
   blok.querySelectorAll('[data-vpvak]').forEach((x) => { x.hidden = x.dataset.vpvak !== w; });
   blok.querySelectorAll('[data-vpweergave]').forEach((x) => { const aan = x.dataset.vpweergave === w; x.classList.toggle('actief', aan); x.setAttribute('aria-pressed', String(aan)); });
 });
+// Geen inline event-handlers (de Content-Security-Policy staat die niet toe): afdrukken en kapotte voorbeeldfoto's via listeners.
+document.addEventListener('click', (e) => { if (e.target.closest('[data-afdrukken]')) window.print(); });
+document.addEventListener('error', (e) => { if (e.target?.matches?.('img[data-weg-bij-fout]')) e.target.remove(); }, true);
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-msproject]')) exporteerMsProject().catch((f) => melding(`Exporteren mislukt: ${f.message}`, 'fout'));
   if (e.target.closest('[data-msproject-import]')) importeerMsProject().catch((f) => melding(`Inlezen mislukt: ${f.message}`, 'fout'));
@@ -7878,7 +7889,7 @@ async function inspectieRapport(id) {
   app.innerHTML = `
     <div class="paginakop geen-print">
       <p><a href="#/inspecties/${esc(id)}">← Terug naar inspectie</a></p>
-      <div class="knoppen">${pdfKnoppen('inspectie', id)}<button class="knop" onclick="window.print()">Afdrukken</button></div>
+      <div class="knoppen">${pdfKnoppen('inspectie', id)}<button class="knop" type="button" data-afdrukken>Afdrukken</button></div>
     </div>
     <article class="rapport">
       <div class="rapport-kop">
@@ -19346,7 +19357,7 @@ function digigidsBlok(w, i) {
       <label class="dg-klasse ${w.digigidsKlasse === k.klasse ? 'gekozen' : ''}" style="--dk:${DG.KLASSE_KLEUR[k.klasse]}">
         <input type="radio" name="dg-${i}" value="${esc(k.klasse)}" data-w="${i}" data-veld="digigidsKlasse" ${w.digigidsKlasse === k.klasse ? 'checked' : ''}>
         <strong>${esc(k.klasse)}</strong><span${k.criterium ? '' : ' class="dg-beeld"'}>${esc(DG.klasseTekst(k))}</span>
-        ${k.fotos.length ? `<span class="dg-fotos">${k.fotos.slice(0, 3).map((f) => `<img src="${esc(DG.fotoUrl(f.replace('/large_43/', '/thumbnail_43/')))}" data-groot="${esc(DG.fotoUrl(f))}" data-lichtbak alt="Digigids-voorbeeld ${esc(k.klasse)}" loading="lazy" onerror="this.remove()">`).join('')}</span>` : ''}
+        ${k.fotos.length ? `<span class="dg-fotos">${k.fotos.slice(0, 3).map((f) => `<img src="${esc(DG.fotoUrl(f.replace('/large_43/', '/thumbnail_43/')))}" data-groot="${esc(DG.fotoUrl(f))}" data-lichtbak alt="Digigids-voorbeeld ${esc(k.klasse)}" loading="lazy" data-weg-bij-fout>`).join('')}</span>` : ''}
       </label>`).join('')}</div>
     <small class="bron">Criteria en foto's: Digigids (STOWA en Rijkswaterstaat).</small>
   </div>`;
@@ -19814,7 +19825,7 @@ async function stowaDetail(i, { rapport = false } = {}) {
     const organisatie = instelling.lees('organisatie');
     app.innerHTML = `
       <div class="paginakop geen-print"><p><a href="#/inspecties/${esc(i.id)}">← Terug</a></p>
-        <div class="knoppen">${pdfKnoppen('stowa', i.id)}<button class="knop" onclick="window.print()">Afdrukken</button></div></div>
+        <div class="knoppen">${pdfKnoppen('stowa', i.id)}<button class="knop" type="button" data-afdrukken>Afdrukken</button></div></div>
       <article class="rapport">
         <div class="rapport-kop"><div><small>${esc(organisatie || 'Inspectierapport waterkering')}</small>
           <h1 style="margin:.25rem 0">Inspectie waterkering ${esc(o?.code ?? '')}</h1>
@@ -20254,7 +20265,7 @@ async function bvcDetail(i, { rapport = false } = {}) {
   if (rapport) {
     app.innerHTML = `
       <div class="paginakop geen-print"><p><a href="#/inspecties/${esc(i.id)}">← Terug</a></p>
-        <div class="knoppen">${pdfKnoppen('bvc', i.id)}<button class="knop" onclick="window.print()">Afdrukken</button></div></div>
+        <div class="knoppen">${pdfKnoppen('bvc', i.id)}<button class="knop" type="button" data-afdrukken>Afdrukken</button></div></div>
       <article class="rapport">
         <div class="rapport-kop"><div><small>${esc(organisatie || 'Rapportage boomveiligheid')}</small>
           <h1 style="margin:.25rem 0">Boomveiligheidscontrole ${esc(o?.code ?? '')}</h1>

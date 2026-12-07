@@ -10,6 +10,10 @@ onder andere dat een beheerder van bedrijf B niets van bedrijf A kan zien of wij
 personen, profielen), dat een project niet naar een ander bedrijf kan verhuizen en dat een e-mailadres maar bij één
 bedrijf hoort.
 
+Tot slot een tweede, verse ronde met update 016 (veiligheid): eerst wordt de Supabase-standaard nagebootst (functies
+ook voor `anon`), `veiligheidscontrole.sql` moet dat zien, na 016 (twee keer) moet de controle overal OK geven en
+moeten alle beveiligingstests van 013, 014 en 015 nog steeds slagen.
+
 ```bash
 export PGTEST=/var/tmp/pgtest
 mkdir -p $PGTEST && chown postgres $PGTEST

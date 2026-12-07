@@ -43,6 +43,12 @@ export async function toestel(browser, server, { email = 'beheer@test.nl', optie
     localStorage.setItem('inspectie-app:supabase', JSON.stringify({ url, key: 'test-anon-key' }));
     localStorage.setItem('inspectie-app:weergave', 'pc');
   }, { url: server.url });
+  // Elke overtreding van de Content-Security-Policy telt als fout (zo zien we het als de CSP iets van de app blokkeert).
+  await context.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => {
+      setTimeout(() => { throw new Error(`CSP blokkeert ${e.effectiveDirective}: ${e.blockedURI || '(inline)'} ${e.sample || ''}`); });
+    });
+  });
   // De bevestiging "vastgelegd" na opslaan direct wegklikken.
   await context.addInitScript(() => {
     const ob = new MutationObserver(() => document.querySelector('.vastgelegd .vastgelegd-ok')?.click());
