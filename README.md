@@ -858,7 +858,7 @@ De app heeft meerdere lagen beveiliging; elke laag wordt automatisch getest.
   getoond, nooit als HTML. De test `tests/e2e/veiligheid.e2e.test.mjs` vult alle vrije tekstvelden met aanvalscode en opent alle pagina's
   (pc en telefoon), kaartpopups en vensters; de test controleert ook dat de detectie werkt.
 - **Content-Security-Policy** (in `index.html`): de browser voert alleen scripts van de app zelf uit; ingevoegde of externe scripts,
-  inline event-handlers, plug-ins en frames worden geblokkeerd, en gegevens gaan alleen naar Supabase, PDOK, OpenStreetMap en Digigids.
+  inline event-handlers, plug-ins en frames worden geblokkeerd, en gegevens gaan alleen naar Supabase, PDOK, OpenStreetMap, Digigids en Open-Meteo (weer).
   De hashes van de drie inline scripts veranderen bij elke versie: draai na het ophogen van de versie `node scripts/csp.mjs`
   (`npm test` faalt als de CSP niet klopt). In de e2e-tests telt elke CSP-overtreding als fout.
 - **Clickjacking**: de app weigert te werken binnen een frame van een andere website. Links naar buiten openen met `rel="noopener"`.
@@ -1135,6 +1135,22 @@ hernoemen kan; per soort zie je hoe vaak hij al gebruikt is. Hernoemen past werk
 Waar je de werksoorten terugziet (zo werken ze als snelle filter): het werkformulier (pc en telefoon), werkpakketten/rondes/afroepen,
 het filter in de lijst Werkzaamheden, het dashboard (per werksoort en het kaartblok), extra formuliervelden, object overslaan
 ("verkeerde onderhoudsactiviteit") en de Excel-exports. Logica: `js/werksoorten.js`; projectveld `werksoorten` (lijst met namen).
+
+## Werkformulieren (zoals inspectietypen)
+
+Instellingen → **Werkformulieren** toont per werksoort het formulier voor werkzaamheden: de vaste velden (datum, soort, uren,
+uitvoerder, foto's en locatie) staan er altijd in, en per werksoort voeg je met **Vragen bewerken** eigen vragen toe (met voorbeeld
+op telefoon en pc). **Vragen voor alle werkzaamheden** geldt voor elke werksoort. De medewerker krijgt automatisch het formulier van
+de werksoort uit het werkpakket. Werksoorten toevoegen, hernoemen, volgorde en "locatie intekenen" blijven op **Werksoorten**.
+
+## Soort inspectie en weer
+
+- **Soort inspectie** ligt vast in het formulier: die komt uit het werkpakket (de ronde), bij een incident is het
+  "Inspectie na incident / calamiteit", en een bestaande inspectie houdt haar eigen soort. Er is geen keuzelijst meer.
+- **Weersomstandigheden** worden bij een nieuwe inspectie (ook STOWA) automatisch ingevuld met het actuele weer op de plek van het object
+  (zonder plek: de GPS van het toestel), via Open-Meteo (gratis, geen account). Alleen een afgeronde positie (ca. 1 km) wordt verstuurd.
+  Onder het veld staat bijv. "Automatisch opgehaald: 9 °C, wind 21 km/u". Zelf een andere keuze maken kan altijd; zonder internet
+  blijft het veld leeg. Logica: `js/weer.js`.
 
 ## Eigen dashboard
 

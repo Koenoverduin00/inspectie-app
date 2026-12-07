@@ -12,6 +12,8 @@ export const BRONNEN = {
   // Kaarten en kilometrering (PDOK), OpenStreetMap-achtergrond, Digigids-voorbeeldfoto's (STOWA).
   kaart: ['https://service.pdok.nl', 'https://tile.openstreetmap.org'],
   digigids: ['https://digigids.stowa.nl'],
+  // Weersomstandigheden automatisch invullen bij een inspectie (Open-Meteo, zonder account).
+  weer: ['https://api.open-meteo.com'],
 };
 
 export function inlineHashes(html) {
@@ -20,7 +22,7 @@ export function inlineHashes(html) {
 }
 
 export function maakCsp(html) {
-  const { supabase, kaart, digigids } = BRONNEN;
+  const { supabase, kaart, digigids, weer } = BRONNEN;
   return [
     "default-src 'self'",
     // Alleen eigen scripts en de inline scripts van index.html (op hash). wasm-unsafe-eval: sql.js (GeoPackage inlezen).
@@ -28,7 +30,7 @@ export function maakCsp(html) {
     // Stijlen: style-attributen worden veel gebruikt (kleuren, breedtes); dit kan geen code uitvoeren.
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${[...kaart, ...digigids, 'https://*.supabase.co'].join(' ')}`,
-    `connect-src 'self' ${[...supabase, ...kaart, ...digigids].join(' ')}`,
+    `connect-src 'self' ${[...supabase, ...kaart, ...digigids, ...weer].join(' ')}`,
     "font-src 'self' data:",
     "worker-src 'self' blob:",
     "manifest-src 'self'",

@@ -13,6 +13,7 @@ import { demoData } from './demo.js';
 import * as sync from './sync.js';
 import * as gis from './gis.js';
 import * as velden from './velden.js';
+import * as WR from './weer.js';
 import * as eco from './ecologie.js';
 import * as BV from './bvc.js';
 import * as FI from './fotoinfo.js';
@@ -155,6 +156,7 @@ const ROUTES = [
   [/^\/toewijzen$/, 'toewijzen', toewijzenPagina],
   [/^\/decompositie$/, 'decompositie', decompositiePagina],
   [/^\/werksoorten$/, 'werksoorten', werksoortenPagina],
+  [/^\/werkformulieren$/, 'werkformulieren', werkformulierenPagina],
   [/^\/inspectietypen$/, 'inspectietypen', inspectietypenPagina],
   [/^\/inspectietypen\/([^/]+)$/, 'inspectietypen', (id) => inspectietypeEditor(id)],
   [/^\/bibliotheek$/, 'bibliotheek', bibliotheekPagina],
@@ -171,13 +173,13 @@ const ROUTES = [
 ];
 
 // Het hoofdmenu is compact: onderdelen vallen onder een hoofdgroep en hebben daar een tabblad.
-const NAV_GROEP = { inspecties: 'werkpakketten', werkzaamheden: 'werkpakketten', maatregelen: 'werkpakketten', taken: 'planning', kaart: 'instellingen', personen: 'instellingen', decompositie: 'instellingen', eisen: 'instellingen', inspectietypen: 'instellingen', werksoorten: 'instellingen', bibliotheek: 'instellingen', rapporten: 'instellingen', functies: 'instellingen', api: 'instellingen', koppelschema: 'werkpakketten', doorzetten: 'werkpakketten', toewijzen: 'werkpakketten' };
+const NAV_GROEP = { inspecties: 'werkpakketten', werkzaamheden: 'werkpakketten', maatregelen: 'werkpakketten', taken: 'planning', kaart: 'instellingen', personen: 'instellingen', decompositie: 'instellingen', eisen: 'instellingen', inspectietypen: 'instellingen', werksoorten: 'instellingen', werkformulieren: 'instellingen', bibliotheek: 'instellingen', rapporten: 'instellingen', functies: 'instellingen', api: 'instellingen', koppelschema: 'werkpakketten', doorzetten: 'werkpakketten', toewijzen: 'werkpakketten' };
 const TABBLADEN = {
   werkpakketten: () => [['#/werkpakketten', I.pakket + ' Werkpakketten'], ['#/inspecties', I.inspectie + ' Inspecties'], ['#/werkzaamheden', I.werk + ' Werkzaamheden'], ['#/maatregelen', I.let + ' Maatregelen'], ...(magBeheren() || magGoedkeuren() ? [['#/doorzetten', I.door + ' Doorzetbak']] : []), ...(magBeheren() ? [['#/koppelschema', I.lagen + ' Koppelschema'], ['#/toewijzen', I.personen + ' Toewijzen']] : [])],
-  instellingen: () => (magBeheren() ? [['#/instellingen', I.instellingen + ' Algemeen'], ['#/functies', I.vink + ' Functies'], ['#/personen', I.personen + ' Personen'], ['#/kaart', I.kaart + ' Kaart & GIS'], ['#/werksoorten', I.werk + ' Werksoorten'], ['#/inspectietypen', I.inspectie + ' Inspectietypen'], ['#/bibliotheek', I.lijst + ' Bibliotheek'], ['#/decompositie', I.lagen + ' Decompositie'], ['#/eisen', I.taak + ' Eisen'], ['#/rapporten', I.bestand + ' Rapporten'], ['#/api', I.extern + ' API']] : []),
+  instellingen: () => (magBeheren() ? [['#/instellingen', I.instellingen + ' Algemeen'], ['#/functies', I.vink + ' Functies'], ['#/personen', I.personen + ' Personen'], ['#/kaart', I.kaart + ' Kaart & GIS'], ['#/werkformulieren', I.werk + ' Werkformulieren'], ['#/inspectietypen', I.inspectie + ' Inspectietypen'], ['#/bibliotheek', I.lijst + ' Bibliotheek'], ['#/decompositie', I.lagen + ' Decompositie'], ['#/eisen', I.taak + ' Eisen'], ['#/rapporten', I.bestand + ' Rapporten'], ['#/api', I.extern + ' API']] : []),
 };
 // Alleen de overzichtspagina's krijgen tabbladen (geen formulieren of details).
-const TAB_PAGINAS = /^\/(werkpakketten|inspecties|werkzaamheden|maatregelen|toewijzen|instellingen|personen|bedrijven|kaart|decompositie|werksoorten|inspectietypen|bibliotheek|eisen|rapporten|functies|api|koppelschema|doorzetten)$/;
+const TAB_PAGINAS = /^\/(werkpakketten|inspecties|werkzaamheden|maatregelen|toewijzen|instellingen|personen|bedrijven|kaart|decompositie|werksoorten|werkformulieren|inspectietypen|bibliotheek|eisen|rapporten|functies|api|koppelschema|doorzetten)$/;
 
 function tabbalk(pad, groep) {
   const tabs = TABBLADEN[groep]?.() ?? [];
@@ -1873,7 +1875,7 @@ async function werksoortenPagina() {
         <button type="button" class="knop klein gevaar" data-ws="weg" data-i="${i}" aria-label="Verwijderen">${I.kruis}</button></span></li>`).join('');
   };
   app.innerHTML = `
-    <div class="paginakop"><div><h1>Werksoorten</h1>
+    <div class="paginakop"><div><p><a href="#/werkformulieren">← Werkformulieren</a></p><h1>Werksoorten</h1>
       <p>De keuzelijst "soort werk" voor dit project. ${ingesteld ? 'Eigen lijst voor dit project.' : 'Nu de standaardlijst; pas hem aan en sla op om hem voor dit project vast te leggen.'}</p></div></div>
     <div class="ws-raster">
       <form class="kaart" id="ws-form">
@@ -1947,6 +1949,44 @@ async function werksoortenPagina() {
     melding(`Werksoorten opgeslagen (${lijst.length})`);
     werksoortenPagina();
   });
+}
+
+/** Werkformulieren: per werksoort het formulier voor werkzaamheden (vaste velden + eigen vragen), zoals de inspectietypen. */
+async function werkformulierenPagina() {
+  if (!magBeheren()) { app.innerHTML = leegKaart('Alleen beheerders kunnen de werkformulieren instellen.'); return; }
+  const project = await actiefProject();
+  if (!project) { app.innerHTML = leegKaart('Kies eerst een project.'); return; }
+  const [werkzaamheden, pakketten] = await Promise.all([inProject('werkzaamheden'), inProject('werkpakketten')]);
+  const gebruik = WS.gebruik({ werkzaamheden, pakketten });
+  const tekenAan = new Set(WS.intekenSoorten(project).map((x) => x.toLowerCase()));
+  const werkVelden = (project.velden ?? []).filter((d) => d.formulier === 'werk');
+  const algemeen = werkVelden.filter((d) => !(d.alleenBij ?? []).length);
+  const eigenVan = (naam) => werkVelden.filter((d) => (d.alleenBij ?? []).includes(naam));
+  const vast = project.urenTonen === false ? "datum, soort, uitvoerder, foto's en locatie" : "datum, soort, uren, uitvoerder, foto's en locatie";
+  const link = (naam) => `#/projecten/${encodeURIComponent(project.id)}/velden?formulier=werk&werksoort=${encodeURIComponent(naam)}`;
+  const rij = (naam) => {
+    const g = gebruik.get(naam);
+    const eigen = eigenVan(naam);
+    return `<tr data-werksoort="${esc(naam)}">
+      <td><strong>${esc(naam)}</strong></td>
+      <td><small>Vaste velden${algemeen.length ? ` · ${algemeen.length} vra${algemeen.length === 1 ? 'ag' : 'gen'} voor alle werk` : ''}</small>
+        <div class="typedetail">${eigen.length ? `<small><strong>${eigen.length} eigen vra${eigen.length === 1 ? 'ag' : 'gen'}</strong>: ${esc(eigen.slice(0, 3).map((d) => d.label).join(', '))}${eigen.length > 3 ? ', …' : ''}</small>` : '<small class="zacht">Geen eigen vragen</small>'}</div></td>
+      <td>${tekenAan.has(naam.toLowerCase()) ? `<span class="methodiekchip">${I.gebied} Locatie intekenen</span>` : '<small class="zacht">–</small>'}</td>
+      <td><small>${g?.pakketten ?? 0} pakket${g?.pakketten === 1 ? '' : 'ten'} · ${g?.werk ?? 0} registratie${g?.werk === 1 ? '' : 's'}</small></td>
+      <td class="actiecel"><div class="knoppen"><a class="knop klein" href="${link(naam)}">${I.concept} Vragen bewerken</a></div></td></tr>`;
+  };
+  app.innerHTML = `
+    <div class="paginakop"><div><h1>Werkformulieren</h1>
+      <p>Per werksoort het formulier waarmee werkzaamheden worden vastgelegd. De vaste velden (${vast}) staan altijd in het formulier;
+      per werksoort voeg je eigen vragen toe. Bij een werkpakket kies je de werksoort; de medewerker krijgt dan automatisch het juiste formulier.</p></div>
+      <div class="knoppen">
+        <a class="knop primair" href="#/werksoorten">${I.werk} Werksoorten toevoegen of aanpassen</a>
+        <a class="knop" href="#/projecten/${encodeURIComponent(project.id)}/velden?formulier=werk&terug=werk">${I.lijst} Vragen voor alle werkzaamheden${algemeen.length ? ` (${algemeen.length})` : ''}</a></div></div>
+    <section class="kaart" style="padding:0"><div class="tabelhouder"><table class="typetabel" id="werkformulieren">
+      <thead><tr><th>Werksoort</th><th>Formulier</th><th>Locatie</th><th>Gebruik</th><th></th></tr></thead>
+      <tbody>${werkSoorten(project).map(rij).join('')}</tbody></table></div></section>
+    <p><small>${I.let} Eerdere registraties houden de vragen waarmee ze zijn vastgelegd. Een wijziging geldt voor nieuwe registraties.
+      Volgorde, namen en "locatie intekenen" stel je in bij <a href="#/werksoorten">Werksoorten</a>.</small></p>`;
 }
 
 async function inspectietypenPagina() {
@@ -7177,12 +7217,14 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
     : objectKeuzeVeld(objecten, staat.objectId);
   const veldDatum = `<div class="veld"><label for="f-datum" class="vereist">Datum</label>
       <input id="f-datum" name="datum" type="date" required value="${esc(staat.datum)}"></div>`;
-  const veldSoort = `<div class="veld"><label for="f-soort">Soort</label>
-      <select id="f-soort" name="soort">${(losseCalamiteit && !bestaand ? [CALAMITEIT] : [...new Set([...inspectieSoorten(), ...(bestaand?.soort ? [bestaand.soort] : [])])].filter((s) => s !== BV.BVC_SOORT && (pakket || bestaand || s !== ST.STOWA_SOORT))).map((s) => optie(s, s, staat.soort)).join('')}</select>
-      </div>`;
+  // De soort ligt vast: uit het werkpakket (de ronde), bij een incident "Inspectie na incident / calamiteit", bij een bestaande inspectie de eigen soort.
+  if (!bestaand && !staat.soort) staat.soort = standaardInspectiesoort();
+  const soortBron = bestaand ? 'Vastgelegd bij deze inspectie' : pakket ? 'Uit het werkpakket' : 'Zonder werkpakket';
+  const veldSoort = `<input type="hidden" name="soort" id="f-soort" value="${esc(staat.soort)}">
+    <div class="veld persoonveld"><span class="label">Soort</span><p class="zacht" style="margin:.2rem 0">${I.inspectie} ${esc(staat.soort)}<br><small>${soortBron}</small></p></div>`;
   const veldInspecteur = persoonVeld('inspecteur', 'Inspecteur', staat.inspecteur);
   const veldWeer = `<div class="veld"><label for="f-weer">Weersomstandigheden</label>
-      <select id="f-weer" name="weer"><option value="">–</option>${WEER.map((w) => optie(w, w, staat.weer)).join('')}</select></div>`;
+      <select id="f-weer" name="weer"><option value="">–</option>${WEER.map((w) => optie(w, w, staat.weer)).join('')}</select><small id="weer-bron"></small></div>`;
   const veldSamenvatting = `<div class="veld breed"><label for="f-samenvatting">${mobiel ? 'Algemene bevindingen' : 'Samenvatting / algemene bevindingen'}</label>
       <textarea id="f-samenvatting" name="samenvatting" maxlength="4000">${esc(staat.samenvatting)}</textarea></div>`;
   const veldFotos = `<div class="veld breed" id="algemene-fotos-veld" hidden><label>Overzichtsfoto's</label><div id="algemene-fotos"></div></div>`;
@@ -7241,6 +7283,11 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
   const form = app.querySelector('#form');
   koppelObjectKeuze(form, objecten);
   const extraB = await extraBlok(app.querySelector('#extra-blok'), await projectVelden('inspectie', () => form.elements.soort.value), bestaand);
+  // Weer: bij een nieuwe inspectie automatisch het actuele weer op de plek van het object (of van het toestel). Aan te passen.
+  if (!bestaand && !staat.weer) {
+    const w = weerAutomatisch(form.elements.weer, app.querySelector('#weer-bron'), huidigObject, (x) => { staat.weer = x; });
+    form.addEventListener('change', (e) => { if (e.target.name === 'objectId') w.opnieuw(); });
+  }
   // Vragen die in elke bevinding staan (bijv. inwinning van een punt, lijn of vlak per gebrek).
   const bevDefs = await projectVelden('inspectie', () => form.elements.soort.value, 'bevinding');
   const bevExtraHtml = (sleutel) => (bevDefs().length
@@ -10610,6 +10657,30 @@ const ikEmail = () => String(sync.sessie()?.gebruiker?.email ?? '').toLowerCase(
 // Wie het formulier invult: de naam uit het account (profiel), anders de ingestelde naam, anders het e-mailadres.
 const accountNaam = () => String(sync.profiel()?.naam || instelling.lees('inspecteur') || ikEmail() || '').trim();
 // Uitvoerder/inspecteur wordt niet gevraagd maar afgeleid uit het account. Alleen zonder account en naam een invulveld.
+/**
+ * Weersomstandigheden automatisch invullen: het actuele weer (Open-Meteo) op de plek van het object, anders van het toestel.
+ * Kiest de gebruiker zelf, dan blijft die keuze staan. Zonder internet gebeurt er niets.
+ */
+function weerAutomatisch(sel, bronEl, objectFn, zet) {
+  let zelfGekozen = false;
+  sel?.addEventListener('change', () => { zelfGekozen = true; if (bronEl) bronEl.textContent = ''; });
+  const vul = async () => {
+    if (!sel || zelfGekozen || !navigator.onLine) return;
+    const o = objectFn();
+    const geo = o ? objectGeometrie(o) : null;
+    let p = geo ? (geo.type === 'Point' ? geo.coordinates : gis.middelpunt(geo)) : null;
+    if (!p) { const t = await toestelPositie(); p = t ? [t.lng, t.lat] : null; }
+    if (!p) return;
+    const r = await WR.haalWeer(p[1], p[0]);
+    if (!r || zelfGekozen || !sel.isConnected) return;
+    sel.value = r.weer;
+    zet?.(r.weer);
+    if (bronEl) bronEl.textContent = WR.weerTekst(r);
+  };
+  vul();
+  return { opnieuw: vul };
+}
+
 function persoonVeld(naam, label, waarde, { vereist = false } = {}) {
   const v = String(waarde ?? '').trim();
   if (v) return `<input type="hidden" name="${naam}" id="f-${naam}" value="${esc(v)}">
@@ -16068,15 +16139,18 @@ async function formulierveldenPagina(id, q) {
   // alleen de vragen van dat type, nieuwe vragen krijgen "alleen bij" dit type.
   const bib = isBibliotheek(project);
   const scopeType = bib ? null : (q.get('type') || null);
-  const formulier = bib || scopeType ? 'inspectie' : (velden.FORMULIEREN[q.get('formulier')] ? q.get('formulier') : 'werk');
+  // Werkformulier van één werksoort (?werksoort=): alleen de vragen van die werksoort, nieuwe vragen krijgen "alleen bij" die soort.
+  const scopeWerk = bib || scopeType ? null : (q.get('werksoort') || null);
+  const scope = scopeType ?? scopeWerk;
+  const formulier = bib || scopeType ? 'inspectie' : scopeWerk ? 'werk' : (velden.FORMULIEREN[q.get('formulier')] ? q.get('formulier') : 'werk');
   const typeRecord = scopeType ? inspectieTypen(project, { ookVerborgen: true }).find((t) => t.naam === scopeType) : null;
-  const terugLink = bib ? `#/bibliotheek/${encodeURIComponent(id)}` : typeRecord ? `#/inspectietypen/${encodeURIComponent(typeRecord.id)}` : '#/projecten';
-  const terugTekst = bib ? `Formulier ${project.naam}` : typeRecord ? `Inspectietype ${typeRecord.naam}` : 'Projecten';
+  const terugLink = bib ? `#/bibliotheek/${encodeURIComponent(id)}` : typeRecord ? `#/inspectietypen/${encodeURIComponent(typeRecord.id)}` : scopeWerk || q.get('terug') === 'werk' ? '#/werkformulieren' : '#/projecten';
+  const terugTekst = bib ? `Formulier ${project.naam}` : typeRecord ? `Inspectietype ${typeRecord.naam}` : scopeWerk || q.get('terug') === 'werk' ? 'Werkformulieren' : 'Projecten';
   let lijst = (project.velden ?? []).map((d) => ({ ...d }));
   let bewerk = null; // veld dat open staat in de editor
   let versieOmhoog = false;
-  const inScope = (d) => d.formulier === formulier && (!scopeType || (d.alleenBij ?? []).includes(scopeType));
-  const nieuwVeld = (extra = {}) => ({ id: nieuwId(), formulier, label: '', type: 'tekst', verplicht: false, alleenBij: scopeType ? [scopeType] : [], opties: [], eenheid: '',
+  const inScope = (d) => d.formulier === formulier && (!scope || (d.alleenBij ?? []).includes(scope));
+  const nieuwVeld = (extra = {}) => ({ id: nieuwId(), formulier, label: '', type: 'tekst', verplicht: false, alleenBij: scope ? [scope] : [], opties: [], eenheid: '',
     min: '', max: '', hulptekst: '', niveau: 'inspectie', nieuw: true, ...extra });
   // Snel toevoegen via de link (bijv. "Coördinaten per bevinding" vanuit het inspectietype).
   if (q.get('nieuw')) {
@@ -16112,7 +16186,7 @@ async function formulierveldenPagina(id, q) {
     // De vraag in de editor telt al mee, op zijn plek (of achteraan als hij nieuw is).
     let alle = lijst.map((d) => (bewerk && d.id === bewerk.id ? bewerk : d));
     if (bewerk && !lijst.some((d) => d.id === bewerk.id)) alle = [...alle, bewerk];
-    const soort = bib ? null : scopeType ?? (formulier === 'taak' ? null : vbSoort);
+    const soort = bib ? null : scope ?? (formulier === 'taak' ? null : vbSoort);
     const defs = alle.map((d) => velden.normaliseer({ ...d, label: d.label || '' }))
       .filter((d) => d.formulier === formulier && (soort === null || !d.alleenBij.length || d.alleenBij.includes(soort)));
     const type = bib ? project.type : formulier === 'inspectie' ? (typeRecord ?? TY.typeVoor(inspectieTypen(project), soort)) : null;
@@ -16130,7 +16204,7 @@ async function formulierveldenPagina(id, q) {
             <li class="${bewerk?.id === d.id ? 'actief' : ''}">
               <div><strong>${esc(d.label || '(zonder naam)')}</strong>${d.eis ? ` ${eisBadge(d.eis)}` : ''}
                 <small>${velden.VELDTYPEN[d.type]}${d.type === 'getal' && d.eenheid ? ` (${esc(d.eenheid)})` : ''}${d.type === 'geometrie' ? ` · ${esc(GI.INWINNING[d.inwinning || 'keuze'])}` : ''}${d.verplicht ? ' · verplicht' : ''}
-                ${!scopeType && !bib && d.alleenBij?.length ? ` · alleen bij ${d.alleenBij.map((x) => esc(SOORT_LABEL[x] ?? x)).join(', ')}` : ''}
+                ${!scope && !bib && d.alleenBij?.length ? ` · alleen bij ${d.alleenBij.map((x) => esc(SOORT_LABEL[x] ?? x)).join(', ')}` : ''}
                 ${d.toonAls?.veld ? ` · alleen als <em>${esc(lijst.find((x) => x.id === d.toonAls.veld)?.label ?? '?')}</em> = ${esc(d.toonAls.waarde)}` : ''}
                 ${d.standaard ? ` · standaard <em>${esc(d.standaard)}</em>` : ''}</small></div>
               <div class="knoppen" style="flex-wrap:nowrap">
@@ -16148,19 +16222,19 @@ async function formulierveldenPagina(id, q) {
         ['bevinding', 'Bij elke bevinding', 'Staan in elk gebrek, elke bevinding en elk controlepunt dat niet in orde is, bijv. de ingewonnen lijn of het vlak van de schade.']]
         .map(([k, titel, uitleg]) => ({ k, titel, uitleg, velden: velden.opNiveau(eigen, k) }))
       : [{ k: 'inspectie', titel: '', uitleg: '', velden: eigen }];
-    const algemeen = scopeType ? lijst.filter((d) => d.formulier === 'inspectie' && !(d.alleenBij ?? []).length) : [];
-    const titel = bib ? `Vragen · ${esc(project.naam)}` : scopeType ? `Vragen · ${esc(scopeType)}` : 'Formuliervelden';
+    const algemeen = scope ? lijst.filter((d) => d.formulier === formulier && !(d.alleenBij ?? []).length) : [];
+    const titel = bib ? `Vragen · ${esc(project.naam)}` : scope ? `Vragen · ${esc(scope)}` : 'Formuliervelden';
     app.innerHTML = `
       <div class="paginakop"><div><p><a href="${terugLink}">← ${esc(terugTekst)}</a></p>
         <h1>${titel}</h1><p>${bib ? `${I.lijst} Formulier in de bibliotheek van het bedrijf · versie ${esc(project.versie ?? 1)}. Projecten die het formulier gebruiken krijgen een melding dat er een nieuwere versie is.`
-    : scopeType ? `${esc(project.naam)} · vragen die alleen in het formulier <strong>${esc(scopeType)}</strong> staan, op telefoon en pc.`
+    : scope ? `${esc(project.naam)} · vragen die alleen in het ${scopeWerk ? 'werkformulier' : 'formulier'} <strong>${esc(scope)}</strong> staan, op telefoon en pc.`
       : `${esc(project.naam)} · extra regels die bij elke registratie worden ingevuld, op telefoon en pc.`}</p></div></div>
-      ${bib || scopeType ? '' : `<div class="tabs" role="tablist">${Object.entries(velden.FORMULIEREN).map(([k, x]) => `
+      ${bib || scope ? '' : `<div class="tabs" role="tablist">${Object.entries(velden.FORMULIEREN).map(([k, x]) => `
         <a role="tab" class="tab ${k === formulier ? 'actief' : ''}" href="#/projecten/${esc(id)}/velden?formulier=${k}"
           aria-selected="${k === formulier}">${x} <span class="teller">${lijst.filter((d) => d.formulier === k).length}</span></a>`).join('')}</div>`}
       <div class="veldenindeling">
         <div class="vl-links"><section class="kaart">
-          <div class="paginakop" style="margin-bottom:.5rem"><h2 style="margin:0">${bib || scopeType ? 'Vragen' : velden.FORMULIEREN[formulier]}</h2>
+          <div class="paginakop" style="margin-bottom:.5rem"><h2 style="margin:0">${bib || scope ? 'Vragen' : velden.FORMULIEREN[formulier]}</h2>
             <span class="knoppen"><button class="knop" id="uit-eisen" type="button" title="Eisvragen uit de eisbibliotheek${bib ? ' van het actieve project' : ' van dit project'} als vraag toevoegen">${I.taak} ＋ Uit eisbibliotheek</button>
               ${formulier === 'inspectie' ? `<button class="knop" id="uit-formulier" type="button" title="Vragen kopiëren uit een ander formulier (dit project, de bibliotheek of een ander project)">${I.kopie} ＋ Uit ander formulier</button>` : ''}
               <button class="knop primair" id="nieuw" type="button">＋ Vraag toevoegen</button></span></div>
@@ -16170,14 +16244,14 @@ async function formulierveldenPagina(id, q) {
               ${g.k === 'bevinding' ? `<button class="knop klein" type="button" data-snel-geom>${I.locatie} ＋ Coördinaten (punt, lijn of vlak)</button>` : ''}</div>
             <p class="veldgroep-uitleg"><small>${esc(g.uitleg)}</small></p>` : ''}
             ${g.velden.length ? `<ol class="veldlijst">${g.velden.map((d, i) => veldRegel(d, i, g.velden)).join('')}</ol>` : `<p class="leeg">${g.titel ? 'Nog geen vragen.' : 'Nog geen extra velden voor dit formulier.'}</p>`}`).join('')}
-          ${algemeen.length ? `<p><small>${I.let} Daarnaast ${algemeen.length === 1 ? 'staat 1 vraag' : `staan ${algemeen.length} vragen`} in álle inspectieformulieren van dit project
-            (${algemeen.slice(0, 4).map((d) => esc(d.label)).join(', ')}${algemeen.length > 4 ? ', …' : ''}). <a href="#/projecten/${esc(id)}/velden?formulier=inspectie">Alle formuliervelden</a></small></p>` : ''}
+          ${algemeen.length ? `<p><small>${I.let} Daarnaast ${algemeen.length === 1 ? 'staat 1 vraag' : `staan ${algemeen.length} vragen`} in álle ${formulier === 'werk' ? 'werkformulieren' : 'inspectieformulieren'} van dit project
+            (${algemeen.slice(0, 4).map((d) => esc(d.label)).join(', ')}${algemeen.length > 4 ? ', …' : ''}). <a href="#/projecten/${esc(id)}/velden?formulier=${formulier}${scopeWerk ? '&terug=werk' : ''}">Alle formuliervelden</a></small></p>` : ''}
         </section>
         <section class="kaart" id="editor" ${bewerk ? '' : 'hidden'}></section></div>
         <section class="kaart vb-paneel" aria-label="Voorbeeld van het formulier">
           <div class="vb-paneelkop"><h2>Zo ziet het formulier eruit</h2>
             ${segment('vbApparaat', vbApparaat, [['telefoon', 'Telefoon'], ['pc', 'Computer']], 'data-vb-apparaat')}</div>
-          ${!bib && !scopeType && formulier !== 'taak' ? `<div class="veld vb-soortkeuze"><label for="vb-soort">Voorbeeld bij soort</label><select id="vb-soort">
+          ${!bib && !scope && formulier !== 'taak' ? `<div class="veld vb-soortkeuze"><label for="vb-soort">Voorbeeld bij soort</label><select id="vb-soort">
             ${(formulier === 'werk' ? werkSoorten() : inspectieSoorten().filter((x) => x !== BV.BVC_SOORT && x !== ST.STOWA_SOORT)).map((x) => optie(x, x, vbSoort)).join('')}</select></div>` : ''}
           <p class="vb-legenda"><span class="vb-l-vast">vast veld</span><span class="vb-l-eigen">eigen vraag</span><span class="vb-l-actief">wordt bewerkt</span> · klik op een eigen vraag om hem te bewerken</p>
           <div id="vb" class="vb-scherm"></div>
@@ -16286,13 +16360,13 @@ async function formulierveldenPagina(id, q) {
     }
     const al = new Set(lijst.filter((x) => inScope(x) && x.eis).map((x) => EI.sleutel(x.eis.nummer)));
     const gebruikt = new Set(lijst.filter((x) => x.eis).map((x) => EI.sleutel(x.eis.nummer)));
-    const r = await kiesEisenDialoog({ titel: `Uit eisbibliotheek · ${scopeType ?? velden.FORMULIEREN[formulier]}`, eisen: eisLijst, al, gebruikt,
+    const r = await kiesEisenDialoog({ titel: `Uit eisbibliotheek · ${scope ?? velden.FORMULIEREN[formulier]}`, eisen: eisLijst, al, gebruikt,
       knop: 'Toevoegen', uitleg: 'Kies de eisen die met dit formulier worden geverifieerd. De <strong>eisvraag</strong> wordt een vraag, gekoppeld aan het eisnummer.' });
     if (!r?.nummers.length) return;
-    const nieuw = eisVelden(eisLijst, r.nummers, { formulier, verplicht: r.verplicht, alleenBij: scopeType ? [scopeType] : [] });
+    const nieuw = eisVelden(eisLijst, r.nummers, { formulier, verplicht: r.verplicht, alleenBij: scope ? [scope] : [] });
     lijst.push(...nieuw);
     await opslaan();
-    melding(`${nieuw.length} eisvra${nieuw.length === 1 ? 'ag' : 'gen'} toegevoegd aan ${scopeType ?? velden.FORMULIEREN[formulier]}`);
+    melding(`${nieuw.length} eisvra${nieuw.length === 1 ? 'ag' : 'gen'} toegevoegd aan ${scope ?? velden.FORMULIEREN[formulier]}`);
     teken();
   };
 
@@ -16349,7 +16423,7 @@ async function formulierveldenPagina(id, q) {
           ${(() => {
     // Voorwaarde alleen op een vraag van hetzelfde niveau (een bevinding kan niet afhangen van een andere bevinding).
     const bronnen = lijst.filter((x) => x.formulier === formulier && x.id !== d.id && velden.VOORWAARDE_TYPEN.includes(x.type) && x.label
-      && velden.isBevindingVeld(x) === opBevinding && (!scopeType || !(x.alleenBij ?? []).length || x.alleenBij.includes(scopeType)));
+      && velden.isBevindingVeld(x) === opBevinding && (!scope || !(x.alleenBij ?? []).length || x.alleenBij.includes(scope)));
     if (!bronnen.length) return '';
     const bron = bronnen.find((x) => x.id === d.toonAls?.veld);
     const waarden = bron ? (bron.type === 'janee' ? ['Ja', 'Nee'] : (bron.opties ?? [])) : [];
@@ -19556,7 +19630,7 @@ async function stowaFormulier(id, objectId, { mobiel = false, taakId = null, pak
           ${persoonVeld('inspecteur', 'Inspecteur', staat.inspecteur, { vereist: true })}
           <div class="veld"><label for="f-moment" class="vereist">Soort inspectie</label><select id="f-moment" data-s="moment">
             ${[...ST.INSPECTIEMOMENTEN, ...(staat.moment && !ST.INSPECTIEMOMENTEN.includes(staat.moment) ? [staat.moment] : [])].map((m) => optie(m, m, staat.moment)).join('')}</select></div>
-          <div class="veld"><label for="f-weer">Weer</label><select id="f-weer" data-s="weer"><option value="">–</option>${WEER.map((w) => optie(w, w, staat.weer)).join('')}</select></div>
+          <div class="veld"><label for="f-weer">Weer</label><select id="f-weer" data-s="weer"><option value="">–</option>${WEER.map((w) => optie(w, w, staat.weer)).join('')}</select><small id="weer-bron"></small></div>
           <div class="veld breed"><label class="vereist">Type waterkering</label>
             ${segment('kering', staat.kering, Object.entries(ST.KERINGEN).map(([k, v]) => [k, v.label]), 'data-s="kering"')}</div>
         </div>
@@ -19581,6 +19655,10 @@ async function stowaFormulier(id, objectId, { mobiel = false, taakId = null, pak
     </form>`;
 
   const form = app.querySelector('#form');
+  if (!bestaand && !staat.weer) {
+    weerAutomatisch(form.querySelector('#f-weer'), app.querySelector('#weer-bron'),
+      () => object, (x) => { staat.weer = x; });
+  }
   const $ = (q) => app.querySelector(q);
   const W = staat.waarnemingen;
   // Puntobject: de waarneming zit op het punt, tenzij de inspecteur de locatie bewust heeft aangepast.
