@@ -125,22 +125,34 @@ test('Kaarten: kilometrering van vaarwegen en snelwegen (RWS) vanaf zoomniveau 1
   await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('[data-dashkaart]')?.leafletKaart)), { wat: 'kaart' });
   const kaart = (zoom, ll) => P.evaluate(([z, [lat, lng]]) => document.querySelector('[data-dashkaart]').leafletKaart.setView([lat, lng], z, { animate: false }), [zoom, ll]);
   const tegels = (id) => P.$$eval(`[data-dashkaart] .kmlaag-${id} img`, (x) => x.map((i) => i.src));
+  const kmLabels = () => P.$$eval('[data-dashkaart] .km-vaarweg span', (x) => x.map((e) => e.textContent));
   // Uitgezoomd: niets
   await kaart(11, [52.07, 5.13]);
   await P.waitForTimeout(500);
   assert.equal((await tegels('wegen')).length, 0, 'niet zichtbaar bij uitzoomen');
+  assert.equal((await kmLabels()).length, 0, 'geen vaarwegkilometers bij uitzoomen');
   // A27 bij Utrecht en het Amsterdam-Rijnkanaal: ingezoomd wel
   await kaart(15, [52.083, 5.149]);
-  await wachtTot(async () => (await tegels('wegen')).length > 0 && (await tegels('vaarwegen')).length > 0, { wat: 'kilometrering geladen' });
+  await wachtTot(async () => (await tegels('wegen')).length > 0, { wat: 'hectometrering geladen' });
   assert.ok((await tegels('wegen')).every((u) => /nwbwegen.*hectopunten/.test(u)));
-  assert.ok((await tegels('vaarwegen')).every((u) => /nwbvaarwegen.*kmmarkeringen/.test(u)));
   await P.waitForTimeout(2500);
   if (FOTO) await (await P.$('[data-dashkaart]')).screenshot({ path: `${FOTO}/kilometrering.png` });
-  if (FOTO) { await kaart(15, [52.096, 5.072]); await P.waitForTimeout(3000); await (await P.$('[data-dashkaart]')).screenshot({ path: `${FOTO}/kilometrering-vaarweg.png` }); }
+  // Amsterdam-Rijnkanaal: eigen labels met de km-waarde, even groot op elk zoomniveau
+  await kaart(15, [52.096, 5.072]);
+  await wachtTot(async () => (await kmLabels()).includes('35,0'), { wat: 'km 35,0 op de kaart' });
+  const grootte = () => P.$eval('[data-dashkaart] .km-vaarweg span', (e) => parseFloat(getComputedStyle(e).fontSize));
+  assert.ok((await grootte()) >= 13, 'leesbaar label');
+  await P.waitForTimeout(2000);
+  if (FOTO) await (await P.$('[data-dashkaart]')).screenshot({ path: `${FOTO}/kilometrering-vaarweg.png` });
+  await kaart(17, [52.096, 5.072]);
+  await wachtTot(async () => (await kmLabels()).length > 0, { wat: 'labels na inzoomen' });
+  assert.ok((await grootte()) >= 13, 'zelfde grootte na inzoomen');
+  await kaart(15, [52.083, 5.149]);
   // Uitzetten in het kaartpaneel (per apparaat onthouden)
   await P.click('[data-dashkaart] .kaartkeuze-knop');
   await P.uncheck('[data-dashkaart] [data-km=wegen]');
   await wachtTot(async () => (await tegels('wegen')).length === 0, { wat: 'snelwegen uit' });
-  assert.ok((await tegels('vaarwegen')).length > 0, 'vaarwegen blijven aan');
+  await P.uncheck('[data-dashkaart] [data-km=vaarwegen]');
+  await wachtTot(async () => (await kmLabels()).length === 0, { wat: 'vaarwegen uit' });
   assert.equal(await P.evaluate(() => localStorage.getItem('inspectie-app:km:wegen')), '0');
 });

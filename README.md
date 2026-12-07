@@ -841,11 +841,17 @@ De lijst op de objectenpagina toont standaard **100 regels per pagina**, met kno
 
 ## Kilometrering vaarwegen en snelwegen op de kaarten
 
-Op alle kaarten staan vanaf zoomniveau 14 (ongeveer schaal 1:35.000 en dichterbij) de **kilometerraaien van de vaarwegen**
-(bijv. *35,0*) en de **hectometerpaaltjes langs de rijkswegen** (bijv. *796*). Bron: Nationaal Wegenbestand van Rijkswaterstaat via PDOK
-(`nwbvaarwegen` laag *kmmarkeringen* en `nwbwegen` laag *hectopunten*). De labels hebben een witte gloed zodat ze op de luchtfoto
-leesbaar zijn; ze liggen boven de objecten maar klikken gaat door naar het object eronder. In het kaartpaneel (knop lagen, rechtsboven)
-zet je *Kilometrering vaarwegen* en *Hectometrering snelwegen* los aan of uit; de keuze wordt per apparaat onthouden (standaard aan).
+Op alle kaarten staan bij inzoomen de **kilometerraaien van de vaarwegen** en de **hectometerpaaltjes langs de rijkswegen**. Bron: het
+Nationaal Wegenbestand van Rijkswaterstaat via PDOK.
+
+- **Vaarwegen** (vanaf zoomniveau 13): de app haalt de kilometerpunten zelf op (WFS `nwbvaarwegen`, laag *kmmarkeringen*) en tekent ze als
+  eigen markering: een blokje op de raai met een goed leesbaar label met de kilometerwaarde (bijv. *35,0*, met eventuele letter). De labels
+  blijven even groot bij in- en uitzoomen en bewegen vloeiend mee. Liggen er raaien aan beide oevers, dan zie je ze allebei.
+- **Rijkswegen** (vanaf zoomniveau 14): kaartbeelden van de hectopunten (WMS `nwbwegen`, laag *hectopunten*); die liggen te dicht op elkaar
+  (elke 100 m, beide zijden) om los te tekenen. Witte gloed voor leesbaarheid op de luchtfoto.
+
+Ze liggen boven de objecten, maar klikken gaat door naar het object eronder. In het kaartpaneel (knop lagen, rechtsboven) zet je
+*Kilometrering vaarwegen* en *Hectometrering snelwegen* los aan of uit; de keuze wordt per apparaat onthouden (standaard aan).
 
 ## Objecten zoeken en de kaart in werkpakketten en inspecties
 

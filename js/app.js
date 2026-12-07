@@ -12829,12 +12829,14 @@ const KADASTER = { url: `${PDOK}/kadaster/kadastralekaart/wmts/v5_0/Kadastraleka
   opties: { minZoom: 17, maxZoom: 22, maxNativeZoom: 20, attribution: PDOK_ATTR('Kadastrale kaart') + ' / Kadaster', className: 'kadasterlaag' } };
 
 // Kilometrering van Rijkswaterstaat (NWB): kilometerraaien langs de vaarwegen en hectometerpaaltjes langs de rijkswegen.
-// Pas zichtbaar vanaf zoomniveau 14 (de dienst tekent tot schaal 1:50.000). Per apparaat aan/uit te zetten; standaard aan.
+// Vaarwegen: de punten zelf (WFS) met eigen, goed leesbare labels die bij zoomen netjes meebewegen. Rijkswegen: kaartbeelden (WMS);
+// die zijn te dicht (elke 100 m, beide zijden) om als losse punten te tekenen. Per apparaat aan/uit; standaard aan.
 const KILOMETRERING = {
-  vaarwegen: { naam: 'Kilometrering vaarwegen', url: `${PDOK}/rws/nwbvaarwegen/wms/v1_0`, laag: 'kmmarkeringen', stijl: 'kmmarkeringen_met_labels', bron: 'NWB Vaarwegen' },
-  wegen: { naam: 'Hectometrering snelwegen', url: `${PDOK}/rws/nwbwegen/wms/v1_0`, laag: 'hectopunten', stijl: '', bron: 'NWB Wegen' },
+  vaarwegen: { naam: 'Kilometrering vaarwegen', url: `${PDOK}/rws/nwbvaarwegen/wfs/v1_0`, laag: 'kmmarkeringen', bron: 'NWB Vaarwegen', minZoom: 13 },
+  wegen: { naam: 'Hectometrering snelwegen', url: `${PDOK}/rws/nwbwegen/wms/v1_0`, laag: 'hectopunten', stijl: '', bron: 'NWB Wegen', minZoom: 14 },
 };
-const KM_MIN_ZOOM = 14;
+/** Km-waarde als label: 35 → "35,0", met eventuele letter (bijv. "12,4 a"). */
+const kmLabel = (p) => `${Number(p?.gtlwaarde ?? 0).toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}${p?.ltrwaarde ? ` ${p.ltrwaarde}` : ''}`;
 function maakKilometrering(L, map, id) {
   if (!map.getPane('kilometrering')) {
     const pane = map.createPane('kilometrering');
@@ -12842,8 +12844,55 @@ function maakKilometrering(L, map, id) {
     pane.style.pointerEvents = 'none';
   }
   const k = KILOMETRERING[id];
-  return L.tileLayer.wms(k.url, { layers: k.laag, styles: k.stijl, format: 'image/png', transparent: true, version: '1.3.0', pane: 'kilometrering',
-    minZoom: KM_MIN_ZOOM, maxZoom: 22, className: `kmlaag kmlaag-${id}`, attribution: `${PDOK_ATTR(k.bron)} / Rijkswaterstaat` });
+  const attribution = `${PDOK_ATTR(k.bron)} / Rijkswaterstaat`;
+  if (id === 'wegen') {
+    return L.tileLayer.wms(k.url, { layers: k.laag, styles: k.stijl, format: 'image/png', transparent: true, version: '1.3.0', pane: 'kilometrering',
+      minZoom: k.minZoom, maxZoom: 22, className: `kmlaag kmlaag-${id}`, attribution });
+  }
+  // Vaarwegen: punten in beeld ophalen (na het schuiven/zoomen), elk punt één keer tekenen.
+  const Laag = L.LayerGroup.extend({
+    getAttribution: () => attribution,
+    onAdd(m) {
+      L.LayerGroup.prototype.onAdd.call(this, m);
+      this._punten = new Map();
+      m.on('moveend', this._laad, this);
+      this._laad();
+    },
+    onRemove(m) {
+      m.off('moveend', this._laad, this);
+      clearTimeout(this._wacht);
+      this._afbreken?.abort();
+      this.clearLayers();
+      L.LayerGroup.prototype.onRemove.call(this, m);
+    },
+    _laad() {
+      clearTimeout(this._wacht);
+      this._wacht = setTimeout(async () => {
+        const m = this._map;
+        if (!m) return;
+        if (m.getZoom() < k.minZoom) { this.clearLayers(); this._punten.clear(); return; }
+        const b = m.getBounds().pad(0.25);
+        this._afbreken?.abort();
+        const ctrl = new AbortController();
+        this._afbreken = ctrl;
+        const url = `${k.url}?service=WFS&version=2.0.0&request=GetFeature&typeNames=${k.laag}&outputFormat=application/json&srsName=EPSG:4326&count=2000`
+          + `&bbox=${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()},urn:ogc:def:crs:EPSG::4326`;
+        let fc;
+        try { fc = await (await fetch(url, { signal: ctrl.signal })).json(); } catch { return; } // offline of afgebroken: niets tekenen
+        if (!this._map || ctrl.signal.aborted) return;
+        if (this._punten.size > 3000) { this.clearLayers(); this._punten.clear(); }
+        for (const f of fc?.features ?? []) {
+          const c = f.geometry?.type === 'MultiPoint' ? f.geometry.coordinates?.[0] : f.geometry?.coordinates;
+          if (!c || this._punten.has(f.id)) continue;
+          const mk = L.marker([c[1], c[0]], { pane: 'kilometrering', interactive: false, keyboard: false,
+            icon: L.divIcon({ className: 'km-vaarweg', html: `<b class="km-punt"></b><span>${esc(kmLabel(f.properties))}</span>`, iconSize: null, iconAnchor: [6, 6] }) });
+          this._punten.set(f.id, mk);
+          this.addLayer(mk);
+        }
+      }, 200);
+    },
+  });
+  return new Laag();
 }
 
 function maakAchtergrond(L, a) {
