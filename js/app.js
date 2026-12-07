@@ -14578,7 +14578,8 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     return `<div class="bord-pakket ${focusPakket === p.id ? 'focus' : ''}" id="bord-${esc(p.id)}">
             <div class="bord-rij pakketrij">
               <div class="bord-label"><div class="bord-pakketnaam">${nietIngepland(p).length ? `${inplanLet(nietIngepland(p).length, `${nietIngepland(p).length === 1 ? '1 ronde is' : `${nietIngepland(p).length} rondes zijn`} nog niet ingepland`)} ` : ''}<a href="#/werkpakketten/${esc(p.id)}"><strong>${wpNaam(p)}</strong></a></div>
-                <small>${(p.objecten ?? []).length} objecten · ${totaal.percentage}% gedaan${p.toegewezen?.length ? ` · ${I.gebruiker} ${p.toegewezen.length}` : ''}</small></div>
+                <small>${(p.objecten ?? []).length} objecten · ${totaal.percentage}% gedaan${p.toegewezen?.length ? ` · ${I.gebruiker} ${p.toegewezen.length}` : ''}</small>
+                ${beheer ? `<button type="button" class="knop klein bord-reeks" data-reeks="${esc(p.id)}" title="Meerdere rondes in één keer inplannen">${I.kalender} Reeks</button>` : ''}</div>
               <div class="bord-spoor" style="width:${breedte}px">${som ? `<div class="bord-somlijn" style="left:${som.left}px;width:${som.width}px"></div>` : ''}</div>
             </div>
             ${rondes.map((r) => rondeRij(p, r)).join('')}
@@ -14618,6 +14619,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     el.querySelectorAll('[data-pv]').forEach((k2) => { k2.onclick = () => planningVersieActie(k2.dataset.pv, g, () => teken()); });
     const bewerkKnop = el.querySelector('#plan-bewerken');
     if (bewerkKnop) bewerkKnop.onclick = () => { planBewerken = !planBewerken; teken(); };
+    el.querySelectorAll('[data-reeks]').forEach((k2) => { k2.onclick = async () => { if (await reeksOpslaan(k2.dataset.reeks)) planningsbord(el, { focusPakket: k2.dataset.reeks }); }; });
     if (!beheer) {
       el.querySelectorAll('.bord-balk').forEach((balk) => { balk.onclick = () => rondeDialoog(balk.closest('.bord-rij'), false); });
       return;
@@ -17924,19 +17926,17 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
     const keuze = await reeksDialoog(laatste, { vervangLaatste: leeg });
     if (!keuze) return;
     const basis = Number(laatste.nummer) || rondes.length;
-    const m = String(laatste.naam ?? '').match(/^(.*?)(\d+)(\D*)$/);
-    const naamFn = (nummer) => (m ? `${m[1]}${Number(m[2]) + (nummer - basis)}${m[3]}` : `${laatste.naam || 'Ronde'} ${nummer}`);
-    const nieuw = GH.reeksInplannen(laatste, { ...keuze, volgnummer: leeg ? basis : basis + 1, naamFn });
+    const nieuw = GH.reeksInplannen(laatste, { ...keuze, volgnummer: leeg ? basis : basis + 1, naamFn: GH.rondeNaamFn(laatste.naam, basis) });
     if (!nieuw.length) return melding('Geen rondes: controleer de startdatum en het aantal of de einddatum.', 'fout');
     if (leeg) rondes.pop();
     nieuw.forEach((r, n) => rondes.push({ ...r, id: leeg && n === 0 ? laatste.id : nieuwId() }));
     $('#aantal-rondes').value = rondes.length;
     formulierGewijzigd = true;
     tekenRondes();
-    melding(`${nieuw.length} rondes ingepland: ${datumNL(nieuw[0].start)} t/m ${datumNL(nieuw.at(-1).eind)}`);
+    melding(`${nieuw.length} rondes toegevoegd (${datumNL(nieuw[0].start)} t/m ${datumNL(nieuw.at(-1).eind)}) – klik op Opslaan om ze te bewaren`);
+    $('#rondes').scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $('#reeks-inplannen').onclick = reeksInplannen;
-  if (q.get('reeks') && bron) setTimeout(reeksInplannen, 0);
 
   // --- Boomveiligheidscontrole: basisgegevens eenmalig instellen (bron per veld + eigenaar) ---
   const isBvcPakket = () => rondes.some((r) => r.soort === 'inspectie' && r.inspectiesoort === BV.BVC_SOORT)
@@ -18634,6 +18634,24 @@ function reeksDialoog(laatste, { vervangLaatste = false } = {}) {
   });
 }
 
+/** Reeks inplannen en direct opslaan (vanaf de werkpakketpagina en de planning). Geeft true als er rondes zijn toegevoegd. */
+async function reeksOpslaan(pakketId) {
+  const p = await db.haal('werkpakketten', pakketId);
+  if (!p) return false;
+  const rondes = rondesVan(p);
+  const laatste = rondes[rondes.length - 1];
+  const leeg = !laatste.start && (laatste.status ?? 'gepland') === 'gepland';
+  const keuze = await reeksDialoog(laatste, { vervangLaatste: leeg });
+  if (!keuze) return false;
+  const basis = Number(laatste.nummer) || rondes.length;
+  const nieuw = GH.reeksInplannen(laatste, { ...keuze, volgnummer: leeg ? basis : basis + 1, naamFn: GH.rondeNaamFn(laatste.naam, basis) });
+  if (!nieuw.length) { melding('Geen rondes: controleer de startdatum en het aantal of de einddatum.', 'fout'); return false; }
+  const lijst = [...(leeg ? rondes.slice(0, -1) : rondes), ...nieuw.map((r, n) => ({ ...r, id: leeg && n === 0 ? laatste.id : nieuwId() }))];
+  await db.bewaar('werkpakketten', { ...p, rondes: lijst, status: pakketStatus({ planning: p.planning, rondes: lijst }), gewijzigd: new Date().toISOString() });
+  melding(`${nieuw.length} rondes ingepland en opgeslagen: ${datumNL(nieuw[0].start)} t/m ${datumNL(nieuw.at(-1).eind)}`);
+  return true;
+}
+
 function volgendeRondeNaam(naam) {
   const m = String(naam).match(/^(.*?)(\d+)(\D*)$/);
   return m ? `${m[1]}${Number(m[2]) + 1}${m[3]}` : `${naam} (herhaling)`;
@@ -18676,7 +18694,7 @@ async function pakketDetail(id, q = new URLSearchParams()) {
         ${magBeheren() ? `<a class="knop" href="#/werkpakketten/${esc(id)}/bewerken">Bewerken</a>
           ${afroep ? `<a class="knop primair" href="#/werkpakketten/${esc(id)}/afroep">＋ Afroep</a>` : `<a class="knop" href="#/planning?pakket=${esc(id)}">${I.kalender} Inplannen</a>
           <a class="knop" href="#/werkpakketten/${esc(id)}/bewerken?nieuweRonde=1">＋ Volgende ronde</a>
-          <a class="knop" href="#/werkpakketten/${esc(id)}/bewerken?reeks=1" title="Meerdere rondes in één keer inplannen">${I.kalender} Reeks inplannen</a>`}
+          <button type="button" class="knop" id="reeks-direct" title="Meerdere rondes in één keer inplannen en opslaan">${I.kalender} Reeks inplannen</button>`}
           ${pr.gebrekenVolgen ? `<a class="knop" href="#/werkpakketten/${esc(id)}/gebrekenhistorie">${I.taak} Gebrekenhistorie</a>` : ''}
           <a class="knop" href="#/werkpakketten/nieuw?kopie=${esc(id)}" title="Kopie van het hele pakket">${I.kopie} Kopiëren</a>` : ''}
         ${pr.vrijgaveVereist ? `<a class="knop" href="#/vrijgaven/nieuw?pakket=${esc(id)}">${I.blad} Vrijgave</a>` : ''}
@@ -18775,6 +18793,7 @@ async function pakketDetail(id, q = new URLSearchParams()) {
       router();
     };
   });
+  app.querySelector('#reeks-direct')?.addEventListener('click', async () => { if (await reeksOpslaan(id)) pakketDetail(id, q); });
   app.querySelector('#verwijder')?.addEventListener('click', async () => {
     if (!(await bevestig(`Werkpakket "${metCode(pr)}" met alle rondes verwijderen? Registraties blijven bewaard.`))) return;
     await db.verwijderVeel('overgeslagen', g.overgeslagen.filter((o) => o.pakketId === pr.id).map((o) => o.id));

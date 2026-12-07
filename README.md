@@ -2490,13 +2490,13 @@ Je kunt filteren op status en zoeken. Met **Exporteren (CSV)** krijg je één re
 
 **Koppelschema:** een gebrek dat in een volgende ronde *nog aanwezig* is, maakt geen tweede werkpunt aan. Het werkpunt van de eerste melding blijft gelden (werkpunten bewaren `bron.reeks`).
 
-**Reeks inplannen:** de knop staat in het werkpakketformulier bij *Rondes / taken* en op de werkpakketpagina. Je vult in:
+**Reeks inplannen:** de knop staat op drie plekken. Op de **werkpakketpagina** en in de **planning** (in *Bewerken*, knop *Reeks* bij het pakket) worden de rondes direct opgeslagen. In het **werkpakketformulier** (bij *Rondes / taken*) worden ze toegevoegd en bewaar je ze met *Opslaan*. Je vult in:
 
 - de startdatum;
 - de tussenpoos (*elke N maanden of weken*; bij een schouw standaard 2 maanden);
 - de duur per ronde;
 - het aantal rondes of een einddatum.
 
-Alle rondes worden in één keer aangemaakt, met dezelfde soort als de laatste ronde. Bij maanden blijft de dag van de maand gelijk; bestaat die dag niet, dan wordt het de laatste dag van de maand. Is de laatste ronde nog niet ingepland, dan begint de reeks met die ronde. Een voorbeeld onder het venster laat de datums vooraf zien. Daarna kun je de datums in de planning nog verschuiven.
+Alle rondes worden in één keer aangemaakt, met dezelfde soort als de laatste ronde. Bij maanden blijft de dag van de maand gelijk; bestaat die dag niet, dan wordt het de laatste dag van de maand. Is de laatste ronde nog niet ingepland, dan begint de reeks met die ronde. Een voorbeeld onder het venster laat de datums vooraf zien. Daarna kun je de datums in de planning nog verschuiven. Namen lopen door (*Schouw 3* → *Schouw 4*); een jaartal aan het eind telt niet als volgnummer (*Onderhoud 2026* → *Onderhoud 2026 – ronde 2*).
 
 Code: `js/gebrekhistorie.js` (historie, voortzetten, afmelden, export, `reeksInplannen`) met tests in `tests/gebrekhistorie.test.js` en `tests/e2e/gebrekhistorie.e2e.test.mjs`.

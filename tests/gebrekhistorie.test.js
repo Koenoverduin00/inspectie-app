@@ -64,3 +64,9 @@ test('koppeling: een voortgezet gebrek (zelfde reeks) geeft geen tweede werkpunt
   const daarna = K.bijwerken(kop, [i1, i2], new Map(eerst.nieuw.map((w) => [w.id, w])));
   assert.deepEqual(daarna.nieuw.map((w) => w.bron.gebrekId), ['g4']);
 });
+
+test('rondeNaamFn: volgnummer ophogen, jaartal niet', () => {
+  assert.deepEqual([4, 5].map(GH.rondeNaamFn('Schouw 3', 3)), ['Schouw 4', 'Schouw 5']);
+  assert.equal(GH.rondeNaamFn('Onderhoud 2026', 1)(2), 'Onderhoud 2026 – ronde 2');
+  assert.equal(GH.rondeNaamFn('Voorjaarsschouw', 1)(1), 'Voorjaarsschouw – ronde 1');
+});

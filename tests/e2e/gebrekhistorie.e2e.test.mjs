@@ -103,5 +103,31 @@ test('Schouw: reeks inplannen en gebrekenhistorie over rondes', { timeout: 300_0
   if (FOTO) await P.screenshot({ path: `${FOTO}/gebrekenhistorie.png`, fullPage: true });
   const [dl] = await Promise.all([P.waitForEvent('download'), P.click('#gh-export')]);
   assert.match(dl.suggestedFilename(), /^gebrekenhistorie-WP-DEMO-002-/);
+
+  // --- Reeks vanaf de werkpakketpagina: direct opgeslagen, jaartal in de naam blijft staan ---
+  const werk = (await lokaal(P, 'werkpakketten')).find((p) => p.code === 'WP-DEMO-003');
+  await P.goto(`${server.url}/#/werkpakketten/${werk.id}`);
+  await P.click('#reeks-direct');
+  await P.waitForSelector('dialog.reeksdialoog');
+  await P.fill('#rk-start', '2027-02-01');
+  await P.selectOption('#rk-eenheid', 'weken');
+  await P.fill('#rk-elk', '4');
+  await P.fill('#rk-aantal', '3');
+  await P.click('#rk-ok');
+  await wachtTot(async () => (await lokaal(P, 'werkpakketten')).find((p) => p.id === werk.id).rondes.length === werk.rondes.length + 3, { wat: 'reeks direct opgeslagen' });
+  const werkNa = (await lokaal(P, 'werkpakketten')).find((p) => p.id === werk.id).rondes.slice(-3);
+  assert.deepEqual(werkNa.map((r) => [r.naam, r.start]), [['Onderhoud 2026 – ronde 2', '2027-02-01'], ['Onderhoud 2026 – ronde 3', '2027-03-01'], ['Onderhoud 2026 – ronde 4', '2027-03-29']]);
+  await P.waitForSelector('.rondetabel tbody tr:nth-child(4)');
+
+  // --- Reeks vanuit de planning (in Bewerken) ---
+  await P.goto(`${server.url}/#/planning`);
+  await P.waitForSelector('#plan-bewerken');
+  assert.equal(await P.$('[data-reeks]'), null, 'op slot: geen reeksknop');
+  await P.click('#plan-bewerken');
+  await P.click(`[data-reeks="${werk.id}"]`);
+  await P.waitForSelector('dialog.reeksdialoog');
+  await P.fill('#rk-aantal', '2');
+  await P.click('#rk-ok');
+  await wachtTot(async () => (await lokaal(P, 'werkpakketten')).find((p) => p.id === werk.id).rondes.length === werk.rondes.length + 5, { wat: 'reeks vanuit de planning' });
   assert.deepEqual(fouten, []);
 });

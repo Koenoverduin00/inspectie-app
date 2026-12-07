@@ -108,6 +108,17 @@ export function exportRijen(reeksen, { objectCode = (id) => id } = {}) {
 }
 
 /**
+ * Naam voor ronde n in een reeks die volgt op een ronde met naam `naam` en nummer `basis`.
+ * "Schouw 3" → "Schouw 4", "Schouw 5"; een jaartal aan het eind telt niet als volgnummer ("Onderhoud 2026" → "Onderhoud 2026 – ronde 4").
+ */
+export function rondeNaamFn(naam, basis) {
+  const tekst = String(naam ?? '').trim() || 'Ronde';
+  const m = tekst.match(/^(.*?)(\d+)(\D*)$/);
+  const teller = m && Number(m[2]) < 1000 && !/^\d{4}$/.test(m[2]);
+  return (nummer) => (teller ? `${m[1]}${Number(m[2]) + (nummer - basis)}${m[3]}` : `${tekst} – ronde ${nummer}`);
+}
+
+/**
  * Een reeks rondes in één keer inplannen.
  * @param laatste   de laatste ronde (soort, inspectiesoort, naam worden doorgezet)
  * @param opties    start (ISO), elk (aantal), eenheid ('weken'|'maanden'), duur (dagen), aantal of tot (ISO), volgnummer, naamFn

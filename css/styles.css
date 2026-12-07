@@ -2991,3 +2991,4 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .bekendlabel { font-size: .75rem; font-weight: 500; vertical-align: middle; margin-left: .35rem; }
 .reeksdialoog { max-width: 640px; width: calc(100% - 32px); }
 .reeksdialoog .velden { margin-bottom: .5rem; }
+.bord-label .bord-reeks { display: inline-flex; width: auto; margin-top: .25rem; padding: .1rem .5rem; font-size: .75rem; }
