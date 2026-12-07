@@ -48,3 +48,14 @@ export function hernoemInPakket(p, oud, nieuw) {
 export function keuzes(lijst, huidig = '') {
   return huidig && !lijst.includes(huidig) ? [...lijst, huidig] : lijst;
 }
+
+/** Werksoorten waarbij je de exacte locatie (bijv. de schade) zelf intekent; standaard bij geen enkele. */
+export function intekenSoorten(p) {
+  return schoon(p?.werksoortIntekenen);
+}
+
+/** Mag/moet je bij dit werkpakket de locatie zelf intekenen? (Een van de werksoorten van het pakket staat op intekenen.) */
+export function pakketIntekenen(project, pakket) {
+  const aan = new Set(intekenSoorten(project).map((x) => x.toLowerCase()));
+  return aan.size > 0 && vanPakket(pakket).some((s) => aan.has(String(s).toLowerCase()));
+}

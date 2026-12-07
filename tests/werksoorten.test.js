@@ -27,3 +27,11 @@ test('werksoorten: gebruik tellen en hernoemen in werkpakketten', () => {
   assert.deepEqual(WS.keuzes(['A'], 'B'), ['A', 'B']);
   assert.deepEqual(WS.keuzes(['A'], 'A'), ['A']);
 });
+
+test('intekenen per werksoort: standaard uit, aan per werksoort', () => {
+  const pakket = { rondes: [{ werksoort: 'Schadeherstel' }, { werksoort: 'Maaien' }] };
+  assert.equal(WS.pakketIntekenen({}, pakket), false, 'standaard uit');
+  assert.equal(WS.pakketIntekenen({ werksoortIntekenen: ['schadeherstel'] }, pakket), true);
+  assert.equal(WS.pakketIntekenen({ werksoortIntekenen: ['Reinigen'] }, pakket), false);
+  assert.deepEqual(WS.intekenSoorten({ werksoortIntekenen: [' Schadeherstel ', 'schadeherstel', ''] }), ['Schadeherstel']);
+});

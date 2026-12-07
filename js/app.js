@@ -1847,7 +1847,8 @@ async function werksoortenPagina() {
   if (!project) { app.innerHTML = leegKaart('Kies eerst een project.'); return; }
   const [werkzaamheden, pakketten] = await Promise.all([inProject('werkzaamheden'), inProject('werkpakketten')]);
   const gebruik = WS.gebruik({ werkzaamheden, pakketten });
-  let rijen = werkSoorten(project).map((naam) => ({ naam, oud: naam }));
+  const tekenAan = new Set(WS.intekenSoorten(project).map((x) => x.toLowerCase()));
+  let rijen = werkSoorten(project).map((naam) => ({ naam, oud: naam, teken: tekenAan.has(naam.toLowerCase()) }));
   const ingesteld = WS.ingesteld(project);
   const gebruikTekst = (naam) => {
     const g = gebruik.get(naam);
@@ -1857,6 +1858,8 @@ async function werksoortenPagina() {
     app.querySelector('#ws-lijst').innerHTML = rijen.map((r, i) => `<li class="ws-rij">
       <input type="text" value="${esc(r.naam)}" data-ws-naam="${i}" aria-label="Werksoort ${i + 1}" maxlength="80">
       <small class="zacht">${esc(gebruikTekst(r.oud || r.naam))}</small>
+      <label class="ws-teken" title="Bij werkpakketten met deze werksoort teken je zelf de exacte locatie in (bijv. de schade); de onderliggende vlakken worden automatisch gekoppeld">
+        <input type="checkbox" data-ws-teken="${i}" ${r.teken ? 'checked' : ''}><span>${I.gebied} Locatie intekenen</span></label>
       <span class="knoppen"><button type="button" class="knop klein" data-ws="op" data-i="${i}" aria-label="Omhoog" ${i ? '' : 'disabled'}>↑</button>
         <button type="button" class="knop klein" data-ws="neer" data-i="${i}" aria-label="Omlaag" ${i < rijen.length - 1 ? '' : 'disabled'}>↓</button>
         <button type="button" class="knop klein gevaar" data-ws="weg" data-i="${i}" aria-label="Verwijderen">${I.kruis}</button></span></li>`).join('');
@@ -1872,6 +1875,8 @@ async function werksoortenPagina() {
           <button type="button" class="knop" id="ws-bij">+ Toevoegen</button></div>
         <div class="knoppen formknoppen"><button type="button" class="knop" id="ws-standaard">Standaardlijst</button>
           <button type="submit" class="knop primair">${I.vink} Opslaan</button></div>
+        <p><small class="zacht"><strong>Locatie intekenen</strong> (standaard uit): voor werk op specifieke plekken binnen grote vlakken, zoals schadeherstel.
+          Bij een werkpakket met zo'n werksoort teken je de exacte plek op de kaart; alle vlakken eronder worden automatisch aan het pakket gekoppeld.</small></p>
         <p><small class="zacht">Een naam wijzigen past ook de werkpakketten en formuliervelden aan. Eerdere registraties houden de soort waarmee ze zijn vastgelegd.</small></p>
       </form>
       <section class="kaart ws-uitleg"><h2>${I.lijst} Waar zie je de werksoorten?</h2>
@@ -1880,13 +1885,16 @@ async function werksoortenPagina() {
         <p><small>Tip: neem de namen over uit het bestek of de werkomschrijving en houd de lijst kort (10–15). Gebruik "Overig" voor wat er niet in past.</small></p></section>
     </div>`;
   teken();
-  const lees = () => app.querySelectorAll('[data-ws-naam]').forEach((x) => { rijen[Number(x.dataset.wsNaam)].naam = x.value; });
+  const lees = () => {
+    app.querySelectorAll('[data-ws-naam]').forEach((x) => { rijen[Number(x.dataset.wsNaam)].naam = x.value; });
+    app.querySelectorAll('[data-ws-teken]').forEach((x) => { rijen[Number(x.dataset.wsTeken)].teken = x.checked; });
+  };
   const bij = () => {
     lees();
     const v = app.querySelector('#ws-nieuw').value.trim();
     if (!v) return;
     if (rijen.some((r) => r.naam.trim().toLowerCase() === v.toLowerCase())) { melding('Deze werksoort staat al in de lijst.', 'fout'); return; }
-    rijen.push({ naam: v, oud: '' });
+    rijen.push({ naam: v, oud: '', teken: false });
     app.querySelector('#ws-nieuw').value = '';
     teken();
     app.querySelector('#ws-nieuw').focus();
@@ -1896,7 +1904,7 @@ async function werksoortenPagina() {
   app.querySelector('#ws-standaard').addEventListener('click', () => {
     lees();
     const oud = new Map(rijen.map((r) => [r.oud, r]));
-    rijen = WS.STANDAARD.map((naam) => ({ naam, oud: oud.has(naam) ? naam : '' }));
+    rijen = WS.STANDAARD.map((naam) => ({ naam, oud: oud.has(naam) ? naam : '', teken: oud.get(naam)?.teken ?? false }));
     teken();
   });
   app.querySelector('#ws-lijst').addEventListener('click', (e) => {
@@ -1924,6 +1932,7 @@ async function werksoortenPagina() {
     }
     await bewaarActiefProject((p) => ({
       werksoorten: lijst,
+      werksoortIntekenen: WS.schoon(rijen.filter((x) => x.teken && x.naam.trim()).map((x) => x.naam)),
       velden: (p.velden ?? []).map((d) => (d.alleenBij?.some((x) => hernoemd.some(([o]) => o === x))
         ? { ...d, alleenBij: d.alleenBij.map((x) => hernoemd.find(([o]) => o === x)?.[1] ?? x) } : d)),
     }));
@@ -13559,6 +13568,8 @@ async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, po
   const kanAanwijzen = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   // Meerdere objecten selecteren: tikken voegt toe of haalt weg (geen popup); niet te kiezen objecten vallen weg.
   let kies = null;
+  let tekent = false; // intekenen: klikken op objecten doet dan niets
+  let intekenLaag = null;
   const basisStijl = (o, punt) => {
     const k = kleurVan(o);
     const st = statusVan?.(o);
@@ -13594,7 +13605,7 @@ async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, po
       laag.bindPopup(() => popup(o), { maxWidth: 320 });
       laag.on('popupopen', () => { laag.closeTooltip(); opOpen?.(o); });
     }
-    if (opKlik) laag.on('click', () => opKlik(o));
+    if (opKlik) laag.on('click', () => { if (!tekent) opKlik(o); });
     laag.on('click', (e) => {
       if (!kies) return;
       L.DomEvent.stop(e);
@@ -13666,6 +13677,66 @@ async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, po
       bovenop();
     },
     zichtbareIds: () => new Set(zichtbaar),
+    /**
+     * Zelf een geometrie intekenen (vlak, lijn of punt). Klik punten op de kaart; dubbelklik of klaar() rondt af.
+     * opKlaar krijgt een GeoJSON-geometrie [lng, lat]; opWijzig(n) na elk punt. Geeft { klaar, ongedaan, stop }.
+     */
+    intekenen({ soort = 'vlak', opKlaar, opWijzig = () => {} }) {
+      const c = map.getContainer();
+      map.closePopup();
+      tekent = true;
+      c.classList.add('kaart-tekenen');
+      map.doubleClickZoom.disable();
+      const pts = [];
+      const vorm = L.layerGroup().addTo(map);
+      const stijlT = { color: '#d1452f', weight: 3, dashArray: '6 4', fillColor: '#d1452f', fillOpacity: 0.25, interactive: false };
+      const hertekenen = () => {
+        vorm.clearLayers();
+        if (soort === 'vlak' && pts.length > 2) L.polygon(pts, stijlT).addTo(vorm);
+        else if (pts.length > 1) L.polyline(pts, stijlT).addTo(vorm);
+        pts.forEach((p) => L.circleMarker(p, { radius: 4, color: '#d1452f', fillColor: '#fff', fillOpacity: 1, weight: 2, interactive: false }).addTo(vorm));
+        opWijzig(pts.length);
+      };
+      const stop = () => {
+        map.off('click', klik); map.off('dblclick', dubbel);
+        vorm.remove();
+        c.classList.remove('kaart-tekenen');
+        map.doubleClickZoom.enable();
+        setTimeout(() => { tekent = false; }, 0);
+      };
+      const klaar = () => {
+        const ll = pts.map((p) => [Math.round(p.lng * 1e7) / 1e7, Math.round(p.lat * 1e7) / 1e7]);
+        const nodig = soort === 'vlak' ? 3 : soort === 'lijn' ? 2 : 1;
+        if (ll.length < nodig) return false;
+        const geom = soort === 'vlak' ? { type: 'Polygon', coordinates: [[...ll, ll[0]]] }
+          : soort === 'lijn' ? { type: 'LineString', coordinates: ll } : { type: 'Point', coordinates: ll[0] };
+        stop();
+        opKlaar(geom);
+        return true;
+      };
+      const klik = (e) => {
+        pts.push(e.latlng);
+        hertekenen();
+        if (soort === 'punt') klaar();
+      };
+      const dubbel = (e) => { L.DomEvent.stop(e); if (pts.length > 1 && pts[pts.length - 1].equals(pts[pts.length - 2])) pts.pop(); klaar(); };
+      map.on('click', klik); map.on('dblclick', dubbel);
+      opWijzig(0);
+      return { klaar, stop, ongedaan() { pts.pop(); hertekenen(); } };
+    },
+    /** Ingetekende locaties (rood gestippeld) tonen; lijst van { id, geometrie, omschrijving }. */
+    toonIntekeningen(lijst) {
+      intekenLaag?.remove();
+      intekenLaag = L.layerGroup().addTo(map);
+      for (const x of lijst ?? []) {
+        const st = { color: '#d1452f', weight: 3, dashArray: '6 4', fillColor: '#d1452f', fillOpacity: 0.2 };
+        const l = L.geoJSON(x.geometrie, { style: () => st, pointToLayer: (f, ll) => L.circleMarker(ll, { ...st, radius: 9, fillOpacity: 0.6 }), interactive: false });
+        l.eachLayer((y) => { y.options.interactive = false; y.ingetekend = x.id; });
+        l.bindTooltip(`${I.gebied} ${esc(x.omschrijving || 'Ingetekende locatie')}`, { permanent: false, direction: 'top' });
+        l.addTo(intekenLaag);
+      }
+      return intekenLaag;
+    },
     /** Markering van toonGroep weghalen. */
     wisMarkering() { markering?.wis(); markering = null; },
     /** Element/beheerobject aanwijzen: alle bouwdelen gemarkeerd en in beeld. */
@@ -16521,6 +16592,11 @@ async function tekenPakketKaart(el, { pakket, objecten, statusVan, positie = nul
   else map.setView([52.1, 5.1], 8, { animate: false });
   beeld.volg();
   laag.addTo(map);
+  // Ingetekende locaties (bijv. de schade): rood gestippeld bovenop de vlakken; klikken gaat door naar het vlak eronder.
+  for (const x of pakket.intekeningen ?? []) {
+    L.geoJSON(x.geometrie, { interactive: false, style: () => ({ color: '#d1452f', weight: 3, dashArray: '6 4', fillColor: '#d1452f', fillOpacity: 0.25, interactive: false }),
+      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 9, color: '#fff', weight: 2, fillColor: '#d1452f', fillOpacity: 0.9, interactive: false }) }).addTo(map);
+  }
   // Herstelronde: de doorgezette gebreken op hun exacte locatie, bovenop de objecten.
   const gebrekLaag = L.layerGroup();
   for (const x of gebreken) {
@@ -17289,6 +17365,19 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
           <button type="button" class="knop" id="alles-erin"></button>
           <button type="button" class="knop" id="alles-eruit"></button>
         </div>
+        <div class="pk-intekenen kaart-sub" id="pk-intekenen" hidden>
+          <div class="pk-int-kop"><strong>${I.gebied} Locatie intekenen</strong>
+            <small>De werksoort van dit pakket staat op <em>locatie intekenen</em>: teken de exacte plek (bijv. de schade) op de kaart. Alle vlakken eronder worden automatisch aan het pakket gekoppeld.</small></div>
+          <div class="knoppen" id="pk-int-start">
+            <button type="button" class="knop klein primair" data-teken="vlak">${I.gebied} Vlak intekenen</button>
+            <button type="button" class="knop klein" data-teken="lijn">Lijn intekenen</button>
+            <button type="button" class="knop klein" data-teken="punt">${I.punaise} Punt intekenen</button></div>
+          <div class="pk-int-bezig" id="pk-int-bezig" hidden><span id="pk-int-hint"></span>
+            <span class="knoppen"><button type="button" class="knop klein primair" id="pk-int-klaar">${I.vink} Klaar</button>
+              <button type="button" class="knop klein" id="pk-int-terug">Laatste punt weg</button>
+              <button type="button" class="knop klein" id="pk-int-stop">Annuleren</button></span></div>
+          <ul class="pk-int-lijst" id="pk-int-lijst"></ul>
+        </div>
         <div class="samenstel-kaartbalk">
           <button type="button" class="knop klein" id="gebied-erin" title="Sleep op de kaart een rechthoek om alle objecten erin toe te voegen">${I.gebied} Gebied toevoegen</button>
           <button type="button" class="knop klein" id="gebied-eruit" title="Sleep op de kaart een rechthoek om die objecten uit het pakket te halen">${I.gebied} Gebied eruit</button>
@@ -17749,6 +17838,88 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
   tekenSqlFilter();
   toon();
 
+  // Locatie intekenen (per werksoort aan te zetten, standaard uit): getekende plek → onderliggende vlakken automatisch in het pakket.
+  const intekeningen = (p.intekeningen ?? []).map((x) => ({ ...x }));
+  let tekenen = null;
+  const intekenenAan = () => WS.pakketIntekenen(project, { rondes, afroepWerksoort: form.elements.afroepWerksoort.value }) || intekeningen.length > 0;
+  const SOORT_TEKST = { vlak: 'Vlak', lijn: 'Lijn', punt: 'Punt' };
+  const tekenIntekeningen = () => {
+    $('#pk-intekenen').hidden = !intekenenAan();
+    $('#pk-int-lijst').innerHTML = intekeningen.map((x, n) => `<li data-int="${n}">
+      <span class="pk-int-soort">${I.gebied} ${SOORT_TEKST[gis.soortGeometrie(x.geometrie)] ?? ''}${gis.soortGeometrie(x.geometrie) === 'vlak' ? ` · ${Math.round(gis.oppervlakte(x.geometrie)).toLocaleString('nl-NL')} m²` : ''}</span>
+      <input data-int-oms="${n}" value="${esc(x.omschrijving ?? '')}" maxlength="120" placeholder="Omschrijving, bijv. schade zetsteen" aria-label="Omschrijving ingetekende locatie">
+      <small class="zacht">${(x.objectIds ?? []).length} vlak${(x.objectIds ?? []).length === 1 ? '' : 'ken'} gekoppeld</small>
+      <span class="knoppen"><button type="button" class="knop klein" data-int-zoom="${n}">${I.punaise} Op de kaart</button>
+        <button type="button" class="knop klein gevaar" data-int-weg="${n}" aria-label="Ingetekende locatie verwijderen">${I.kruis}</button></span></li>`).join('');
+    kaartKlaar.then((k) => k?.toonIntekeningen(intekeningen));
+  };
+  const onderliggend = (geom) => objecten.filter((o) => { const g2 = objectGeometrie(o); return g2 && gis.overlapt(geom, g2); }).map((o) => o.id);
+  const stopTekenen = () => { tekenen?.stop(); tekenen = null; $('#pk-int-bezig').hidden = true; $('#pk-int-start').hidden = false; };
+  $('#pk-int-start').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-teken]');
+    if (!b) return;
+    const k = await kaartKlaar;
+    if (!k) return;
+    const soort = b.dataset.teken;
+    $('#pk-int-start').hidden = true;
+    $('#pk-int-bezig').hidden = false;
+    kaartInBeeld();
+    tekenen = k.intekenen({
+      soort,
+      opWijzig: (n) => {
+        $('#pk-int-hint').textContent = soort === 'punt' ? 'Klik op de kaart op de plek.'
+          : n ? `${n} punt${n === 1 ? '' : 'en'} – klik verder, dubbelklik of kies Klaar om af te ronden.` : `Klik op de kaart de hoekpunten van de ${soort === 'vlak' ? 'locatie' : 'lijn'}.`;
+        $('#pk-int-klaar').hidden = soort === 'punt';
+        $('#pk-int-terug').hidden = soort === 'punt' || !n;
+      },
+      opKlaar: (geometrie) => {
+        tekenen = null;
+        $('#pk-int-bezig').hidden = true; $('#pk-int-start').hidden = false;
+        const ids = onderliggend(geometrie);
+        const nieuw = ids.filter((oid) => !gekozen.has(oid));
+        ids.forEach((oid) => gekozen.add(oid));
+        intekeningen.push({ id: nieuwId(), geometrie, omschrijving: '', objectIds: ids, op: new Date().toISOString(), door: sync.sessie()?.gebruiker?.email ?? '' });
+        formulierGewijzigd = true;
+        tekenIntekeningen();
+        toon();
+        melding(ids.length ? `Locatie ingetekend: ${ids.length} vlak${ids.length === 1 ? '' : 'ken'} eronder${nieuw.length < ids.length ? ` (${nieuw.length} nieuw in het pakket)` : ''} gekoppeld` : 'Locatie ingetekend, maar er ligt geen vlak onder.', ids.length ? '' : 'fout');
+        $(`[data-int-oms="${intekeningen.length - 1}"]`)?.focus();
+      },
+    });
+  });
+  $('#pk-int-klaar').onclick = () => { if (!tekenen?.klaar()) melding('Klik eerst meer punten op de kaart.', 'fout'); };
+  $('#pk-int-terug').onclick = () => tekenen?.ongedaan();
+  $('#pk-int-stop').onclick = stopTekenen;
+  $('#pk-int-lijst').addEventListener('input', (e) => {
+    const n = e.target.dataset.intOms;
+    if (n !== undefined) { intekeningen[Number(n)].omschrijving = e.target.value; formulierGewijzigd = true; }
+  });
+  $('#pk-int-lijst').addEventListener('click', async (e) => {
+    const z = e.target.closest('[data-int-zoom]');
+    if (z) {
+      const k = await kaartKlaar;
+      const x = intekeningen[Number(z.dataset.intZoom)];
+      const b = gis.bbox(x.geometrie);
+      if (k && b) { k.map.fitBounds([[b[1], b[0]], [b[3], b[2]]], { padding: [60, 60], maxZoom: 20 }); kaartInBeeld(); }
+      return;
+    }
+    const w = e.target.closest('[data-int-weg]');
+    if (!w) return;
+    const n = Number(w.dataset.intWeg);
+    const x = intekeningen[n];
+    const anderen = new Set(intekeningen.filter((_, i) => i !== n).flatMap((y) => y.objectIds ?? []));
+    const alleen = (x.objectIds ?? []).filter((oid) => gekozen.has(oid) && !anderen.has(oid));
+    if (alleen.length && await bevestig(`Ook de ${alleen.length} vlak${alleen.length === 1 ? '' : 'ken'} die bij deze locatie gekoppeld ${alleen.length === 1 ? 'is' : 'zijn'} uit het werkpakket halen?`, { ja: 'Ja, ook eruit halen', nee: 'Nee, alleen de tekening weg' })) {
+      alleen.forEach((oid) => gekozen.delete(oid));
+    }
+    intekeningen.splice(n, 1);
+    formulierGewijzigd = true;
+    tekenIntekeningen();
+    toon();
+  });
+  form.addEventListener('change', () => { if (!tekenen) $('#pk-intekenen').hidden = !intekenenAan(); });
+  tekenIntekeningen();
+
   // Bestekposten (hoeveelheden per ronde)
   const posten = (p.posten ?? []).map((x) => ({ ...x }));
   const tekenPosten = () => {
@@ -17820,6 +17991,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       registratieNiveau: form.elements.registratieNiveau?.value ?? (id ? bron.registratieNiveau ?? '' : ''),
       datumsGelijk: form.elements.datumsGelijk.checked,
       opHoeveelheid: form.elements.opHoeveelheid.checked,
+      intekeningen,
       posten: !form.elements.opHoeveelheid.checked ? [] : posten.filter((x) => Number(String(x.hoeveelheid).replace(',', '.')) > 0).map((x) => ({ id: x.id, omschrijving: String(x.omschrijving ?? '').trim(), hoeveelheid: Number(String(x.hoeveelheid).replace(',', '.')), eenheid: x.eenheid || 'm2' })),
       voortgangOp: form.elements.opHoeveelheid.checked && form.elements.voortgangOp.value === 'hoeveelheid' ? 'hoeveelheid' : 'objecten',
       // Welke definitieve decompositieversie gold bij het samenstellen.

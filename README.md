@@ -1429,6 +1429,14 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
   staan, en of er objecten verborgen zijn door de andere filters; met **Op de kaart** zoom je opnieuw in, met **Wissen** haal je de keuze weg.
   In de lijst onderaan is elke code klikbaar (📍): de kaart zoomt naar dat object en markeert het; de regel blijft gemarkeerd. Objecten
   zonder locatie staan als *geen locatie* in de lijst.
+- **Locatie intekenen (per werksoort, standaard uit)**: voor werk op specifieke plekken binnen grote vlakken, zoals schadeherstel. Zet bij
+  *Instellingen → Werksoorten* het vinkje *Locatie intekenen* aan bij de werksoort. Heeft een werkpakket (ronde of afroep) zo'n werksoort,
+  dan verschijnt bij *Objecten samenstellen* het blok **Locatie intekenen**: teken een **vlak**, **lijn** of **punt** op de kaart (klik de
+  hoekpunten, dubbelklik of *Klaar* om af te ronden; *Laatste punt weg* en *Annuleren* tijdens het tekenen). Alle vlakken, lijnen en punten
+  die de tekening raken, worden automatisch aan het werkpakket gekoppeld. Per tekening een omschrijving (bijv. *schade zetsteen*),
+  de oppervlakte en het aantal gekoppelde vlakken; *Op de kaart* zoomt erheen. Verwijder je een tekening, dan vraagt de app of de vlakken
+  die alleen via die tekening erin kwamen ook uit het pakket moeten. De tekeningen (`intekeningen` bij het werkpakket) staan rood gestippeld
+  op de kaart van het werkpakket, ook op de telefoon van de uitvoerder.
 - **Klikken op de kaart** wijst een object standaard aan (markering op de kaart, regel gemarkeerd in de lijst) en opent een **venster met
   alle eigenschappen** van het vlak: gegevens (code, naam, type, laag, materiaal, bouwjaar, afmetingen, beheerder, locatie, geometrie met
   oppervlakte/lengte), laatste oordeel, de plek in de decompositie en álle GIS-kenmerken (met zoekveld bij veel kenmerken). Vanuit het

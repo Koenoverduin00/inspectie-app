@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as gis from '../js/gis.js';
 import {
   rdNaarWgs84, mercatorNaarWgs84, herkenCrs, naarWgs84, inVlak, afstandTot, oppervlakte, lengte, middelpunt,
   leesGeojson, leesWkb, leesGpkgGeometrie, soortGeometrie,
@@ -149,4 +150,19 @@ test('bevindingen worden standaard geen taak; doorgezette taak verdwijnt als de 
   const l = takenLijst({ ...basis, taken: doorgezet });
   assert.deepEqual(l.map((t) => t.taakId), ['t1'], 'taak van een uitgevoerde maatregel telt niet meer');
   assert.equal(takenLijst({ ...basis, taken: doorgezet, alleBevindingen: true }).length, 1, 'geen dubbele taak naast de doorgezette');
+});
+
+test('overlapt: ingetekende vorm raakt onderliggende vlakken, lijnen en punten', () => {
+  const vak = (x0, y0, x1, y1) => ({ type: 'Polygon', coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] });
+  const schade = vak(5.0001, 52.0001, 5.0003, 52.0003);
+  assert.equal(gis.overlapt(schade, vak(5.0002, 52.0002, 5.001, 52.001)), true, 'gedeeltelijke overlap');
+  assert.equal(gis.overlapt(schade, vak(5.0, 52.0, 5.01, 52.01)), true, 'schade binnen een groot vlak');
+  assert.equal(gis.overlapt(vak(5.0, 52.0, 5.01, 52.01), schade), true, 'omgekeerd');
+  assert.equal(gis.overlapt(schade, vak(5.0004, 52.0004, 5.001, 52.001)), false, 'ernaast');
+  // Kruisende rechthoeken zonder hoekpunt in de ander
+  assert.equal(gis.overlapt(vak(5.0, 52.0002, 5.001, 52.0003), vak(5.0004, 52.0, 5.0005, 52.001)), true, 'kruis');
+  assert.equal(gis.overlapt(schade, { type: 'LineString', coordinates: [[5.0, 52.0002], [5.001, 52.0002]] }), true, 'lijn erdoor');
+  assert.equal(gis.overlapt(schade, { type: 'Point', coordinates: [5.0002, 52.0002] }), true, 'punt erin');
+  assert.equal(gis.overlapt(schade, { type: 'Point', coordinates: [5.002, 52.002] }), false, 'punt erbuiten');
+  assert.equal(gis.overlapt(schade, null), false);
 });

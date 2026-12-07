@@ -442,3 +442,28 @@ export function velden(features) {
   for (const f of features.slice(0, 500)) Object.keys(f.properties ?? {}).forEach((k) => set.add(k));
   return [...set];
 }
+
+function snijden(a, b, c, d) {
+  const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  const op = (p, q, r) => Math.min(p[0], r[0]) <= q[0] && q[0] <= Math.max(p[0], r[0]) && Math.min(p[1], r[1]) <= q[1] && q[1] <= Math.max(p[1], r[1]);
+  const o1 = o(a, b, c); const o2 = o(a, b, d); const o3 = o(c, d, a); const o4 = o(c, d, b);
+  if (o1 !== o2 && o3 !== o4) return true;
+  return (o1 === 0 && op(a, c, b)) || (o2 === 0 && op(a, d, b)) || (o3 === 0 && op(c, a, d)) || (o4 === 0 && op(c, b, d));
+}
+
+/**
+ * Raken twee geometrieën elkaar (overlap, snijding of de een binnen de ander)? Voor vlakken, lijnen en punten.
+ * Gebruikt om bij een ingetekende schadelocatie de onderliggende vlakken te vinden.
+ */
+export function overlapt(a, b) {
+  const ba = bbox(a); const bb = bbox(b);
+  if (!ba || !bb || ba[0] > bb[2] || bb[0] > ba[2] || ba[1] > bb[3] || bb[1] > ba[3]) return false;
+  const hoeken = (g) => [...lijnen(g).flat(), ...punten(g)];
+  if (hoeken(a).some((p) => inVlak(p, b)) || hoeken(b).some((p) => inVlak(p, a))) return true;
+  const la = lijnen(a); const lb = lijnen(b);
+  for (const x of la) for (let i = 1; i < x.length; i++) for (const y of lb) for (let j = 1; j < y.length; j++) if (snijden(x[i - 1], x[i], y[j - 1], y[j])) return true;
+  // Punt op een lijn (bijv. een ingetekend punt op een leiding): binnen 0,5 m.
+  const pa = punten(a); const pb = punten(b);
+  if (pa.some((p) => (afstandTot(p, b) ?? Infinity) < 0.5) || pb.some((p) => (afstandTot(p, a) ?? Infinity) < 0.5)) return true;
+  return false;
+}
