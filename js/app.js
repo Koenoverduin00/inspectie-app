@@ -3028,6 +3028,44 @@ function koppelObjectKeuze(root, objecten, { idVeld = 'f-object' } = {}) {
   });
 }
 
+// Ingetekende locaties (bijv. schade): magenta met witte rand en arcering, zodat ze afsteken tegen de statuskleuren
+// (oranje/groen/geel/grijs) en de luchtfoto. Eigen laag bovenop; klikken gaat door naar de vlakken eronder.
+const INTEKEN_KLEUR = '#e6007e';
+let intekenPatroonNr = 0;
+function intekeningLaag(L, map, lijst) {
+  if (!map.getPane('intekenen')) {
+    const pane = map.createPane('intekenen');
+    pane.style.zIndex = 450;
+    pane.style.pointerEvents = 'none';
+  }
+  const renderer = L.svg({ pane: 'intekenen' });
+  const patroon = `arcering-${++intekenPatroonNr}`;
+  const groep = L.layerGroup().addTo(map);
+  for (const x of lijst ?? []) {
+    if (!x?.geometrie) continue;
+    const punt = gis.soortGeometrie(x.geometrie) === 'punt';
+    L.geoJSON(x.geometrie, { interactive: false, style: () => ({ renderer, color: '#fff', weight: 8, opacity: 0.95, fill: false, interactive: false }),
+      pointToLayer: (f, ll) => L.circleMarker(ll, { renderer, radius: 13, color: '#fff', weight: 4, fillOpacity: 0, interactive: false }) }).addTo(groep);
+    const vorm = L.geoJSON(x.geometrie, { interactive: false,
+      style: () => ({ renderer, color: INTEKEN_KLEUR, weight: 3.5, opacity: 1, fillColor: `url(#${patroon})`, fillOpacity: 1, interactive: false }),
+      pointToLayer: (f, ll) => L.circleMarker(ll, { renderer, radius: 10, color: '#fff', weight: 3, fillColor: INTEKEN_KLEUR, fillOpacity: 1, interactive: false }) }).addTo(groep);
+    const b = vorm.getBounds();
+    if (!b.isValid()) continue;
+    L.tooltip({ permanent: true, direction: punt ? 'top' : 'center', className: 'intekenlabel', offset: punt ? [0, -12] : [0, 0], interactive: false })
+      .setLatLng(b.getCenter())
+      .setContent(`${I.let} ${esc(x.omschrijving || 'Schadelocatie')}`).addTo(groep);
+  }
+  // Arceringspatroon in de svg van deze laag (Leaflet maakt die bij de eerste vorm).
+  const svg = renderer._container;
+  if (svg && !svg.querySelector(`#${patroon}`)) {
+    const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    defs.innerHTML = `<pattern id="${patroon}" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)">
+      <rect width="10" height="10" fill="${INTEKEN_KLEUR}" fill-opacity="0.22"></rect><line x1="0" y1="0" x2="0" y2="10" stroke="${INTEKEN_KLEUR}" stroke-width="3" stroke-opacity="0.75"></line></pattern>`;
+    svg.prepend(defs);
+  }
+  return groep;
+}
+
 /**
  * Venster met alle eigenschappen van een object (vlak, lijn of punt): gegevens, decompositie, laatste oordeel en alle GIS-kenmerken.
  * knoppen: [{ tekst, primair, actie }] – een actie sluit het venster.
@@ -13689,12 +13727,12 @@ async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, po
       map.doubleClickZoom.disable();
       const pts = [];
       const vorm = L.layerGroup().addTo(map);
-      const stijlT = { color: '#d1452f', weight: 3, dashArray: '6 4', fillColor: '#d1452f', fillOpacity: 0.25, interactive: false };
+      const stijlT = { color: INTEKEN_KLEUR, weight: 3.5, dashArray: '8 5', fillColor: INTEKEN_KLEUR, fillOpacity: 0.25, interactive: false };
       const hertekenen = () => {
         vorm.clearLayers();
         if (soort === 'vlak' && pts.length > 2) L.polygon(pts, stijlT).addTo(vorm);
         else if (pts.length > 1) L.polyline(pts, stijlT).addTo(vorm);
-        pts.forEach((p) => L.circleMarker(p, { radius: 4, color: '#d1452f', fillColor: '#fff', fillOpacity: 1, weight: 2, interactive: false }).addTo(vorm));
+        pts.forEach((p) => L.circleMarker(p, { radius: 5, color: INTEKEN_KLEUR, fillColor: '#fff', fillOpacity: 1, weight: 3, interactive: false }).addTo(vorm));
         opWijzig(pts.length);
       };
       const stop = () => {
@@ -13727,14 +13765,7 @@ async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, po
     /** Ingetekende locaties (rood gestippeld) tonen; lijst van { id, geometrie, omschrijving }. */
     toonIntekeningen(lijst) {
       intekenLaag?.remove();
-      intekenLaag = L.layerGroup().addTo(map);
-      for (const x of lijst ?? []) {
-        const st = { color: '#d1452f', weight: 3, dashArray: '6 4', fillColor: '#d1452f', fillOpacity: 0.2 };
-        const l = L.geoJSON(x.geometrie, { style: () => st, pointToLayer: (f, ll) => L.circleMarker(ll, { ...st, radius: 9, fillOpacity: 0.6 }), interactive: false });
-        l.eachLayer((y) => { y.options.interactive = false; y.ingetekend = x.id; });
-        l.bindTooltip(`${I.gebied} ${esc(x.omschrijving || 'Ingetekende locatie')}`, { permanent: false, direction: 'top' });
-        l.addTo(intekenLaag);
-      }
+      intekenLaag = intekeningLaag(L, map, lijst);
       return intekenLaag;
     },
     /** Markering van toonGroep weghalen. */
@@ -16592,11 +16623,8 @@ async function tekenPakketKaart(el, { pakket, objecten, statusVan, positie = nul
   else map.setView([52.1, 5.1], 8, { animate: false });
   beeld.volg();
   laag.addTo(map);
-  // Ingetekende locaties (bijv. de schade): rood gestippeld bovenop de vlakken; klikken gaat door naar het vlak eronder.
-  for (const x of pakket.intekeningen ?? []) {
-    L.geoJSON(x.geometrie, { interactive: false, style: () => ({ color: '#d1452f', weight: 3, dashArray: '6 4', fillColor: '#d1452f', fillOpacity: 0.25, interactive: false }),
-      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 9, color: '#fff', weight: 2, fillColor: '#d1452f', fillOpacity: 0.9, interactive: false }) }).addTo(map);
-  }
+  // Ingetekende locaties (bijv. de schade) bovenop de vlakken; klikken gaat door naar het vlak eronder.
+  if (pakket.intekeningen?.length) intekeningLaag(L, map, pakket.intekeningen);
   // Herstelronde: de doorgezette gebreken op hun exacte locatie, bovenop de objecten.
   const gebrekLaag = L.layerGroup();
   for (const x of gebreken) {

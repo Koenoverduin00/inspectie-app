@@ -1435,8 +1435,9 @@ Voor opdrachtgevers die volgens NEN 2767 werken met een eigen decompositie (syst
   hoekpunten, dubbelklik of *Klaar* om af te ronden; *Laatste punt weg* en *Annuleren* tijdens het tekenen). Alle vlakken, lijnen en punten
   die de tekening raken, worden automatisch aan het werkpakket gekoppeld. Per tekening een omschrijving (bijv. *schade zetsteen*),
   de oppervlakte en het aantal gekoppelde vlakken; *Op de kaart* zoomt erheen. Verwijder je een tekening, dan vraagt de app of de vlakken
-  die alleen via die tekening erin kwamen ook uit het pakket moeten. De tekeningen (`intekeningen` bij het werkpakket) staan rood gestippeld
-  op de kaart van het werkpakket, ook op de telefoon van de uitvoerder.
+  die alleen via die tekening erin kwamen ook uit het pakket moeten. De tekeningen (`intekeningen` bij het werkpakket) staan op de kaart
+  van het werkpakket (ook op de telefoon van de uitvoerder) in **magenta met witte rand en arcering**, met een label met de omschrijving
+  (bijv. *⚠ Schade zetsteen*), zodat ze afsteken tegen de statuskleuren en de luchtfoto; klikken gaat door naar het vlak eronder.
 - **Klikken op de kaart** wijst een object standaard aan (markering op de kaart, regel gemarkeerd in de lijst) en opent een **venster met
   alle eigenschappen** van het vlak: gegevens (code, naam, type, laag, materiaal, bouwjaar, afmetingen, beheerder, locatie, geometrie met
   oppervlakte/lengte), laatste oordeel, de plek in de decompositie en álle GIS-kenmerken (met zoekveld bij veel kenmerken). Vanuit het

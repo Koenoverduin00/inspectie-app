@@ -2952,12 +2952,12 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .ws-teken:has(input:checked) { color: var(--tekst); font-weight: 600; }
 .ws-teken svg { width: 14px; height: 14px; }
 @media (max-width: 640px) { .ws-rij { grid-template-columns: minmax(0, 1fr) auto; } }
-.pk-intekenen { border: 1px solid color-mix(in srgb, #d1452f 35%, var(--rand)); background: color-mix(in srgb, #d1452f 5%, var(--vlak)); border-radius: 10px; padding: .75rem; margin-bottom: .75rem; display: grid; gap: .5rem; }
+.pk-intekenen { border: 1px solid color-mix(in srgb, #e6007e 35%, var(--rand)); background: color-mix(in srgb, #e6007e 5%, var(--vlak)); border-radius: 10px; padding: .75rem; margin-bottom: .75rem; display: grid; gap: .5rem; }
 .pk-intekenen[hidden] { display: none; }
 .pk-int-kop { display: grid; gap: .15rem; }
 .pk-int-kop small { color: var(--tekst-zacht); }
-.pk-int-kop svg, .pk-int-soort svg { width: 16px; height: 16px; vertical-align: -3px; color: #d1452f; }
-.pk-int-bezig { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; font-size: .9rem; font-weight: 600; color: #a3321f; }
+.pk-int-kop svg, .pk-int-soort svg { width: 16px; height: 16px; vertical-align: -3px; color: #e6007e; }
+.pk-int-bezig { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; font-size: .9rem; font-weight: 600; color: #a1005a; }
 .pk-int-bezig[hidden] { display: none; }
 .pk-int-lijst { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
 .pk-int-lijst li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .5rem; align-items: center; background: var(--vlak); border: 1px solid var(--rand); border-radius: 8px; padding: .35rem .5rem; }
@@ -2965,3 +2965,6 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .pk-int-soort { font-size: .85rem; white-space: nowrap; }
 @media (max-width: 700px) { .pk-int-lijst li { grid-template-columns: 1fr; } }
 .kaart-tekenen, .kaart-tekenen .leaflet-interactive { cursor: crosshair !important; }
+.leaflet-tooltip.intekenlabel { background: #e6007e; color: #fff; border: 2px solid #fff; border-radius: 999px; padding: .15rem .55rem; font-weight: 700; font-size: .8rem; box-shadow: 0 2px 6px rgba(0,0,0,.35); white-space: nowrap; }
+.leaflet-tooltip.intekenlabel::before { display: none; }
+.leaflet-tooltip.intekenlabel svg { width: 13px; height: 13px; vertical-align: -2px; }

@@ -97,6 +97,14 @@ test('Locatie intekenen per werksoort: standaard uit; ingetekende schade koppelt
   assert.equal(pakket.intekeningen[0].omschrijving, 'Schade zetsteen');
   assert.equal(pakket.intekeningen[0].geometrie.type, 'Polygon');
   assert.ok(pakket.objecten.includes(vlak.id) && pakket.intekeningen[0].objectIds.includes(vlak.id));
+  // Pakketpagina: de schade valt op (label met omschrijving, magenta met arcering)
+  await P.goto(`${server.url}/#/werkpakketten/${pakket.id}`);
+  await P.waitForSelector('#pakketkaart .intekenlabel');
+  assert.match(await P.textContent('#pakketkaart .intekenlabel'), /Schade zetsteen/);
+  assert.equal(await P.locator('#pakketkaart pattern[id^=arcering]').count(), 1, 'arcering');
+  await P.evaluate(([lng, lat]) => document.querySelector('#pakketkaart').leafletKaart.setView([lat, lng], 20, { animate: false }), midden);
+  await P.waitForTimeout(800);
+  if (FOTO) await (await P.$('#pakketkaart')).screenshot({ path: `${FOTO}/pakket-schade-kaart.png` });
   // Bewerken: tekening is er nog; verwijderen met de vlakken erbij
   await P.goto(`${server.url}/#/werkpakketten/${pakket.id}/bewerken`);
   await P.waitForSelector('#pk-int-lijst li');
