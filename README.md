@@ -2504,3 +2504,24 @@ Alle rondes worden in één keer aangemaakt, met dezelfde soort als de laatste r
 - **Van *Vooraf gepland* naar *Op afroep*:** de app vraagt eerst om bevestiging, omdat de geplande rondes dan vervallen. Registraties blijven bewaard.
 
 Code: `js/gebrekhistorie.js` (historie, voortzetten, afmelden, export, `reeksInplannen`) met tests in `tests/gebrekhistorie.test.js` en `tests/e2e/gebrekhistorie.e2e.test.mjs`.
+
+## Instellingen opnieuw ingedeeld: vijf tabbladen
+
+Instellingen had twaalf tabbladen. Die zijn gebundeld tot vijf. Elk gebundeld tabblad heeft een eigen menu eronder (`subnav`, zie `SUBMENUS` in `js/app.js`).
+
+| Tabblad | Menu eronder | Was |
+|---|---|---|
+| **Project** (`#/project`) | Overzicht · Functies · Team en rollen | Functies, Personen |
+| **Formulieren** (`#/formulieren`) | Overzicht · Standaardvragen · Werkformulieren · Inspectietypen · Bibliotheek (organisatie) | Standaardvragen, Werkformulieren, Inspectietypen, Bibliotheek |
+| **Objecten & GIS** (`#/kaart`) | Kaart & lagen · Decompositie | Kaart & GIS, Decompositie |
+| **Contract** (`#/rapporten`) | Rapportsjablonen · Eisen | Rapporten, Eisen |
+| **Koppelingen** (`#/api`) | – | API |
+
+Toelichting:
+
+- **Project:** het overzicht toont drie blokken: *Gegevens en werkwijze*, *Functies* en *Team en rollen*, elk met een knop *Wijzigen*. Bij Gegevens en werkwijze opent *Wijzigen* de projectwizard direct op de juiste stap (`#/projecten/<id>/bewerken?stap=algemeen|functies|team|werkwijze`). Zolang het stappenplan niet af is, staat er bovenaan een balk met de voortgang.
+- **Formulieren:** het overzicht heeft drie kolommen: Werkzaamheden, Inspecties en Schouw. Per kolom zie je het aantal standaardvragen en daaronder elke werksoort of elk inspectietype met het aantal eigen vragen. Een update uit de bibliotheek wordt erbij gemeld. *＋ Nieuw type* in de kolom Schouw maakt direct een schouwtype.
+- **Bibliotheek:** blijft de verzameling van de organisatie, die je in elk project als kopie gebruikt. De inrichting per project gebeurt bij Inspectietypen.
+- **Functies die uit staan:** Decompositie en Eisen verdwijnen dan vanzelf uit het menu.
+- **Account en apparaat** (`#/instellingen`, eerder *Algemeen*): geen tabblad meer. Je opent het via het synchronisatielabel rechtsboven. *Instellingen* in het hoofdmenu opent voor beheerders het project, voor anderen *Account en apparaat*.
+- **Oude adressen** zoals `#/standaardvragen`, `#/inspectietypen`, `#/functies` en `#/personen` blijven werken. Ze openen het juiste tabblad met het juiste menu-onderdeel.

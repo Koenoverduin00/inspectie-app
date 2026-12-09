@@ -21,9 +21,38 @@ test('Werkformulieren per werksoort; soort inspectie vast; weer automatisch opge
   const { project, pakket } = await projectMetVoorbeelddata(P, 'Formulierproject');
 
   // --- Werkformulieren: menu zoals inspectietypen ---
-  await P.goto(`${server.url}/#/werkformulieren`);
+  // Instellingen: één tabblad Formulieren met een eigen menu
+  // Instellingen in het hoofdmenu opent het project; vijf tabbladen
+  assert.equal(await P.getAttribute('a[data-nav=instellingen]', 'href'), '#/project');
+  await P.click('a[data-nav=instellingen]');
+  await P.waitForSelector('[data-blok=functies]');
+  const tabs = await P.$$eval('.tabbalk a', (x) => x.map((a) => a.textContent.trim()));
+  assert.deepEqual(tabs, ['Project', 'Formulieren', 'Objecten & GIS', 'Contract', 'Koppelingen']);
+  assert.deepEqual(await P.$$eval('.subnav a', (x) => x.map((a) => a.textContent.trim())), ['Overzicht', 'Functies', 'Team en rollen']);
+  assert.match(await P.textContent('[data-blok=gegevens]'), /Planningswijze/);
+  assert.match(await P.getAttribute('[data-blok=gegevens] a.knop', 'href'), /bewerken\?stap=algemeen$/);
+  if (FOTO) await P.screenshot({ path: `${FOTO}/project-overzicht.png`, fullPage: true });
+  await P.click('.subnav a:has-text("Functies")');
+  await P.waitForSelector('h1:has-text("Functies")');
+  assert.match(await P.textContent('.tabbalk .actief'), /Project/);
+  // Account en dit apparaat: via het synchronisatielabel rechtsboven, zonder tabbladen
+  await P.click('#syncstatus');
+  await P.waitForSelector('h1:has-text("Account en apparaat")');
+  assert.equal(await P.$('.tabbalk'), null);
+  // Wijzigen opent de wizard op de juiste stap
+  await P.goto(`${server.url}/#/projecten/${project.id}/bewerken?stap=werkwijze`);
+  await P.waitForSelector('input[name=planningswijze]');
+  await P.goto(`${server.url}/#/formulieren`);
+  await P.waitForSelector('.formkolommen');
+  assert.deepEqual(await P.$$eval('.formkolom h2', (x) => x.map((h) => h.textContent.trim())), ['Werkzaamheden', 'Inspecties', 'Schouw']);
+  assert.match(await P.textContent('.formkolom[data-groep=werk]'), /Groenonderhoud/);
+  assert.match(await P.textContent('.formkolom[data-groep=schouw]'), /Schouw/);
+  assert.match(await P.textContent('.formkolom[data-groep=inspectie]'), /Inspectie na incident/);
+  assert.match(await P.textContent('.subnav .actief'), /Overzicht/);
+  await P.click('.subnav a:has-text("Werkformulieren")');
   await P.waitForSelector('#werkformulieren tbody tr');
-  assert.match(await P.textContent('.tabbalk .actief'), /Werkformulieren/);
+  assert.match(await P.textContent('.tabbalk .actief'), /Formulieren/);
+  assert.match(await P.textContent('.subnav .actief'), /Werkformulieren/);
   const rij = '#werkformulieren tr[data-werksoort="Groenonderhoud"]';
   assert.match(await P.textContent(rij), /Geen eigen vragen/);
   await P.click(`${rij} a`);
@@ -36,7 +65,7 @@ test('Werkformulieren per werksoort; soort inspectie vast; weer automatisch opge
   const vraag = (await lokaal(P, 'projecten')).find((p) => p.id === project.id).velden.find((d) => d.label === 'Gemaaide oppervlakte');
   assert.deepEqual(vraag.alleenBij, ['Groenonderhoud']);
   assert.equal(vraag.formulier, 'werk');
-  await P.click('a:has-text("Werkformulieren")');
+  await P.click('.paginakop a:has-text("Werkformulieren")');
   await P.waitForSelector(rij);
   assert.match(await P.textContent(rij), /1 eigen vraag: Gemaaide oppervlakte/);
   if (FOTO) await P.screenshot({ path: `${FOTO}/werkformulieren.png`, fullPage: true });
@@ -54,7 +83,7 @@ test('Werkformulieren per werksoort; soort inspectie vast; weer automatisch opge
   };
   await P.goto(`${server.url}/#/standaardvragen`);
   await P.waitForSelector('h1:has-text("Standaardvragen")');
-  assert.match(await P.textContent('.tabbalk .actief'), /Standaardvragen/);
+  assert.match(await P.textContent('.subnav .actief'), /Standaardvragen/);
   assert.match(await P.textContent('.tabs .tab.actief'), /Werkzaamheden/);
   assert.equal(await P.$('#v-voor'), null);
   await nieuweVraag('Werkplek veilig ingericht');
@@ -73,6 +102,17 @@ test('Werkformulieren per werksoort; soort inspectie vast; weer automatisch opge
     [['Werkplek veilig ingericht', 'werk', 0, ''], ['Schouwroute gevolgd', 'inspectie', 0, 'schouw'], ['Inspectie-instructie gelezen', 'inspectie', 0, 'inspectie']]);
   assert.doesNotMatch(await P.textContent('.veldlijst'), /Schouwroute/, 'schouwvraag niet op het tabblad Inspecties');
   if (FOTO) await P.screenshot({ path: `${FOTO}/standaardvragen.png`, fullPage: true });
+  // Het overzicht telt de standaardvragen per groep en de eigen vragen per werksoort
+  await P.goto(`${server.url}/#/formulieren`);
+  await P.waitForSelector('.formkolommen');
+  assert.match(await P.textContent('.formkolom[data-groep=werk] .formstd'), /1 vraag/);
+  assert.match(await P.textContent('.formkolom[data-groep=schouw] .formstd'), /1 vraag/);
+  assert.match(await P.textContent('.formkolom[data-groep=inspectie] .formstd'), /1 vraag/);
+  assert.match(await P.textContent('.formkolom[data-groep=werk]'), /Groenonderhoud\s*1 eigen vraag/);
+  if (FOTO) await P.screenshot({ path: `${FOTO}/formulieren-overzicht.png`, fullPage: true });
+  await P.click('.formkolom[data-groep=schouw] a:has-text("＋ Nieuw type")');
+  await P.waitForSelector('#typeform');
+  assert.equal(await P.$eval('input[name=groep]:checked', (e) => e.value), 'schouw', 'nieuw type vanuit de kolom Schouw');
   // Werkformulier: standaardvraag bovenaan, daarna de vragen van de werksoort
   await P.goto(`${server.url}/#/werkzaamheden/nieuw?pakket=${pakket.id}&object=${pakket.objecten[0]}&ronde=${pakket.rondes[0].id}`);
   await wachtTot(async () => /Gemaaide oppervlakte/.test(await P.textContent('#extra-blok')), { wat: 'werkvragen' });

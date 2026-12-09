@@ -132,7 +132,7 @@ const ROUTES = [
   [/^\/maatregelen$/, 'maatregelen', maatregelen],
   [/^\/projecten$/, 'projecten', projectenPagina],
   [/^\/projecten\/nieuw$/, 'projecten', () => projectFormulier()],
-  [/^\/projecten\/([^/]+)\/bewerken$/, 'projecten', (id) => projectFormulier(id)],
+  [/^\/projecten\/([^/]+)\/bewerken$/, 'projecten', (id, q) => projectFormulier(id, { stap: q.get('stap') ?? '' })],
   [/^\/projecten\/([^/]+)\/velden$/, 'projecten', formulierveldenPagina],
   [/^\/eisen$/, 'eisen', eisenPagina],
   [/^\/eisen\/dossier$/, 'eisen', (_, q) => eisDossier(q)],
@@ -152,16 +152,18 @@ const ROUTES = [
   [/^\/taken\/nieuw$/, 'taken', (_, q) => taakFormulier(null, q)],
   [/^\/taken\/([^/]+)\/bewerken$/, 'taken', (id) => taakFormulier(id)],
   [/^\/kaart$/, 'kaart', kaart],
-  [/^\/instellingen$/, 'instellingen', instellingen],
+  [/^\/instellingen$/, 'account', instellingen],
+  [/^\/project$/, 'project', projectOverzicht],
   [/^\/personen$/, 'personen', personenPagina],
   [/^\/bedrijven$/, 'bedrijven', bedrijvenPagina],
   [/^\/toewijzen$/, 'toewijzen', toewijzenPagina],
   [/^\/decompositie$/, 'decompositie', decompositiePagina],
   [/^\/werksoorten$/, 'werksoorten', werksoortenPagina],
+  [/^\/formulieren$/, 'formulieren', formulierenPagina],
   [/^\/werkformulieren$/, 'werkformulieren', werkformulierenPagina],
   [/^\/standaardvragen$/, 'standaardvragen', (_, q) => standaardvragenPagina(q)],
   [/^\/inspectietypen$/, 'inspectietypen', inspectietypenPagina],
-  [/^\/inspectietypen\/([^/]+)$/, 'inspectietypen', (id) => inspectietypeEditor(id)],
+  [/^\/inspectietypen\/([^/]+)$/, 'inspectietypen', (id, q) => inspectietypeEditor(id, { groep: q.get('groep') ?? '' })],
   [/^\/bibliotheek$/, 'bibliotheek', bibliotheekPagina],
   [/^\/bibliotheek\/([^/]+)\/vragen$/, 'bibliotheek', (id, q) => formulierveldenPagina(id, q)],
   [/^\/bibliotheek\/([^/]+)$/, 'bibliotheek', (id) => inspectietypeEditor(id, { bibliotheek: true })],
@@ -176,18 +178,38 @@ const ROUTES = [
 ];
 
 // Het hoofdmenu is compact: onderdelen vallen onder een hoofdgroep en hebben daar een tabblad.
-const NAV_GROEP = { inspecties: 'werkpakketten', werkzaamheden: 'werkpakketten', maatregelen: 'werkpakketten', taken: 'planning', kaart: 'instellingen', personen: 'instellingen', decompositie: 'instellingen', eisen: 'instellingen', inspectietypen: 'instellingen', werksoorten: 'instellingen', werkformulieren: 'instellingen', standaardvragen: 'instellingen', bibliotheek: 'instellingen', rapporten: 'instellingen', functies: 'instellingen', api: 'instellingen', koppelschema: 'werkpakketten', doorzetten: 'werkpakketten', toewijzen: 'werkpakketten' };
+const NAV_GROEP = { inspecties: 'werkpakketten', werkzaamheden: 'werkpakketten', maatregelen: 'werkpakketten', taken: 'planning', kaart: 'instellingen', personen: 'instellingen', decompositie: 'instellingen', eisen: 'instellingen', inspectietypen: 'instellingen', werksoorten: 'instellingen', werkformulieren: 'instellingen', formulieren: 'instellingen', project: 'instellingen', standaardvragen: 'instellingen', bibliotheek: 'instellingen', rapporten: 'instellingen', functies: 'instellingen', api: 'instellingen', koppelschema: 'werkpakketten', doorzetten: 'werkpakketten', toewijzen: 'werkpakketten' };
 const TABBLADEN = {
   werkpakketten: () => [['#/werkpakketten', I.pakket + ' Werkpakketten'], ['#/inspecties', I.inspectie + ' Inspecties'], ['#/werkzaamheden', I.werk + ' Werkzaamheden'], ['#/maatregelen', I.let + ' Maatregelen'], ...(magBeheren() || magGoedkeuren() ? [['#/doorzetten', I.door + ' Doorzetbak']] : []), ...(magBeheren() ? [['#/koppelschema', I.lagen + ' Koppelschema'], ['#/toewijzen', I.personen + ' Toewijzen']] : [])],
-  instellingen: () => (magBeheren() ? [['#/instellingen', I.instellingen + ' Algemeen'], ['#/functies', I.vink + ' Functies'], ['#/personen', I.personen + ' Personen'], ['#/kaart', I.kaart + ' Kaart & GIS'], ['#/standaardvragen', I.lijst + ' Standaardvragen'], ['#/werkformulieren', I.werk + ' Werkformulieren'], ['#/inspectietypen', I.inspectie + ' Inspectietypen'], ['#/bibliotheek', I.lijst + ' Bibliotheek'], ['#/decompositie', I.lagen + ' Decompositie'], ['#/eisen', I.taak + ' Eisen'], ['#/rapporten', I.bestand + ' Rapporten'], ['#/api', I.extern + ' API']] : []),
+  instellingen: () => (magBeheren() ? [['#/project', I.instellingen + ' Project'], ['#/formulieren', I.lijst + ' Formulieren'], ['#/kaart', I.kaart + ' Objecten & GIS'], ['#/rapporten', I.bestand + ' Contract'], ['#/api', I.extern + ' Koppelingen']] : []),
 };
 // Alleen de overzichtspagina's krijgen tabbladen (geen formulieren of details).
-const TAB_PAGINAS = /^\/(werkpakketten|inspecties|werkzaamheden|maatregelen|toewijzen|instellingen|personen|bedrijven|kaart|decompositie|werksoorten|werkformulieren|standaardvragen|inspectietypen|bibliotheek|eisen|rapporten|functies|api|koppelschema|doorzetten)$/;
+const TAB_PAGINAS = /^\/(werkpakketten|inspecties|werkzaamheden|maatregelen|toewijzen|project|personen|bedrijven|kaart|decompositie|werksoorten|formulieren|werkformulieren|standaardvragen|inspectietypen|bibliotheek|eisen|rapporten|functies|api|koppelschema|doorzetten)$/;
+
+// Pagina's die samen onder één tabblad van Instellingen vallen, met een eigen menu daaronder.
+// Onderdelen van een functie die uit staat (decompositie, eisen) verdwijnen vanzelf uit het menu (zie functies.js).
+const SUBMENUS = {
+  project: { tab: '/project', naam: 'Project', items: [['/project', 'Overzicht'], ['/functies', 'Functies'], ['/personen', 'Team en rollen']] },
+  formulieren: { tab: '/formulieren', naam: 'Formulieren', items: [['/formulieren', 'Overzicht'], ['/standaardvragen', 'Standaardvragen'], ['/werkformulieren', 'Werkformulieren'], ['/inspectietypen', 'Inspectietypen'], ['/bibliotheek', 'Bibliotheek (organisatie)']], ook: { '/werksoorten': '/werkformulieren' } },
+  objecten: { tab: '/kaart', naam: 'Objecten & GIS', items: [['/kaart', 'Kaart & lagen'], ['/decompositie', 'Decompositie']] },
+  contract: { tab: '/rapporten', naam: 'Contract', items: [['/rapporten', 'Rapportsjablonen'], ['/eisen', 'Eisen']] },
+};
+const submenuVan = (pad) => Object.values(SUBMENUS).find((m) => m.items.some(([h]) => h === pad) || m.ook?.[pad]);
+const TAB_ALIAS = Object.fromEntries(Object.values(SUBMENUS).flatMap((m) => [...m.items.map(([h]) => [h, m.tab]), ...Object.keys(m.ook ?? {}).map((h) => [h, m.tab])]));
 
 function tabbalk(pad, groep) {
   const tabs = TABBLADEN[groep]?.() ?? [];
   if (tabs.length < 2) return '';
-  return `<nav class="tabbalk" aria-label="Onderdelen">${tabs.map(([href, label]) => `<a href="${href}" class="${href === `#${pad}` ? 'actief' : ''}"${href === `#${pad}` ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+  const doel = `#${TAB_ALIAS[pad] ?? pad}`;
+  return `<nav class="tabbalk" aria-label="Onderdelen">${tabs.map(([href, label]) => `<a href="${href}" class="${href === doel ? 'actief' : ''}"${href === doel ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+}
+
+/** Menu onder een tabblad dat meer pagina's bundelt (bijv. Formulieren: overzicht, standaardvragen, …). */
+function subnav(pad) {
+  const m = submenuVan(pad);
+  if (!m) return '';
+  const actief = m.ook?.[pad] ?? pad;
+  return `<nav class="subnav" aria-label="${esc(m.naam)}">${m.items.map(([h, l]) => `<a href="#${h}" class="${h === actief ? 'actief' : ''}"${h === actief ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -284,6 +306,40 @@ function koppelFunctiesBlok(el) {
 const leesFunctiesBlok = (el) => FN.keuze([...el.querySelectorAll('input[name=fn]:checked')].map((v) => v.value));
 
 /** Instellingen → Functies: uitgebreide functies aan- of uitzetten tijdens de uitvoering. */
+/** Project: alles wat dit project instelt op één plek (gegevens en werkwijze, functies, team), met per blok "Wijzigen". */
+async function projectOverzicht() {
+  if (!magBeheren()) return ga('#/instellingen');
+  const p = await actiefProject();
+  if (!p) { app.innerHTML = leegKaart('Kies eerst een project.', '<a class="knop" href="#/projecten">Projecten</a>'); return; }
+  const wijzig = (stap) => `#/projecten/${encodeURIComponent(p.id)}/bewerken?stap=${stap}`;
+  const rij = (k, v) => `<tr><th>${k}</th><td>${v || '<span class="zacht">–</span>'}</td></tr>`;
+  const aan = FN.FUNCTIES.filter((f) => FN.aan(p, f.id));
+  const uit = FN.FUNCTIES.filter((f) => !FN.aan(p, f.id));
+  const leden = p.leden ?? [];
+  const naamVan = (e) => p.ledenInfo?.[e]?.naam || e;
+  const { stappen, aantalKlaar } = await inrichtingStand(p);
+  const pw = { gepland: 'Vooraf gepland', afroep: 'Op afroep', gemengd: 'Gemengd' }[FN.aan(p, 'afroep') ? p.planningswijze ?? 'gepland' : 'gepland'];
+  app.innerHTML = `
+    <div class="paginakop"><div><h1>${esc(p.naam)}</h1><p>Instellingen van dit project. Je account en dit apparaat vind je onder <a href="#/instellingen">Account en apparaat</a> (rechtsboven).</p></div>
+      <div class="knoppen"><a class="knop" href="#/projecten">${I.lijst} Alle projecten</a></div></div>
+    ${aantalKlaar < stappen.length && !p.inrichting?.verborgen ? `<a class="kaart inrichtingbanner" href="#/inrichting">${I.taak} <span><strong>Stappenplan inrichten: ${aantalKlaar} van ${stappen.length} klaar</strong>
+      <small>Volgende: ${esc((stappen.find((x) => !x.klaar && !x.overgeslagen) ?? stappen[0]).titel)}</small></span></a>` : ''}
+    <div class="projectblokken">
+      <section class="kaart" data-blok="gegevens"><div class="mtussen"><h2>Gegevens en werkwijze</h2><a class="knop klein" href="${wijzig('algemeen')}">${I.concept} Wijzigen</a></div>
+        <table class="eig-tabel">${rij('Projectnummer', esc(p.projectnummer ?? ''))}${rij('Opdrachtgever', esc(p.opdrachtgever ?? ''))}${rij('Einddatum', p.einddatum ? datumNL(p.einddatum) : '')}
+          ${rij('Status', esc(p.status ?? ''))}${rij('Planningswijze', `${esc(pw)} <a class="linkknop" href="${wijzig('werkwijze')}">aanpassen</a>`)}
+          ${rij('Kosten en uren', [p.kostenTonen !== false ? 'kostenramingen' : '', p.urenTonen !== false ? 'uren' : ''].filter(Boolean).join(' en ') || 'uit')}</table></section>
+      <section class="kaart" data-blok="functies"><div class="mtussen"><h2>Functies</h2><a class="knop klein" href="#/functies">${I.concept} Wijzigen</a></div>
+        <p class="hulptekst">${aan.length} van ${FN.FUNCTIES.length} functies aan. Wat uit staat, zie je nergens in de app.</p>
+        <div class="chips">${aan.map((f) => `<span class="chip aan">${I.vink} ${esc(f.naam)}</span>`).join('')}</div>
+        ${uit.length ? `<p style="margin:.5rem 0 0"><small class="zacht">Uit: ${uit.map((f) => esc(f.naam)).join(', ')}</small></p>` : ''}</section>
+      <section class="kaart" data-blok="team"><div class="mtussen"><h2>Team en rollen</h2><a class="knop klein" href="#/personen">${I.concept} Wijzigen</a></div>
+        <p class="hulptekst">${leden.length ? `${leden.length} ${leden.length === 1 ? 'persoon' : 'personen'} in dit project.` : 'Nog niemand toegevoegd: zonder projectleden zien alleen beheerders dit project.'}</p>
+        ${leden.length ? `<ul class="teamlijst">${leden.slice(0, 8).map((e) => `<li>${I.gebruiker} ${esc(naamVan(e))}</li>`).join('')}${leden.length > 8 ? `<li class="zacht">en ${leden.length - 8} meer</li>` : ''}</ul>` : ''}
+        <div class="knoppen"><a class="knop klein" href="#/toewijzen">${I.personen} Toewijzen per werkpakket</a></div></section>
+    </div>`;
+}
+
 async function functiesPagina() {
   if (!magBeheren()) { app.innerHTML = leegKaart('Alleen beheerders kunnen de functies van een project instellen.', '<a class="knop" href="#/">Terug</a>'); return; }
   const p = await actiefProject();
@@ -415,6 +471,9 @@ async function toonRoute() {
     if (actief) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   const sectie = NAV_GROEP[route?.[1]] ?? route?.[1];
+  // Instellingen opent voor beheerders het project; account en dit apparaat zitten onder het synchronisatielabel rechtsboven.
+  const navInst = document.querySelector('a[data-nav=instellingen]');
+  if (navInst) navInst.setAttribute('href', magBeheren() ? '#/project' : '#/instellingen');
   document.querySelectorAll('[data-nav]').forEach((a) => {
     a.classList.toggle('actief', sectie === a.dataset.nav);
     if (sectie === a.dataset.nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -484,6 +543,10 @@ async function toonRoute() {
     await handler(id, query);
     if (!mobiel && TAB_PAGINAS.test(pad) && location.hash.split('?')[0] === `#${pad}` && !app.querySelector('.tabbalk')) {
       app.insertAdjacentHTML('afterbegin', tabbalk(pad, sectie));
+    }
+    if (!mobiel && submenuVan(pad) && magBeheren() && location.hash.split('?')[0] === `#${pad}` && !app.querySelector('.subnav')) {
+      const t = app.querySelector('.tabbalk');
+      if (t) t.insertAdjacentHTML('afterend', subnav(pad)); else app.insertAdjacentHTML('afterbegin', subnav(pad));
     }
     if (!mobiel && location.hash.split('?')[0] === `#${pad}`) stappenplanBalk(pad);
     await afgekeurdBanner(pad);
@@ -1134,7 +1197,7 @@ async function decompositiePagina(_, q) {
           <div class="kaartlegenda"><span style="--k:#1f6feb">gekozen</span><span style="--k:#7fb0ff">eronder</span><span style="--k:#c2185b">punt op x/y</span>
             <span style="--k:${NIVEAU_KLEUR.systeemdeel}">systeemdeel</span><span style="--k:${NIVEAU_KLEUR.object}">object</span><span style="--k:${NIVEAU_KLEUR.element}">element</span>
             <span style="--k:${NIVEAU_KLEUR.bouwdeel}">bouwdeel</span><span style="--k:#b4bcc4">niet gekoppeld</span></div>
-          ${metGeom.length ? '<div id="d-kaart" class="kaartvlak" style="height:520px"></div>' : '<p class="leeg">Nog geen GIS-objecten in dit project. Laad eerst een GIS-bestand in via Kaart & GIS.</p>'}
+          ${metGeom.length ? '<div id="d-kaart" class="kaartvlak" style="height:520px"></div>' : '<p class="leeg">Nog geen GIS-objecten in dit project. Laad eerst een GIS-bestand in via Objecten & GIS.</p>'}
         </section>
       </div>
     </div>` : `
@@ -1955,6 +2018,54 @@ async function werksoortenPagina() {
 }
 
 /** Werkformulieren: per werksoort het formulier voor werkzaamheden (vaste velden + eigen vragen), zoals de inspectietypen. */
+/** Formulieren: in één oogopslag welke vragen er in elk formulier staan, per werkzaamheden, inspecties en schouw. */
+async function formulierenPagina() {
+  if (!magBeheren()) { app.innerHTML = leegKaart('Alleen beheerders kunnen de formulieren instellen.'); return; }
+  const project = await actiefProject();
+  if (!project) { app.innerHTML = leegKaart('Kies eerst een project.'); return; }
+  const defs = project.velden ?? [];
+  const items = await bibliotheekItems();
+  const isStd = (d) => velden.isStandaard(d) && d.type !== 'kop';
+  const telStandaard = (groep) => defs.filter((d) => isStd(d) && (groep === 'werk' ? d.formulier === 'werk' : d.formulier === 'inspectie' && velden.pastBijGroep(d, groep))).length;
+  const n = (x, een, meer) => `${x} ${x === 1 ? een : meer}`;
+  const kaartje = (href, titel, regel, extra = '') => `<li><a href="${href}"><strong>${esc(titel)}</strong><small>${regel}</small></a>${extra}</li>`;
+  const typen = inspectieTypen(project).filter((t) => !t.verborgen);
+  const kolom = (groep) => {
+    const std = telStandaard(groep);
+    const stdHref = groep === 'werk' ? '#/standaardvragen?formulier=werk' : `#/standaardvragen?formulier=inspectie&groep=${groep}`;
+    let lijst = '';
+    if (groep === 'werk') {
+      const werkVelden = defs.filter((d) => d.formulier === 'werk');
+      lijst = werkSoorten(project).map((naam) => {
+        const eigen = werkVelden.filter((d) => (d.alleenBij ?? []).includes(naam) && d.type !== 'kop').length;
+        return kaartje(`#/projecten/${encodeURIComponent(project.id)}/velden?formulier=werk&werksoort=${encodeURIComponent(naam)}`, naam, eigen ? n(eigen, 'eigen vraag', 'eigen vragen') : 'Geen eigen vragen');
+      }).join('');
+    } else {
+      lijst = typen.filter((t) => TY.groepVan(t) === groep).map((t) => {
+        const eigen = TY.veldenVanType(defs, t.naam).filter((d) => d.type !== 'kop').length;
+        const herkomst = t.bron?.bibId ? ` · bibliotheek v${esc(t.bron.versie)}${TY.nieuwereVersie(t, items) ? ' <b class="fouttekst">update</b>' : ''}` : '';
+        return kaartje(`#/inspectietypen/${encodeURIComponent(t.id)}`, t.naam, `${esc(TY.METHODIEKEN[t.methodiek]?.kort ?? t.methodiek)}${eigen ? ` · ${n(eigen, 'eigen vraag', 'eigen vragen')}` : ''}${herkomst}`);
+      }).join('');
+    }
+    const knoppen = groep === 'werk'
+      ? `<a class="knop klein" href="#/werksoorten">${I.werk} Werksoorten beheren</a><a class="knop klein" href="#/werkformulieren">${I.lijst} Tabel</a>`
+      : `<a class="knop klein" href="#/inspectietypen/nieuw?groep=${groep}">＋ Nieuw type</a><a class="knop klein" href="#/inspectietypen">${I.lijst} Alle typen en import</a>`;
+    return `<section class="kaart formkolom" data-groep="${groep}">
+      <h2>${groep === 'werk' ? I.werk : groep === 'schouw' ? I.taak : I.inspectie} ${esc(velden.GROEPEN[groep])}</h2>
+      <a class="formstd" href="${stdHref}"><span><strong>Standaardvragen</strong><small>Altijd bovenaan in elk formulier</small></span><span class="label-status ${std ? 'afgerond' : ''}">${std ? n(std, 'vraag', 'vragen') : 'nog geen'}</span></a>
+      <h3>${groep === 'werk' ? 'Per werksoort' : 'Per inspectietype'}</h3>
+      <ul class="formlijst">${lijst || `<li class="leeg"><small>${groep === 'werk' ? 'Nog geen werksoorten.' : 'Nog geen typen voor deze groep.'}</small></li>`}</ul>
+      <div class="knoppen">${knoppen}</div></section>`;
+  };
+  app.innerHTML = `
+    <div class="paginakop"><div><h1>Formulieren</h1>
+      <p>Wat er in elk formulier staat. Bovenaan elk formulier staan de <strong>standaardvragen</strong> van het project; daaronder de vragen van de werksoort of het inspectietype.
+      Formulieren die je in meer projecten gebruikt, beheer je in de <a href="#/bibliotheek">bibliotheek van de organisatie</a> en zet je als kopie in dit project.</p></div>
+</div>
+    <div class="formkolommen">${kolom('werk')}${kolom('inspectie')}${kolom('schouw')}</div>
+    <p><small>${I.let} Vaste protocollen (${PROTOCOLLEN.map(esc).join(', ')}) hebben een eigen formulier en staan hier niet tussen.</small></p>`;
+}
+
 async function werkformulierenPagina() {
   if (!magBeheren()) { app.innerHTML = leegKaart('Alleen beheerders kunnen de werkformulieren instellen.'); return; }
   const project = await actiefProject();
@@ -2504,7 +2615,7 @@ async function typeNaarBibliotheek(t, items) {
 const KLEUR_OPTIES = (gekozen) => TY.KLEUREN.map(([k, l]) => `<option value="${k}" ${k === gekozen ? 'selected' : ''}>${l}</option>`).join('');
 
 /** Bewerken van een inspectietype: in het project (#/inspectietypen/:id) of in de bibliotheek (#/bibliotheek/:id). */
-async function inspectietypeEditor(id, { bibliotheek = false } = {}) {
+async function inspectietypeEditor(id, { bibliotheek = false, groep = '' } = {}) {
   if (!magBeheren()) { app.innerHTML = leegKaart('Alleen beheerders kunnen inspectietypen instellen.'); return; }
   const project = bibliotheek ? null : await actiefProject();
   if (!bibliotheek && !project) { app.innerHTML = leegKaart('Kies eerst een project.'); return; }
@@ -2512,7 +2623,7 @@ async function inspectietypeEditor(id, { bibliotheek = false } = {}) {
   const item = bibliotheek && id !== 'nieuw' ? items.find((x) => x.id === id) : null;
   const bestaand = bibliotheek ? item?.type ?? null : (id === 'nieuw' ? null : inspectieTypen(project, { ookVerborgen: true }).find((t) => t.id === id));
   if (id !== 'nieuw' && !bestaand) { app.innerHTML = leegKaart('Inspectietype niet gevonden.', `<a class="knop" href="${bibliotheek ? '#/bibliotheek' : '#/inspectietypen'}">Terug</a>`); return; }
-  const t = bestaand ?? { naam: '', methodiek: 'oordeel', schaal: TY.STANDAARD_SCHAAL.map((x) => ({ ...x })), onderdelen: [], gebreken: [], punten: [], oordeelRegel: 'slechtste', omschrijving: '' };
+  const t = bestaand ?? { naam: '', ...(TY.GROEPEN[groep] ? { groep } : {}), methodiek: 'oordeel', schaal: TY.STANDAARD_SCHAAL.map((x) => ({ ...x })), onderdelen: [], gebreken: [], punten: [], oordeelRegel: 'slechtste', omschrijving: '' };
   let schaal = (t.schaal?.length ? t.schaal : TY.STANDAARD_SCHAAL).map((x) => ({ ...x }));
   const terug = bibliotheek ? '#/bibliotheek' : '#/inspectietypen';
   const typeVelden = bibliotheek ? (item?.velden ?? []) : TY.veldenVanType(project.velden, t.naam);
@@ -4324,7 +4435,7 @@ const INRICHTING = [
     doel: 'Alle objecten waar je werk of inspecties op doet. Eén keer goed inladen; later bijwerken met een nieuwere versie van hetzelfde bestand.',
     nodig: ['GIS-bestand: GeoPackage (.gpkg), shapefile (.zip) of GeoJSON', 'Een kolom met een unieke code per object (bijv. "beheer_id")',
       'Een kolom met het objecttype (bijv. "type" of "beheertype")', 'Een kolom met een herkenbare naam of locatie (optioneel, maar handig in het veld)'],
-    snel: 'Sleep het bestand in Kaart & GIS → GIS inladen; de app herkent zelf de kolommen. Lijnen, vlakken en punten gaan in één keer.',
+    snel: 'Sleep het bestand in Objecten & GIS → GIS inladen; de app herkent zelf de kolommen. Lijnen, vlakken en punten gaan in één keer.',
     best: ['Zorg dat er in de GIS-bestanden een directe koppeling is met het contract of de werkomschrijving: een kolom waarin staat wat er met het object moet gebeuren (bijv. beheerpakket, maairegime of bestekpost). Zo koppel je de objecten straks met één filter aan de juiste werkpakketten.',
       'Kies bij het inladen de juiste kolom als objecttype. Daarop filter je straks bij het samenstellen van werkpakketten en op de objectenkaart.',
       'Zorg dat categorie-kolommen (type, gebied/wijk, beheertype, materiaal) in het bestand al consistent zijn gespeld: "Gazon" en "gazon" worden twee categorieën.',
@@ -11379,7 +11490,7 @@ async function apiPagina() {
   -H "x-api-key: ${sleutel}" \\
   -H "Content-Type: application/json" \\
   -d '{"p_project": "${projectId() || '<project-id>'}", "p_limiet": 500}'`;
-  app.innerHTML = `${isMobiel() ? '' : tabbalk('/api', 'instellingen')}<div class="paginakop"><div><h1>API</h1>
+  app.innerHTML = `${isMobiel() ? '' : tabbalk('/api', 'instellingen')}<div class="paginakop"><div><h1>Koppelingen · API</h1>
       <p>Andere systemen (bijvoorbeeld het ERP of beheersysteem van de opdrachtgever) halen hiermee onderhoudsgegevens op. Alleen lezen: via de API kan niets worden gewijzigd.</p></div></div>
     <div id="api-nieuwe-sleutel"></div>
     ${fout === 'update' ? `<div class="kaart waarschuwingskaart">${I.let} De database heeft de API nog niet. Voer <code>supabase/015_api.sql</code> uit in Supabase (SQL Editor → Run).</div>`
@@ -12312,7 +12423,7 @@ function profielVanRechten(rechten) {
  * Nieuw project of project bewerken, in stappen: Algemeen → Functies → Team en rollen → Werkwijze → Controleren.
  * Elke stap controleert of alles is ingevuld voordat je verder kunt; bij bewerken spring je vrij tussen de stappen.
  */
-async function projectFormulier(id) {
+async function projectFormulier(id, { stap: startStap = '' } = {}) {
   const bestaand = id ? await db.haal('projecten', id) : null;
   if (id && !bestaand) {
     app.innerHTML = leegKaart('Project niet gevonden.', '<a class="knop" href="#/projecten">Terug</a>');
@@ -12370,7 +12481,7 @@ async function projectFormulier(id) {
     { id: 'controle', titel: 'Controleren', uitleg: bestaand ? 'Alles op een rij' : 'En project aanmaken' },
   ];
   let tekenZoek = () => {};
-  let stap = 0;
+  let stap = bestaand && startStap ? Math.max(0, STAPPEN.findIndex((x) => x.id === startStap)) : 0;
   let verst = bestaand ? STAPPEN.length - 1 : 0; // tot waar je al bent gekomen (nieuw project)
 
   const keuzes = (naam, opties, huidig) => `<div class="pw-keuzes" role="radiogroup">${opties.map(([w, t, u]) => `<label class="fn-voorkeuze">
@@ -21185,7 +21296,8 @@ async function instellingen() {
   } catch { /* niet ondersteund */ }
 
   app.innerHTML = `
-    <div class="paginakop"><div><h1>Instellingen</h1><p>Gegevens staan op dit apparaat en werken ook offline. Log in om ze te synchroniseren tussen pc en telefoon.</p></div></div>
+    <div class="paginakop"><div><h1>Account en apparaat</h1><p>Je account, synchronisatie en voorkeuren op dit apparaat. Gegevens staan op dit apparaat en werken ook offline; log in om ze te synchroniseren tussen pc en telefoon.</p></div>
+      ${magBeheren() ? `<div class="knoppen"><a class="knop" href="#/project">${I.instellingen} Projectinstellingen</a></div>` : ''}</div>
     <section class="kaart" id="account"></section>
     <div class="raster-2">
       <form class="kaart" id="voorkeuren">
@@ -21301,7 +21413,7 @@ function syncIndicator(st) {
   el.dataset.fase = st.fase;
   el.dataset.wachtend = String(st.wachtend ?? 0);
   el.setAttribute('aria-label', tekst);
-  el.title = st.fout || (st.laatsteSync ? `Laatst gesynchroniseerd: ${new Date(st.laatsteSync).toLocaleString('nl-NL')}` : tekst);
+  el.title = `${st.fout || (st.laatsteSync ? `Laatst gesynchroniseerd: ${new Date(st.laatsteSync).toLocaleString('nl-NL')}` : tekst)} · klik voor account, synchronisatie en dit apparaat`;
 }
 
 let stopAccountStatus = () => {};
