@@ -14717,23 +14717,25 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
         </span></div>` : '';
     el.innerHTML = `${versieBalk}
       <div class="bord-balkje">
-        ${mag ? `<button type="button" class="knop klein ${beheer ? 'primair' : ''}" id="plan-bewerken" aria-pressed="${beheer}">${beheer ? `${I.vink} Klaar met bewerken` : `${I.slot} Bewerken`}</button>` : ''}
-        <div class="knoppen">
-          <button class="knop klein" data-nav-bord="-1" aria-label="Eerder">◀</button>
+        ${mag ? `<button type="button" class="knop klein ${beheer ? 'primair' : ''}" id="plan-bewerken" aria-pressed="${beheer}" title="${beheer ? 'Klaar: de planning gaat weer op slot' : 'Balken verschuiven, randen slepen om te verlengen of in een lege rij een periode trekken'}">${beheer ? `${I.vink} Klaar met bewerken` : `${I.slot} Bewerken`}</button><span class="bord-scheiding"></span>` : ''}
+        <div class="bord-nav" role="group" aria-label="Door de tijd">
+          <button class="knop klein" data-nav-bord="-1" aria-label="Eerder" title="Eerder">◀</button>
           <button class="knop klein" data-nav-bord="0">Vandaag</button>
-          <button class="knop klein" data-nav-bord="1" aria-label="Later">${I.start}</button>
+          <button class="knop klein" data-nav-bord="1" aria-label="Later" title="Later">▶</button>
         </div>
         <div class="segment bord-zoom">${Object.entries(PL.ZOOM).map(([kz, z]) => `<label><input type="radio" name="planzoom" value="${kz}" ${kz === zoom ? 'checked' : ''}><span>${z.label}</span></label>`).join('')}</div>
+        <span class="bord-scheiding"></span>
         ${periodeKiezer(g.pakketten.flatMap((p) => rondesVan(p)))}
-        <input type="search" id="bord-zoek" placeholder="Zoek werkpakket of ronde…" value="${esc(zoekTekst)}" aria-label="Zoek op naam van werkpakket of ronde">
         <select id="bord-soort" aria-label="Soort">${optie('', 'Werk en inspecties', filterSoort)}${optie('werk', 'Werkzaamheden', filterSoort)}${optie('inspectie', 'Inspecties', filterSoort)}</select>
-        <span class="bord-legenda"><i style="background:${BORD_KLEUR.werk}"></i>Werkzaamheid <i style="background:${BORD_KLEUR.inspectie}"></i>Inspectie
-          <i class="gepland"></i>Gepland <i class="afgerond">${I.vink}</i>Afgerond <i class="telaat"></i>Te laat${laatste ? ` <i class="basis"></i>Vastgezet (v${laatste.nummer})` : ''}</span>
+        <input type="search" id="bord-zoek" placeholder="Zoek pakket of ronde…" value="${esc(zoekTekst)}" aria-label="Zoek op naam van werkpakket of ronde">
       </div>
-      ${mag && !beheer ? `<p class="bord-melding zacht" id="plan-slot">${I.slot} De planning staat vast tegen per ongeluk slepen. Klik op <strong>Bewerken</strong> om periodes te verschuiven, te verlengen of in te plannen.</p>` : ''}
-      ${buiten ? `<p class="bord-melding zacht">${I.kalender} ${buiten} ronde${buiten === 1 ? '' : 's'} buiten ${esc(pb.jaar ? String(pb.jaar) : pb.eigen ? `${datumNL(pb.van)} t/m ${datumNL(pb.tot)}` : pb.label.toLowerCase())} verborgen. Kies hierboven een andere periode of "Alle jaren" om ze te zien.</p>` : ''}
-      <p class="bord-melding zacht" id="bord-zoekmelding" hidden></p>
-      ${nietGepland ? `<p class="bord-melding">${I.punaise} ${nietGepland} ronde${nietGepland === 1 ? '' : 's'} nog niet ingepland${beheer ? ' – klik in de rij op de startdatum (de duur uit het werkpakket wordt gebruikt), of sleep over de gewenste periode.' : '.'}</p>` : ''}
+      <div class="bord-status">
+        ${mag && !beheer ? `<span class="bord-statusitem" id="plan-slot" title="De planning staat vast tegen per ongeluk slepen. Klik op Bewerken om periodes te verschuiven, te verlengen of in te plannen.">${I.slot} Alleen bekijken</span>` : ''}
+        ${beheer ? `<span class="bord-statusitem bewerk">${I.werk} Sleep een balk om te verschuiven, de randen om te verlengen, of trek in een lege rij een periode</span>` : ''}
+        ${nietGepland ? `<span class="bord-statusitem let">${I.punaise} ${nietGepland} ronde${nietGepland === 1 ? '' : 's'} nog niet ingepland${beheer ? ' – klik in de rij op de startdatum' : ''}</span>` : ''}
+        ${buiten ? `<span class="bord-statusitem">${I.kalender} ${buiten} ronde${buiten === 1 ? '' : 's'} buiten ${esc(pb.jaar ? String(pb.jaar) : pb.eigen ? `${datumNL(pb.van)} t/m ${datumNL(pb.tot)}` : pb.label.toLowerCase())} verborgen · <button type="button" class="linkknop" data-periode-alles>alle jaren tonen</button></span>` : ''}
+        <span class="bord-statusitem" id="bord-zoekmelding" hidden></span>
+      </div>
       ${pakketten.length ? `<div class="bord" style="--bord-breedte:${breedte}px">
         <div class="bord-kop">
           <div class="bord-label kopcel">Werkpakket / ronde</div>
@@ -14755,7 +14757,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     const som = per.length ? PL.balk({ start: PL.isoVan(Math.min(...per.map((q) => q.start))), eind: PL.isoVan(Math.max(...per.map((q) => q.eind))) }, b) : null;
     return `<div class="bord-pakket ${focusPakket === p.id ? 'focus' : ''}" id="bord-${esc(p.id)}">
             <div class="bord-rij pakketrij">
-              <div class="bord-label"><div class="bord-pakketnaam">${nietIngepland(p).length ? `${inplanLet(nietIngepland(p).length, `${nietIngepland(p).length === 1 ? '1 ronde is' : `${nietIngepland(p).length} rondes zijn`} nog niet ingepland`)} ` : ''}<a href="#/werkpakketten/${esc(p.id)}"><strong>${wpNaam(p)}</strong></a></div>
+              <div class="bord-label"><div class="bord-pakketnaam">${nietIngepland(p).length ? `${inplanLet(nietIngepland(p).length, `${nietIngepland(p).length === 1 ? '1 ronde is' : `${nietIngepland(p).length} rondes zijn`} nog niet ingepland`)} ` : ''}<a href="#/werkpakketten/${esc(p.id)}" title="${esc(metCode(p))}"><strong>${wpNaam(p)}</strong></a></div>
                 <small>${(p.objecten ?? []).length} objecten · ${totaal.percentage}% gedaan${p.toegewezen?.length ? ` · ${I.gebruiker} ${p.toegewezen.length}` : ''}</small>
                 ${beheer ? `<button type="button" class="knop klein bord-reeks" data-reeks="${esc(p.id)}" title="Meerdere rondes in één keer inplannen">${I.kalender} Reeks</button>` : ''}</div>
               <div class="bord-spoor" style="width:${breedte}px">${som ? `<div class="bord-somlijn" style="left:${som.left}px;width:${som.width}px"></div>` : ''}</div>
@@ -14764,7 +14766,9 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
           </div>`;
   }).join('')}
         </div>
-      </div>` : afroepPakketten.length ? '<p class="leeg">Er zijn geen geplande rondes of lopende afroepen.</p>' : leegKaart('Er zijn nog geen werkpakketten om te plannen.', isBeheer ? '<a class="knop primair" href="#/werkpakketten/nieuw">+ Werkpakket maken</a>' : '')}
+      </div>
+      <div class="bord-voet"><span class="bord-legenda"><i style="background:${BORD_KLEUR.werk}"></i>Werkzaamheid <i style="background:${BORD_KLEUR.inspectie}"></i>Inspectie
+          <i class="gepland"></i>Gepland <i class="afgerond">${I.vink}</i>Afgerond <i class="telaat"></i>Te laat${laatste ? ` <i class="basis"></i>Vastgezet (v${laatste.nummer})` : ''}</span></div>` : afroepPakketten.length ? '<p class="leeg">Er zijn geen geplande rondes of lopende afroepen.</p>' : leegKaart('Er zijn nog geen werkpakketten om te plannen.', isBeheer ? '<a class="knop primair" href="#/werkpakketten/nieuw">+ Werkpakket maken</a>' : '')}
       ${afroepBlok}`;
 
     // Navigatie, zoom en filters
@@ -14778,6 +14782,12 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     });
     el.querySelectorAll('input[name=planzoom]').forEach((i) => { i.onchange = () => { instelling.schrijf('planZoom', i.value); planningsbord(el, { focusPakket }); }; });
     el.querySelector('#bord-soort').onchange = (e) => { filterSoort = e.target.value; teken(); };
+    el.querySelector('[data-periode-alles]')?.addEventListener('click', () => {
+      const sel = el.querySelector('[data-rperiode]');
+      if (!sel) return;
+      sel.value = 'alles';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
     el.querySelector('#bord-zoek').oninput = (e) => { zoekTekst = e.target.value; pasZoekToe(); };
     pasZoekToe();
     koppelPeriodeKiezer(el.querySelector('.bord-balkje'), () => {
@@ -15271,7 +15281,7 @@ async function takenPagina(_, q = new URLSearchParams()) {
   const gesorteerd = sorteerTaken(lijst);
   app.innerHTML = `
     <div class="paginakop">
-      <div><h1>Planning</h1><p>Plan de rondes van de werkpakketten in de tijd${planningRecht().mag ? ': zet de planning op <strong>Bewerken</strong> en sleep dan een balk om te verplaatsen, sleep de randen om korter of langer te maken, of trek in een lege rij de periode' : ''}. Daaronder alle taken.</p></div>
+      <div><h1>Planning</h1><p>De rondes van de werkpakketten in de tijd; daaronder de taken.</p></div>
       <div class="knoppen"><a class="knop" href="#/planning/overzicht" title="Agenda en notulen voor het planningsoverleg">${I.bestand} Planningsoverleg</a><button type="button" class="knop" data-msproject title="Planning downloaden voor Microsoft Project">${I.exporteer} MS Project</button><button type="button" class="knop" data-msproject-import title="Gewijzigde planning uit Microsoft Project terug inlezen">${I.bestand} Uit MS Project</button>${magBeheren() ? '<a class="knop" href="#/werkpakketten/nieuw">+ Werkpakket</a>' : ''}<a class="knop" href="#/taken/nieuw">+ Taak plannen</a></div>
     </div>
     <section class="kaart bordkaart"><div id="planningsbord"><p class="leeg">Planning laden…</p></div></section>

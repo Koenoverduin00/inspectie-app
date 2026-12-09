@@ -191,6 +191,17 @@ Elke registratie van uitgevoerd werk en elke afgeronde inspectie krijgt een beoo
 
 Het overzicht *Werkzaamheden* toont geen uren en aantal foto's meer; de kolom Status toont de beoordeling.
 
+## Planningsbord: overzichtelijke opmaak
+
+- **Eén werkbalk**: *Bewerken* · ◀ *Vandaag* ▶ · *Weken / Maanden / Jaar* · periode · soort · zoeken, alles even hoog.
+- **Meldingen als labels** onder de werkbalk in plaats van gele balken: *Alleen bekijken* (uitleg bij aanwijzen; `#plan-slot`),
+  *N rondes nog niet ingepland*, *N rondes buiten 2026 verborgen · alle jaren tonen* (zet de periode direct op *Alle jaren*), en in
+  bewerkmodus hoe je sleept.
+- **Rijen**: kolom met namen 300 px breed. Pakketnamen lopen over twee regels in plaats van af te breken, met de volledige naam bij
+  aanwijzen. Rondes springen iets in onder hun pakket en lichten op bij aanwijzen.
+- **Raster lichter**: dunne weeklijnen, zachte maandvlakken en een rood label *Vandaag*. De weeknummers volgen ISO 8601 (2026 heeft
+  week 53). De legenda staat onder het bord.
+
 ## Planning wijzigen met bevestiging
 
 **Eerst op Bewerken.** Het planbord staat standaard op slot: balken kun je niet per ongeluk verschuiven. Klik op
