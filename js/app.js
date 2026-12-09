@@ -38,6 +38,7 @@ import * as FM from './formulierimport.js';
 import * as RS from './rondestats.js';
 import * as HS from './herstel.js';
 import * as GH from './gebrekhistorie.js';
+import * as OMG from './omgevingslagen.js';
 import * as PV from './planningversie.js';
 import * as GR from './groepering.js';
 import * as OT from './objecttabel.js';
@@ -6660,6 +6661,31 @@ async function toonLogboek(el, objectId, { kop = true, terug = null } = {}) {
   teken();
 }
 
+/** Blok "Natuur en omgeving" bij een object: in welke beschermde gebieden en gemeente het ligt, en de maaiveldhoogte (PDOK). */
+async function toonOmgevingInfo(blok, lat, lng) {
+  if (!blok) return;
+  const r = await OMG.gebiedenOpPunt(lat, lng);
+  if (!blok.isConnected) return;
+  const ids = OMG.CONTROLE_LAGEN;
+  if (ids.every((id) => r[id] == null)) {
+    blok.querySelector('p').textContent = navigator.onLine === false ? 'Niet op te vragen zonder internet.' : 'Kon PDOK nu niet bereiken.';
+    return;
+  }
+  const regel = (id) => {
+    const l = OMG.OMGEVINGSLAGEN[id];
+    const v = r[id];
+    const waarde = v == null ? '<span class="zacht">onbekend</span>'
+      : v.length ? v.map((g) => `<strong>${esc(g.naam)}</strong>${g.extra ? ` <small class="zacht">${esc(g.extra)}</small>` : ''}`).join('<br>')
+        : `<span class="zacht">${l.dekking ? '–' : 'Nee'}</span>`;
+    return `<dt title="${esc(l.uitleg)}">${esc(l.naam)}</dt><dd data-omgeving="${id}" class="${v?.length && OMG.NATUUR_LAGEN.includes(id) ? 'omg-in' : ''}">${waarde}</dd>`;
+  };
+  const beschermd = OMG.NATUUR_LAGEN.filter((id) => r[id]?.length);
+  blok.innerHTML = `<h3>Natuur en omgeving</h3>
+    ${beschermd.length ? `<p class="omg-let">${I.blad} Ligt in ${beschermd.map((id) => OMG.OMGEVINGSLAGEN[id].kort).join(', ')}. Controleer of het werk een vergunning, ecologische toets of extra maatregelen nodig heeft.</p>` : ''}
+    <dl class="gegevens">${ids.map(regel).join('')}</dl>
+    <p class="zacht klein">Bron: PDOK (${[...new Set(ids.map((id) => OMG.OMGEVINGSLAGEN[id].bron))].join(', ')}). Op de kaart aan te zetten via de lagenknop → Natuur en omgeving.</p>`;
+}
+
 async function objectDetail(id) {
   const { inspecties, werkzaamheden, objectMap } = await laadAlles();
   const o = objectMap.get(id);
@@ -6718,6 +6744,7 @@ async function objectDetail(id) {
           ${dIdx ? `<dt>Decompositie</dt><dd>${dKnopen.length ? dKnopen.map((k) => `${niveauChip(k.niveau)} ${esc(D.padTekst(dIdx, k.id))}`).join('<br>') : 'Niet gekoppeld'}${o.decompXY ? ' <small class="zacht">(punt op x/y uit de decompositie)</small>' : ''}
             ${dKnoop && magBeheren() && !isMobiel() ? ` · <a href="#/decompositie?object=${encodeURIComponent(id)}">bekijken</a>` : ''}</dd>` : ''}
         </dl>
+        ${heeftLocatie ? `<div id="omgeving-info" class="omgevinginfo"><h3>Natuur en omgeving</h3><p class="zacht">Opvragen bij PDOK…</p></div>` : ''}
         ${o.notities ? `<h3 style="margin-top:1rem">Notities</h3><p style="white-space:pre-wrap">${esc(o.notities)}</p>` : ''}
       </section>
       <section class="kaart">
@@ -6778,6 +6805,7 @@ async function objectDetail(id) {
         </tbody></table></div></section>` : ''}`;
 
   app.querySelector('#uitscope')?.addEventListener('click', async () => { if (await uitScopeDialoog([o])) router(); });
+  if (heeftLocatie) toonOmgevingInfo(app.querySelector('#omgeving-info'), o.lat, o.lng);
   app.querySelector('#inscope')?.addEventListener('click', async () => { if (await inScopeDialoog(o)) router(); });
   app.querySelector('#verwijder').onclick = async () => {
     const tekst = eigen.length || eigenWerk.length
@@ -13293,6 +13321,13 @@ function voegAchtergrondToe(L, map, { ingewonnen = false } = {}) {
   const kmLagen = Object.fromEntries(Object.keys(KILOMETRERING).map((id) => [id, maakKilometrering(L, map, id)]));
   const kmAan = (id) => instelling.lees(`km:${id}`, '1') !== '0';
   for (const id of Object.keys(kmLagen)) if (kmAan(id)) kmLagen[id].addTo(map);
+  // Omgevingslagen (Natura 2000, NNN, …): doorzichtige kaartbeelden tussen de achtergrond en de objecten. Per apparaat, standaard uit.
+  if (!map.getPane('omgeving')) { const pane = map.createPane('omgeving'); pane.style.zIndex = 350; pane.style.pointerEvents = 'none'; }
+  const omgLagen = Object.fromEntries(Object.entries(OMG.OMGEVINGSLAGEN).map(([id, l]) => [id, L.tileLayer.wms(OMG.wmsUrl(id), {
+    layers: l.laag, styles: '', format: 'image/png', transparent: true, version: '1.3.0', pane: 'omgeving', maxZoom: 22,
+    className: `omglaag omglaag-${id}`, attribution: `${PDOK_ATTR(l.naam)} / ${l.bron}` })]));
+  const omgAan = (id) => instelling.lees(`omg:${id}`) === '1';
+  for (const id of Object.keys(omgLagen)) if (omgAan(id)) omgLagen[id].addTo(map);
   let huidig = keuze;
   lagen[huidig].addTo(map);
   const KaartKeuze = L.Control.extend({
@@ -13304,6 +13339,9 @@ function voegAchtergrondToe(L, map, { ingewonnen = false } = {}) {
           <div class="kaartkeuze-opties" role="radiogroup" aria-label="Achtergrond">${Object.entries(ACHTERGRONDEN).map(([id, a]) => `<button type="button" role="radio" data-ak="${id}" aria-checked="${id === huidig}" class="${id === huidig ? 'actief' : ''}" title="${esc(a.naam)}"><i class="kk-voorbeeld kk-${id}" style="background-image:url('${esc(a.voorbeeld)}')"></i><span>${esc(a.kort ?? a.naam)}</span></button>`).join('')}</div>
           <label class="kaartkeuze-extra"><input type="checkbox" data-kadaster ${metKadaster ? 'checked' : ''}><span>Perceelgrenzen (Kadaster) <small>zichtbaar bij inzoomen</small></span></label>
           ${Object.entries(KILOMETRERING).map(([id, k]) => `<label class="kaartkeuze-extra"><input type="checkbox" data-km="${id}" ${kmAan(id) ? 'checked' : ''}><span>${esc(k.naam)} <small>Rijkswaterstaat · zichtbaar bij inzoomen</small></span></label>`).join('')}
+          <details class="kaartkeuze-omgeving" ${Object.keys(omgLagen).some(omgAan) ? 'open' : ''}><summary>Natuur en omgeving <small>PDOK</small></summary>
+            ${Object.entries(OMG.OMGEVINGSLAGEN).map(([id, l]) => `<label class="kaartkeuze-extra" title="${esc(l.uitleg)}"><input type="checkbox" data-omg="${id}" ${omgAan(id) ? 'checked' : ''}><span>${esc(l.paneel ?? l.naam)} <small>${esc(l.bron)}</small></span></label>`).join('')}
+          </details>
           <label class="kaartkeuze-sterkte"><span>Sterkte</span><input type="range" min="10" max="100" step="10" value="${helderheid}" aria-label="Sterkte achtergrond"><output>${helderheid}%</output></label>
           ${ingewonnen ? `<div class="kaartkeuze-ingewonnen"><b>Eerder ingewonnen</b>
             <label><input type="checkbox" data-iw="vormen"><i class="iw-teken iw-vorm"></i><span>Punten, lijnen en vlakken uit andere registraties <small data-iwn="vormen"></small></span></label>
@@ -13333,6 +13371,11 @@ function voegAchtergrondToe(L, map, { ingewonnen = false } = {}) {
         const id = x.dataset.km;
         instelling.schrijf(`km:${id}`, x.checked ? '1' : '0');
         if (x.checked) kmLagen[id].addTo(map); else map.removeLayer(kmLagen[id]);
+      }));
+      div.querySelectorAll('[data-omg]').forEach((x) => x.addEventListener('change', () => {
+        const id = x.dataset.omg;
+        instelling.schrijf(`omg:${id}`, x.checked ? '1' : '0');
+        if (x.checked) omgLagen[id].addTo(map); else map.removeLayer(omgLagen[id]);
       }));
       div.querySelector('[data-kadaster]').addEventListener('change', (e) => {
         metKadaster = e.target.checked;
@@ -18784,6 +18827,30 @@ function volgendeRondeNaam(naam) {
 }
 
 // --- Detail met kaart (pc) ----------------------------------------------------
+/** Werkpakket: alle objecten met een locatie langs de beschermde gebieden van PDOK; per gebied welke objecten erin liggen. */
+async function omgevingControle(knop, objecten) {
+  const blok = knop.closest('section');
+  const status = blok.querySelector('#omg-status');
+  const uitkomst = blok.querySelector('#omg-uitkomst');
+  const punten = objecten.filter((o) => o.lat !== '' && o.lat != null && o.lng !== '' && o.lng != null).map((o) => ({ id: o.id, lat: o.lat, lng: o.lng }));
+  knop.disabled = true;
+  status.textContent = `Controleren… 0 van ${punten.length}`;
+  const r = await OMG.controleerObjecten(punten, OMG.NATUUR_LAGEN, { voortgang: (n, t) => { status.textContent = `Controleren… ${n} van ${t}`; } });
+  knop.disabled = false;
+  knop.innerHTML = `${I.vernieuw} Opnieuw`;
+  const { perLaag, onbekend, mislukt } = OMG.samenvatPerGebied(r);
+  if (onbekend === punten.length) { status.textContent = navigator.onLine === false ? 'Niet te controleren zonder internet.' : 'Kon PDOK nu niet bereiken. Probeer het later opnieuw.'; uitkomst.innerHTML = ''; return; }
+  const naam = new Map(objecten.map((o) => [o.id, o]));
+  const binnen = new Set(Object.values(perLaag).flat().flatMap((gb) => gb.objecten));
+  status.textContent = `${punten.length} objecten gecontroleerd${onbekend ? ` (${onbekend} niet te controleren)` : ''}${objecten.length > punten.length ? ` · ${objecten.length - punten.length} zonder locatie` : ''}.${mislukt.length ? ` Niet (volledig) op te vragen: ${mislukt.map((x) => OMG.OMGEVINGSLAGEN[x].naam).join(', ')}.` : ''}`;
+  const objLinks = (ids) => ids.slice(0, 12).map((oid) => `<a href="#/objecten/${esc(oid)}">${esc(naam.get(oid)?.code || naam.get(oid)?.naam || oid)}</a>`).join(', ') + (ids.length > 12 ? ` en ${ids.length - 12} meer` : '');
+  uitkomst.innerHTML = binnen.size
+    ? `<p class="omg-let" style="margin-top:.6rem">${I.blad} ${binnen.size} van de ${punten.length} objecten liggen in een beschermd gebied. Controleer of het werk een vergunning, ecologische toets of extra maatregelen nodig heeft.</p>
+      ${OMG.NATUUR_LAGEN.filter((id) => perLaag[id].length).map((id) => `<h3 style="margin:.8rem 0 .2rem">${esc(OMG.OMGEVINGSLAGEN[id].naam)}</h3>
+        <ul class="omg-lijst">${perLaag[id].map((gb) => `<li><strong>${esc(gb.naam)}</strong>${gb.extra ? ` <small class="zacht">${esc(gb.extra)}</small>` : ''} – ${gb.objecten.length} object${gb.objecten.length === 1 ? '' : 'en'}: ${objLinks(gb.objecten)}</li>`).join('')}</ul>`).join('')}`
+    : '<p style="margin:.6rem 0 0">Geen van de objecten ligt in Natura 2000, het Natuurnetwerk, een wetland of een grondwaterbeschermingsgebied.</p>';
+}
+
 async function pakketDetail(id, q = new URLSearchParams()) {
   const g = await pakketGegevens();
   const pr = g.pakketten.find((x) => x.id === id && pakketZichtbaar(x));
@@ -18850,6 +18917,11 @@ async function pakketDetail(id, q = new URLSearchParams()) {
           ${r.herstel ? ' <span class="label-status deels" title="Herstelronde met doorgezette gebreken">Herstel</span>' : ''}</td></tr>`;
   }).join('')}</tbody></table></div>
     </section>
+    ${objecten.some((o) => o.lat !== '' && o.lat != null && o.lng !== '' && o.lng != null) ? `<section class="kaart omgevingcontrole" id="omgevingcontrole">
+      <div class="paginakop" style="margin-bottom:0"><div><h2 style="margin:0">Natuur en omgeving</h2>
+        <p class="zacht" id="omg-status" style="margin:.2rem 0 0">Liggen objecten van dit pakket in Natura 2000, het Natuurnetwerk (NNN), een wetland of een grondwaterbeschermingsgebied?</p></div>
+        <button type="button" class="knop" id="omg-controleer">${I.blad} Controleren</button></div>
+      <div id="omg-uitkomst"></div></section>` : ''}
     ${afroep && ronde.afroep?.toelichting ? `<div class="kaart afroepkaart"><strong>${esc(ronde.afroep.reden ?? 'Afroep')}</strong><p style="white-space:pre-wrap;margin:.35rem 0 0">${esc(ronde.afroep.toelichting)}</p></div>` : ''}
     <div class="mtussen"><h2>${afroep ? 'A' : 'R'}${ronde.nummer} ${esc(ronde.naam)} <small style="font-weight:400">· ${pakketSoortTekst(p)}</small></h2>
       <div class="knoppen">${niveauSchakelaar}${huidigProject?.eisen?.lijst?.length ? `<a class="knop" href="#/eisen/dossier?${new URLSearchParams({ pakket: id, ...(rondesVan(pr).length > 1 ? { ronde: ronde.id } : {}) })}" title="Verificatiedossier van de eisen voor deze ronde (te wijzigen naar het hele werkpakket of een periode)">${I.taak} Verificatiedossier</a>` : ''}<button class="knop" id="uitkomsten-xls" title="Alle antwoorden per registratie, bevindingen en vervolgacties">${I.excel} Uitkomsten naar Excel</button>${p.soort === 'inspectie' ? '<button class="knop" id="resultaten-xls">' + I.excel + ' Resultaten ronde</button>' : ''}<button class="knop" id="export">CSV</button>${p.inspectiesoort === BV.BVC_SOORT && p.soort === 'inspectie' ? '<button class="knop" id="suf">SUF-BVC</button>' : ''}</div></div>
@@ -18920,6 +18992,7 @@ async function pakketDetail(id, q = new URLSearchParams()) {
     };
   });
   app.querySelector('#reeks-direct')?.addEventListener('click', async () => { if (await reeksOpslaan(id)) pakketDetail(id, q); });
+  app.querySelector('#omg-controleer')?.addEventListener('click', (e) => omgevingControle(e.currentTarget, (pr.objecten ?? []).map((oid) => g.objectMap.get(oid)).filter(Boolean)));
   app.querySelector('#verwijder')?.addEventListener('click', async () => {
     if (!(await bevestig(`Werkpakket "${metCode(pr)}" met alle rondes verwijderen? Registraties blijven bewaard.`))) return;
     await db.verwijderVeel('overgeslagen', g.overgeslagen.filter((o) => o.pakketId === pr.id).map((o) => o.id));

@@ -3017,3 +3017,22 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .groepchip { display: inline-block; padding: 0 .4rem; border-radius: 999px; font-size: .72rem; font-weight: 600; background: var(--primair-licht); color: var(--primair); }
 .groepchip.g-schouw { background: #fff3d6; color: #8a5a00; }
 :root[data-thema="donker"] .groepchip.g-schouw { background: #3a2e12; color: #f2c66d; }
+
+/* Natuur en omgeving (PDOK-lagen) */
+.omglaag { opacity: .55; }
+.omglaag-ahn { opacity: .7; }
+.omglaag-gemeenten { opacity: .8; }
+.kaartkeuze-omgeving { font-size: .75rem; border-top: 1px solid #e3e3e3; padding-top: .35rem; }
+.kaartkeuze-omgeving summary { cursor: pointer; font-weight: 600; padding: .15rem; }
+.kaartkeuze-omgeving summary small { font-weight: 400; color: #777; }
+.kaartkeuze-omgeving .kaartkeuze-extra { margin-top: .3rem; }
+.omgevinginfo { margin-top: 1rem; }
+.omgevinginfo .klein { font-size: .8rem; margin-top: .4rem; }
+.omgevinginfo dd.omg-in strong { color: #2f6b2f; }
+.omg-let { display: flex; gap: .45rem; align-items: flex-start; background: #eef6ea; border: 1px solid #c9e0bf; color: #2f5525; border-radius: 8px; padding: .5rem .7rem; font-size: .88rem; }
+.omg-let svg { flex: none; width: 18px; height: 18px; margin-top: .1rem; }
+.omg-lijst { margin: .5rem 0 0; padding-left: 1.1rem; }
+.omg-lijst li { margin: .2rem 0; }
+:root[data-thema="donker"] .omg-let { background: #1f3320; border-color: #355a35; color: #cfe8c6; }
+:root[data-thema="donker"] .omgevinginfo dd.omg-in strong { color: #9fd39a; }
+:root[data-thema="donker"] .kaartkeuze-omgeving { border-color: #444; }

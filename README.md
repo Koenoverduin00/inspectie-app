@@ -866,6 +866,35 @@ De app heeft meerdere lagen beveiliging; elke laag wordt automatisch getest.
   Aanbevolen instellingen bij Authentication: minimale wachtwoordlengte 10+, *Leaked password protection* aan, en voor beheerders
   tweestapsverificatie (MFA).
 
+## Natuur en omgeving: Natura 2000 en andere PDOK-kaarten
+
+Op alle kaarten zet je in het lagenpaneel (rechtsboven) onder **Natuur en omgeving** doorzichtige kaartlagen aan
+(`js/omgevingslagen.js`, WMS van PDOK, per apparaat onthouden, standaard uit):
+
+| Laag | Bron | PDOK-dienst / laag |
+|---|---|---|
+| Natura 2000 | RVO | `rvo/natura2000/wms/v1_0` · `natura2000` |
+| Natuurnetwerk Nederland (NNN, voorheen EHS) | Provincies | `provincies/natuurnetwerk-nederland/wms/v1_0` · `PS.ProtectedSite` |
+| Wetlands (Ramsar) | RVO | `rvo/wetlands/wms/v1_0` · `wetlands` |
+| Grondwaterbeschermingsgebieden | Provincies | `provincies/grondwaterbeschermingsgebieden/wms/v1_0` · `AM.DrinkingWaterProtectionArea` |
+| Gemeentegrenzen | Kadaster | `kadaster/bestuurlijkegebieden/wms/v1_0` · `Gemeentegebied` |
+| Hoogtekaart maaiveld (AHN, 0,5 m) | Rijkswaterstaat / AHN | `rws/ahn/wms/v1_0` · `dtm_05m` |
+
+Ze liggen tussen de achtergrond en de objecten, zodat klikken op objecten gewoon blijft werken.
+
+- **Per object** (objectpagina, blok *Natuur en omgeving* onder de registratiegegevens): de app vraagt voor het punt van het object
+  op in welk Natura 2000-gebied (met Vogel-/Habitatrichtlijn en gebiedsnummer), NNN-gebied, wetland en grondwaterbeschermingsgebied
+  het ligt, in welke gemeente en provincie, en de maaiveldhoogte in m NAP. Ligt het in een beschermd gebied, dan staat er een groene
+  melding om te controleren of het werk een vergunning, ecologische toets of extra maatregelen nodig heeft. Dit gebeurt met WMS
+  *GetFeatureInfo*: alleen de kenmerken worden opgehaald, geen grote vlakken. Lukt een dienst niet, dan staat er *onbekend* (geen "Nee").
+- **Per werkpakket** (detailpagina, blok *Natuur en omgeving*, knop **Controleren**): alle objecten met een locatie langs de vier
+  beschermde gebieden, zes verzoeken tegelijk. Daarna zie je per gebied welke objecten erin liggen (met links). Objecten zonder locatie
+  en diensten die niet antwoordden worden apart genoemd. Uitkomsten worden onthouden per ~10 m, dus opnieuw controleren is snel.
+- Zonder internet staat er dat de controle niet kan; er wordt niets opgeslagen.
+
+Getest in `tests/omgevingslagen.test.js` (adres, uitlezen, onthouden, per gebied) en `tests/e2e/omgeving.e2e.test.mjs` (met nagebootste
+PDOK-antwoorden; met `ECHTE_PDOK=1` tegen de echte diensten).
+
 ## Kilometrering vaarwegen en snelwegen op de kaarten
 
 Op alle kaarten staan bij inzoomen de **kilometerraaien van de vaarwegen** en de **hectometerpaaltjes langs de rijkswegen**. Bron: het
