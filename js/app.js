@@ -4367,13 +4367,19 @@ async function dashboard() {
       const regels = (st.pakketten.size ? gekozenP() : g.pakketten.filter((p) => p.status !== 'afgerond')).filter((p) => inPakket(o, p)).map((p) => {
         const rv = rondeVgs(p);
         const so = DB.objectStatusInPakketten(o.id, rv.map((x) => x.vg));
-        const ronde = rv.length === 1 && rondesVan(p).length > 1 ? ` <small>(${esc(rv[0].r.naam)}${periodeTekst(rv[0].v) ? `, ${periodeTekst(rv[0].v)}` : ''})</small>` : '';
-        return `<li><i class="kpstip" style="background:${PAKKET_KLEUR[so] ?? '#8a96a3'}"></i>${wpNaam(p)}${ronde}: ${({ open: 'te doen', afgekeurd: 'afgekeurd – opnieuw doen', ingediend: 'wacht op beoordeling' })[so] ?? so ?? (rv.length ? '–' : 'geen ronde in deze periode')}</li>`;
+        const ronde2 = rv.length === 1 && rondesVan(p).length > 1 ? `${esc(rv[0].r.naam)}${periodeTekst(rv[0].v) ? ` · ${periodeTekst(rv[0].v)}` : ''}` : '';
+        const tekst = ({ open: 'Te doen', deels: 'Gedeeltelijk', gedaan: 'Gedaan', overgeslagen: 'Overgeslagen', afgekeurd: 'Afgekeurd', ingediend: 'Wacht op beoordeling' })[so] ?? (so || (rv.length ? '–' : 'Geen ronde nu'));
+        return `<li><span class="op-pk"><b>${wpNaam(p)}</b>${ronde2 ? `<small>${ronde2}</small>` : ''}</span><span class="op-st" style="--k:${PAKKET_KLEUR[so] ?? '#8a96a3'}">${esc(tekst)}</span></li>`;
       });
       const rl = st.reg ? (regs.get(o.id) ?? []) : [];
       const regHtml = rl.length ? `<ul class="kppopup">${rl.slice(0, 4).map((x) => `<li><i class="kpstip" style="background:${esc(x.kleur)}"></i>
         <a href="${x.href}">${datumNL(x.datum)} · ${esc(x.titel)}</a> ${x.labelHtml ?? (x.label ? `<small>${esc(x.label)}</small>` : '')}</li>`).join('')}</ul>${rl.length > 4 ? `<small>+ ${rl.length - 4} meer</small><br>` : ''}` : '';
-      return `<strong>${esc(o.code)}</strong> – ${esc(o.naam)}<br>${st.reg ? regHtml : `${oordeelLabel(s)}${regels.length ? `<ul class="kppopup">${regels.join('')}</ul>` : ''}`}<a href="#/objecten/${esc(o.id)}">Object openen</a>`;
+      const conditie = s?.laatste || s?.conditie || s?.oordeel || s?.bvk
+        ? `${oordeelLabel(s)}${s?.laatste?.datum ? ` <small>${datumNL(s.laatste.datum)}</small>` : ''}` : '<small>Nog niet geïnspecteerd</small>';
+      return `<div class="op-kop">${o.code ? `<span class="op-code">${esc(o.code)}</span>` : ''}<strong>${esc(o.naam || o.code || 'Object')}</strong>${o.type ? `<small>${esc(o.type)}</small>` : ''}</div>
+        ${st.reg ? `<div class="op-blok">${regHtml || '<small>Geen registraties in deze periode</small>'}</div>`
+    : `<div class="op-rij"><span>Conditie</span><span>${conditie}</span></div>${regels.length ? `<ul class="op-pakketten">${regels.join('')}</ul>` : ''}`}
+        <div class="op-voet"><a class="knop klein" href="#/objecten/${esc(o.id)}">Object openen →</a></div>`;
     };
     const kaartP = tekenObjectenKaart(kaartEl, { objecten: objecten.filter((o) => objectGeometrie(o)), kleurVan, popup,
       statusVan: (o) => (!st.reg && kleurWijze() === 'voortgang' ? statusVan(o) ?? null : null) });
@@ -14081,6 +14087,11 @@ const groepLabelKaart = (gr) => `${hoofdletter(GR.NIVEAU_KORT[gr.knoop.niveau] ?
  * @param {{ objecten: object[], kleurVan: (o) => string, popup?: (o) => string, opKlik?: (o) => void }} opties
  * @returns {Promise<null | { map, toon(ids:Set), herkleur(), zoomNaar(id), gebied(cb), aantal: number }>}
  */
+/** Kaartje bij aanwijzen met de muis: kleurstip van het object, code, naam en type. */
+function objectTip(o, kleur) {
+  return `<div class="objtip-in">${kleur ? `<i style="background:${esc(kleur)}"></i>` : ''}<span><span class="objtip-regel">${o.code ? `<b>${esc(o.code)}</b>` : ''}${o.naam ? `<span>${esc(o.naam)}</span>` : ''}</span>${o.type ? `<small>${esc(o.type)}</small>` : ''}</span></div>`;
+}
+
 async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, popup = null, opKlik = null, opOpen = null, geheugen = '' }) {
   let L;
   try {
@@ -14131,9 +14142,18 @@ async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, po
     laag.punt = punt;
     laag.vak = gis.bbox(geom);
     // Naamlabel alleen bij aanwijzen met de muis; op een touchscreen opent een tik direct het venster.
-    if (kanAanwijzen) laag.bindTooltip(`${esc(o.code)}${o.naam ? ` – ${esc(o.naam)}` : ''}`, { sticky: true, direction: 'top' });
+    if (kanAanwijzen) {
+      laag.bindTooltip(() => objectTip(o, kleurVan?.(o)), { sticky: true, direction: 'top', offset: [0, -10], className: 'objtip', opacity: 1 });
+      // Aanwijzen: het object licht op (dikkere rand, punt iets groter), zonder de kleur te veranderen.
+      laag.on('mouseover', () => {
+        const b = stijl(o, punt);
+        laag.setStyle(punt ? { radius: (b.radius ?? 8) + 3, weight: (b.weight ?? 2) + 1, opacity: 1, fillOpacity: Math.max(b.fillOpacity ?? 0.9, 0.95) }
+          : { weight: (b.weight ?? 3) + 3, opacity: 1, fillOpacity: Math.min((b.fillOpacity ?? 0.2) + 0.15, 0.7) });
+      });
+      laag.on('mouseout', () => laag.setStyle(stijl(o, punt)));
+    }
     if (popup) {
-      laag.bindPopup(() => popup(o), { maxWidth: 320 });
+      laag.bindPopup(() => popup(o), { maxWidth: 340, minWidth: 240, className: 'objpopup', autoPanPadding: [24, 24] });
       laag.on('popupopen', () => { laag.closeTooltip(); opOpen?.(o); });
     }
     if (opKlik) laag.on('click', () => { if (!tekent) opKlik(o); });

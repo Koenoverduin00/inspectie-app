@@ -3036,3 +3036,42 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 :root[data-thema="donker"] .omg-let { background: #1f3320; border-color: #355a35; color: #cfe8c6; }
 :root[data-thema="donker"] .omgevinginfo dd.omg-in strong { color: #9fd39a; }
 :root[data-thema="donker"] .kaartkeuze-omgeving { border-color: #444; }
+
+/* Objectkaarten: tooltip bij aanwijzen en venster bij klikken */
+.leaflet-tooltip.objtip { background: #fff; color: #1d2b36; border: 0; border-radius: 10px; padding: .4rem .6rem; box-shadow: 0 4px 16px rgba(16, 32, 48, .18), 0 0 0 1px rgba(16, 32, 48, .06); font-size: .8rem; line-height: 1.25; white-space: nowrap; max-width: 280px; }
+.leaflet-tooltip.objtip::before { border-top-color: #fff; }
+.objtip-in { display: flex; align-items: center; gap: .5rem; }
+.objtip-in > i { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0,0,0,.12); }
+.objtip-in > span { display: grid; min-width: 0; }
+.objtip-in b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.objtip-in .objtip-regel { display: flex; gap: .4rem; align-items: baseline; }
+.objtip-in .objtip-regel span { font-weight: 500; }
+.objtip-in small { color: #6b7785; font-size: .72rem; }
+.objpopup .leaflet-popup-content-wrapper { border-radius: 14px; padding: 0; box-shadow: 0 10px 32px rgba(16, 32, 48, .22), 0 0 0 1px rgba(16, 32, 48, .06); }
+.objpopup .leaflet-popup-content { margin: 0; padding: .85rem .95rem .8rem; font-size: .85rem; line-height: 1.35; }
+.objpopup .leaflet-popup-close-button { top: 8px !important; right: 8px !important; width: 26px !important; height: 26px !important; border-radius: 50%; font-size: 18px !important; line-height: 24px !important; color: #6b7785 !important; }
+.objpopup .leaflet-popup-close-button:hover { background: #eef2f5; color: #1d2b36 !important; }
+.op-kop { display: grid; gap: .1rem; padding-right: 1.6rem; }
+.op-kop strong { font-size: .98rem; line-height: 1.25; }
+.op-kop small { color: #6b7785; }
+.op-code { justify-self: start; font-size: .72rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #0b4f6c; background: #e6f0f5; border-radius: 6px; padding: .05rem .4rem; margin-bottom: .15rem; }
+.op-rij { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-top: .65rem; padding-top: .6rem; border-top: 1px solid #edf0f3; }
+.op-rij > span:first-child { color: #6b7785; font-size: .78rem; }
+.op-rij small { color: #6b7785; margin-left: .25rem; }
+.op-blok { margin-top: .6rem; padding-top: .5rem; border-top: 1px solid #edf0f3; }
+.op-blok .kppopup { margin: 0; }
+.op-pakketten { list-style: none; margin: .55rem 0 0; padding: 0; display: grid; gap: .4rem; }
+.op-pakketten li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; background: #f6f8fa; border-radius: 9px; padding: .45rem .55rem; }
+.op-pk { display: grid; min-width: 0; }
+.op-pk b { font-weight: 600; }
+.op-pk small { color: #6b7785; font-size: .74rem; }
+.op-st { flex: none; font-size: .72rem; font-weight: 600; color: var(--k); background: color-mix(in srgb, var(--k) 14%, #fff); border: 1px solid color-mix(in srgb, var(--k) 35%, #fff); border-radius: 999px; padding: .1rem .5rem; white-space: nowrap; }
+.op-voet { margin-top: .7rem; display: flex; justify-content: flex-end; }
+.op-voet .knop { text-decoration: none; }
+:root[data-thema="donker"] .leaflet-tooltip.objtip { background: #1f2a33; color: #e6edf3; box-shadow: 0 4px 16px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.08); }
+:root[data-thema="donker"] .leaflet-tooltip.objtip::before { border-top-color: #1f2a33; }
+:root[data-thema="donker"] .objtip-in small, :root[data-thema="donker"] .op-kop small, :root[data-thema="donker"] .op-rij > span:first-child, :root[data-thema="donker"] .op-pk small { color: #9aa7b3; }
+:root[data-thema="donker"] .op-pakketten li { background: #26323c; }
+:root[data-thema="donker"] .op-rij, :root[data-thema="donker"] .op-blok { border-color: #33414d; }
+:root[data-thema="donker"] .op-code { background: #173847; color: #9fd0e6; }
+:root[data-thema="donker"] .op-st { background: color-mix(in srgb, var(--k) 22%, #1f2a33); border-color: color-mix(in srgb, var(--k) 45%, #1f2a33); color: color-mix(in srgb, var(--k) 70%, #fff); }

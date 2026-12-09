@@ -338,6 +338,11 @@ De link uit de herstelmail opent het scherm *Nieuw wachtwoord*.
 
 ## Dashboard: sturen op de uitvoering
 
+**Kaartvenster en aanwijzen (alle objectkaarten):** met de muis boven een object licht het op (dikkere rand, punt iets groter)
+en verschijnt een kaartje met kleurstip, code, naam en type. Klik je, dan opent een venster met de code als label, de naam en het
+type, de conditie (met datum van de laatste inspectie, of *Nog niet geïnspecteerd*), per werkpakket een regel met de ronde en de
+status als gekleurd label (*Te doen*, *Gedaan*, …) en de knop **Object openen →**. Ook in het donkere thema.
+
 Bovenaan schakel je tussen twee weergaven; de keuze wordt per apparaat onthouden.
 
 - **Opdrachtnemer** – *Uitgevoerde werkzaamheden* staat groot bovenaan: aantal en uren deze week (met trend t.o.v. vorige week),
