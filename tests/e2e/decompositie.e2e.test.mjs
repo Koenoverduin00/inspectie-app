@@ -290,7 +290,9 @@ test('Werkpakket samenstellen met een filter: voorwaarde bouwen met knoppen, op 
   assert.equal(pakket.opHoeveelheid, true);
   assert.deepEqual(pakket.posten.map((x) => [x.omschrijving, x.hoeveelheid]), [['Zetsteen herstel', 300]]);
   assert.deepEqual(pakket.selectieFilter, { gis: "type <> 'Groenvak'", dec: "Materiaal = 'beton' OR Materiaal = 'asfalt'" }, 'filter bewaard bij het pakket');
-  // Een nieuw pakket begint zonder filter
+  // Een nieuw pakket begint zonder filter (eerst wachten tot de app na opslaan is doorgegaan, anders staat het oude formulier nog in beeld)
+  await P.waitForFunction(() => !location.hash.startsWith('#/werkpakketten/nieuw'));
+  await P.waitForSelector('#pk-sqlfilter', { state: 'detached' });
   await P.goto(`${server.url}/#/werkpakketten/nieuw`);
   await P.waitForSelector('#pk-sqlfilter .dv-filter');
   assert.equal(await P.locator('#pk-sqlfilter .dv-filter[open]').count(), 0);

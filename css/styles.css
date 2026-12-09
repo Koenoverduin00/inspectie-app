@@ -400,8 +400,10 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: .7; }
 #extra-blok h2 { margin-bottom: .75rem; }
 
 /* Formuliervelden instellen */
-.tabs { display: flex; gap: .25rem; border-bottom: 2px solid var(--rand); margin-bottom: 1rem; overflow-x: auto; }
-.tab { padding: .6rem 1rem; text-decoration: none; color: var(--tekst-zacht); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; }
+/* Tabbladen: lijn onder de balk als schaduw binnen de balk, zodat er nooit een (verticale) schuifbalk verschijnt; op smalle schermen opzij vegen zonder zichtbare balk. */
+.tabs { display: flex; gap: .25rem; box-shadow: inset 0 -2px 0 var(--rand); margin-bottom: 1rem; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tabs::-webkit-scrollbar, .tabbalk::-webkit-scrollbar { display: none; }
+.tab { padding: .6rem 1rem; text-decoration: none; color: var(--tekst-zacht); font-weight: 600; border-bottom: 3px solid transparent; white-space: nowrap; }
 .tab.actief { color: var(--primair); border-bottom-color: var(--primair); }
 .teller { display: inline-block; min-width: 1.4em; padding: 0 .35em; border-radius: 999px; background: var(--primair-licht); color: var(--primair); font-size: .8rem; text-align: center; }
 .veldenindeling { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
@@ -689,9 +691,9 @@ details.waarneming > summary > span { display: flex; align-items: center; gap: .
 }
 
 /* Tabbladen binnen een hoofdgroep (Werkpakketten, Instellingen) */
-.tabbalk { display: flex; gap: .25rem; margin: 0 0 1rem; border-bottom: 2px solid var(--rand); overflow-x: auto; scrollbar-width: thin; }
+.tabbalk { display: flex; gap: .25rem; margin: 0 0 1rem; box-shadow: inset 0 -2px 0 var(--rand); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .tabbalk a { padding: .6rem .9rem; border-radius: 8px 8px 0 0; color: var(--tekst-zacht); text-decoration: none; font-weight: 600; white-space: nowrap;
-  border-bottom: 3px solid transparent; margin-bottom: -2px; }
+  border-bottom: 3px solid transparent; }
 .tabbalk a:hover { color: var(--tekst); background: var(--primair-licht); }
 .tabbalk a.actief { color: var(--primair); border-bottom-color: var(--primair); }
 
@@ -3011,3 +3013,7 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .projectblokken .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
 .projectblokken .chip.aan { display: inline-flex; align-items: center; gap: .25rem; padding: .15rem .55rem; border-radius: 999px; background: var(--primair-licht); font-size: .85rem; }
 .teamlijst { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; gap: .25rem; }
+.formkolommen.twee { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.groepchip { display: inline-block; padding: 0 .4rem; border-radius: 999px; font-size: .72rem; font-weight: 600; background: var(--primair-licht); color: var(--primair); }
+.groepchip.g-schouw { background: #fff3d6; color: #8a5a00; }
+:root[data-thema="donker"] .groepchip.g-schouw { background: #3a2e12; color: #f2c66d; }

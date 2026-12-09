@@ -2026,13 +2026,16 @@ async function formulierenPagina() {
   const defs = project.velden ?? [];
   const items = await bibliotheekItems();
   const isStd = (d) => velden.isStandaard(d) && d.type !== 'kop';
-  const telStandaard = (groep) => defs.filter((d) => isStd(d) && (groep === 'werk' ? d.formulier === 'werk' : d.formulier === 'inspectie' && velden.pastBijGroep(d, groep))).length;
+  const telStandaard = (groep) => defs.filter((d) => isStd(d) && d.formulier === (groep === 'werk' ? 'werk' : 'inspectie')).length;
+  const telVoor = (voor) => defs.filter((d) => isStd(d) && d.formulier === 'inspectie' && (d.voor ?? '') === voor).length;
   const n = (x, een, meer) => `${x} ${x === 1 ? een : meer}`;
   const kaartje = (href, titel, regel, extra = '') => `<li><a href="${href}"><strong>${esc(titel)}</strong><small>${regel}</small></a>${extra}</li>`;
   const typen = inspectieTypen(project).filter((t) => !t.verborgen);
   const kolom = (groep) => {
     const std = telStandaard(groep);
-    const stdHref = groep === 'werk' ? '#/standaardvragen?formulier=werk' : `#/standaardvragen?formulier=inspectie&groep=${groep}`;
+    const stdHref = `#/standaardvragen?formulier=${groep === 'werk' ? 'werk' : 'inspectie'}`;
+    const stdUitleg = groep === 'werk' || !std ? 'Altijd bovenaan in elk formulier'
+      : [[telVoor(''), 'bij beide'], [telVoor('inspectie'), 'alleen inspecties'], [telVoor('schouw'), 'alleen schouw']].filter(([x]) => x).map(([x, l]) => `${x} ${l}`).join(' · ');
     let lijst = '';
     if (groep === 'werk') {
       const werkVelden = defs.filter((d) => d.formulier === 'werk');
@@ -2041,28 +2044,29 @@ async function formulierenPagina() {
         return kaartje(`#/projecten/${encodeURIComponent(project.id)}/velden?formulier=werk&werksoort=${encodeURIComponent(naam)}`, naam, eigen ? n(eigen, 'eigen vraag', 'eigen vragen') : 'Geen eigen vragen');
       }).join('');
     } else {
-      lijst = typen.filter((t) => TY.groepVan(t) === groep).map((t) => {
+      lijst = typen.slice().sort((x, y) => (TY.groepVan(x) === 'schouw' ? 0 : 1) - (TY.groepVan(y) === 'schouw' ? 0 : 1)).map((t) => {
         const eigen = TY.veldenVanType(defs, t.naam).filter((d) => d.type !== 'kop').length;
         const herkomst = t.bron?.bibId ? ` · bibliotheek v${esc(t.bron.versie)}${TY.nieuwereVersie(t, items) ? ' <b class="fouttekst">update</b>' : ''}` : '';
-        return kaartje(`#/inspectietypen/${encodeURIComponent(t.id)}`, t.naam, `${esc(TY.METHODIEKEN[t.methodiek]?.kort ?? t.methodiek)}${eigen ? ` · ${n(eigen, 'eigen vraag', 'eigen vragen')}` : ''}${herkomst}`);
+        return kaartje(`#/inspectietypen/${encodeURIComponent(t.id)}`, t.naam, `<span class="groepchip g-${TY.groepVan(t)}">${TY.GROEPEN[TY.groepVan(t)]}</span> ${esc(TY.METHODIEKEN[t.methodiek]?.kort ?? t.methodiek)}${eigen ? ` · ${n(eigen, 'eigen vraag', 'eigen vragen')}` : ''}${herkomst}`);
       }).join('');
     }
     const knoppen = groep === 'werk'
       ? `<a class="knop klein" href="#/werksoorten">${I.werk} Werksoorten beheren</a><a class="knop klein" href="#/werkformulieren">${I.lijst} Tabel</a>`
-      : `<a class="knop klein" href="#/inspectietypen/nieuw?groep=${groep}">＋ Nieuw type</a><a class="knop klein" href="#/inspectietypen">${I.lijst} Alle typen en import</a>`;
+      : `<a class="knop klein" href="#/inspectietypen/nieuw?groep=schouw">＋ Nieuwe schouw</a><a class="knop klein" href="#/inspectietypen/nieuw?groep=inspectie">＋ Nieuwe inspectie</a><a class="knop klein" href="#/inspectietypen">${I.lijst} Alle typen en import</a>`;
     return `<section class="kaart formkolom" data-groep="${groep}">
-      <h2>${groep === 'werk' ? I.werk : groep === 'schouw' ? I.taak : I.inspectie} ${esc(velden.GROEPEN[groep])}</h2>
-      <a class="formstd" href="${stdHref}"><span><strong>Standaardvragen</strong><small>Altijd bovenaan in elk formulier</small></span><span class="label-status ${std ? 'afgerond' : ''}">${std ? n(std, 'vraag', 'vragen') : 'nog geen'}</span></a>
+      <h2>${groep === 'werk' ? I.werk : I.inspectie} ${groep === 'werk' ? esc(velden.GROEPEN.werk) : 'Inspecties en schouw'}</h2>
+      <a class="formstd" href="${stdHref}"><span><strong>Standaardvragen</strong><small>${stdUitleg}</small></span><span class="label-status ${std ? 'afgerond' : ''}">${std ? n(std, 'vraag', 'vragen') : 'nog geen'}</span></a>
       <h3>${groep === 'werk' ? 'Per werksoort' : 'Per inspectietype'}</h3>
-      <ul class="formlijst">${lijst || `<li class="leeg"><small>${groep === 'werk' ? 'Nog geen werksoorten.' : 'Nog geen typen voor deze groep.'}</small></li>`}</ul>
+      <ul class="formlijst">${lijst || `<li class="leeg"><small>${groep === 'werk' ? 'Nog geen werksoorten.' : 'Nog geen inspectietypen.'}</small></li>`}</ul>
       <div class="knoppen">${knoppen}</div></section>`;
   };
   app.innerHTML = `
     <div class="paginakop"><div><h1>Formulieren</h1>
       <p>Wat er in elk formulier staat. Bovenaan elk formulier staan de <strong>standaardvragen</strong> van het project; daaronder de vragen van de werksoort of het inspectietype.
+      Een schouw is een inspectietype met het label <em>Schouw</em>: zelfde formulier en werkpakketten, eigen standaardvragen waar nodig.
       Formulieren die je in meer projecten gebruikt, beheer je in de <a href="#/bibliotheek">bibliotheek van de organisatie</a> en zet je als kopie in dit project.</p></div>
 </div>
-    <div class="formkolommen">${kolom('werk')}${kolom('inspectie')}${kolom('schouw')}</div>
+    <div class="formkolommen twee">${kolom('werk')}${kolom('inspectie')}</div>
     <p><small>${I.let} Vaste protocollen (${PROTOCOLLEN.map(esc).join(', ')}) hebben een eigen formulier en staan hier niet tussen.</small></p>`;
 }
 
@@ -16333,7 +16337,8 @@ async function formulierveldenPagina(id, q) {
   const standaard = !bib && !scope && q.get('standaard') === '1';
   const formulier = bib || scopeType ? 'inspectie' : scopeWerk ? 'werk' : standaard ? (q.get('formulier') === 'inspectie' ? 'inspectie' : 'werk')
     : (velden.FORMULIEREN[q.get('formulier')] ? q.get('formulier') : 'werk');
-  const groepStd = !standaard ? '' : formulier === 'werk' ? 'werk' : q.get('groep') === 'schouw' ? 'schouw' : 'inspectie';
+  // Inspecties en schouw delen één lijst; per vraag kies je of hij bij beide, alleen inspecties of alleen schouw hoort.
+  const groepStd = !standaard ? '' : formulier === 'werk' ? 'werk' : '';
   const typeRecord = scopeType ? inspectieTypen(project, { ookVerborgen: true }).find((t) => t.naam === scopeType) : null;
   const terugLink = bib ? `#/bibliotheek/${encodeURIComponent(id)}` : typeRecord ? `#/inspectietypen/${encodeURIComponent(typeRecord.id)}` : scopeWerk || q.get('terug') === 'werk' ? '#/werkformulieren' : '#/projecten';
   const terugTekst = bib ? `Formulier ${project.naam}` : typeRecord ? `Inspectietype ${typeRecord.naam}` : scopeWerk || q.get('terug') === 'werk' ? 'Werkformulieren' : 'Projecten';
@@ -16343,7 +16348,7 @@ async function formulierveldenPagina(id, q) {
   const inScope = (d) => d.formulier === formulier && (standaard ? velden.isStandaard(d) && velden.pastBijGroep(d, groepStd)
     : (!scope || (d.alleenBij ?? []).includes(scope)));
   const nieuwVeld = (extra = {}) => ({ id: nieuwId(), formulier, label: '', type: 'tekst', verplicht: false, alleenBij: scope ? [scope] : [], opties: [], eenheid: '',
-    min: '', max: '', hulptekst: '', niveau: 'inspectie', nieuw: true, ...(standaard && formulier === 'inspectie' ? { voor: groepStd } : {}), ...extra });
+    min: '', max: '', hulptekst: '', niveau: 'inspectie', nieuw: true, ...(standaard && formulier === 'inspectie' ? { voor: '' } : {}), ...extra });
   // Snel toevoegen via de link (bijv. "Coördinaten per bevinding" vanuit het inspectietype).
   if (q.get('nieuw')) {
     const vt = velden.VELDTYPEN[q.get('veldtype')] ? q.get('veldtype') : 'tekst';
@@ -16372,7 +16377,7 @@ async function formulierveldenPagina(id, q) {
   // Voorbeeld: telefoon of computer, en (zonder vast type) bij welke soort.
   let vbApparaat = instelling.lees('vbApparaat', 'telefoon') === 'pc' ? 'pc' : 'telefoon';
   // Inspectiesoorten van deze groep (bij de standaardvragen van inspecties of schouw).
-  const inspSoortenVoorbeeld = () => inspectieSoorten().filter((x) => x !== BV.BVC_SOORT && x !== ST.STOWA_SOORT && (!standaard || groepVanSoort(x, project) === groepStd));
+  const inspSoortenVoorbeeld = () => inspectieSoorten().filter((x) => x !== BV.BVC_SOORT && x !== ST.STOWA_SOORT && (!standaard || !groepStd || groepVanSoort(x, project) === groepStd));
   let vbSoort = formulier === 'werk' ? werkSoorten()[0] : standaard ? (inspSoortenVoorbeeld()[0] ?? standaardInspectiesoort()) : standaardInspectiesoort();
   const tekenVoorbeeld = () => {
     const el = app.querySelector('#vb');
@@ -16421,23 +16426,25 @@ async function formulierveldenPagina(id, q) {
     const algemeen = scope ? lijst.filter((d) => d.formulier === formulier && velden.isStandaard(d) && velden.pastBijGroep(d, typeRecord ? TY.groepVan(typeRecord) : '')) : [];
     const titel = bib ? `Vragen · ${esc(project.naam)}` : scope ? `Vragen · ${esc(scope)}` : standaard ? 'Standaardvragen' : 'Formuliervelden';
     const stdTab = (f, g, label) => {
-      const n = lijst.filter((d) => d.formulier === f && velden.isStandaard(d) && velden.pastBijGroep(d, g === 'werk' ? '' : g)).length;
-      return `<a role="tab" class="tab ${groepStd === g ? 'actief' : ''}" href="#/standaardvragen?formulier=${f}${f === 'inspectie' ? `&groep=${g}` : ''}" aria-selected="${groepStd === g}">${label} <span class="teller">${n}</span></a>`;
+      const n = lijst.filter((d) => d.formulier === f && velden.isStandaard(d)).length;
+      const actief = f === formulier;
+      return `<a role="tab" class="tab ${actief ? 'actief' : ''}" href="#/standaardvragen?formulier=${f}" aria-selected="${actief}">${label} <span class="teller">${n}</span></a>`;
     };
-    app.innerHTML = `
+    // Standaardvragen tekent zichzelf opnieuw na elke wijziging: tabbladen en menu horen erbij.
+    app.innerHTML = `${standaard && !isMobiel() ? tabbalk('/standaardvragen', 'instellingen') + subnav('/standaardvragen') : ''}
       <div class="paginakop"><div>${standaard ? '' : `<p><a href="${terugLink}">← ${esc(terugTekst)}</a></p>`}
-        <h1>${titel}</h1><p>${standaard ? `${esc(project.naam)} · deze vragen staan in <strong>elk</strong> formulier voor ${groepStd === 'werk' ? 'werkzaamheden' : groepStd === 'schouw' ? 'een schouw' : 'een inspectie'}, altijd bovenaan.
+        <h1>${titel}</h1><p>${standaard ? `${esc(project.naam)} · deze vragen staan in <strong>elk</strong> formulier voor ${groepStd === 'werk' ? 'werkzaamheden' : 'een inspectie of schouw (per vraag te beperken tot alleen inspecties of alleen schouw)'}, altijd bovenaan.
           Vragen voor één ${groepStd === 'werk' ? 'werksoort' : 'inspectietype'} voeg je daaronder toe bij <a href="${groepStd === 'werk' ? '#/werkformulieren' : '#/inspectietypen'}">${groepStd === 'werk' ? 'Werkformulieren' : 'Inspectietypen'}</a>.`
     : bib ? `${I.lijst} Formulier in de bibliotheek van het bedrijf · versie ${esc(project.versie ?? 1)}. Projecten die het formulier gebruiken krijgen een melding dat er een nieuwere versie is.`
     : scope ? `${esc(project.naam)} · vragen die alleen in het ${scopeWerk ? 'werkformulier' : 'formulier'} <strong>${esc(scope)}</strong> staan, op telefoon en pc.`
       : `${esc(project.naam)} · extra regels die bij elke registratie worden ingevuld, op telefoon en pc.`}</p></div></div>
-      ${standaard ? `<div class="tabs" role="tablist">${stdTab('werk', 'werk', 'Werkzaamheden')}${stdTab('inspectie', 'inspectie', 'Inspecties')}${stdTab('inspectie', 'schouw', 'Schouw')}</div>`
+      ${standaard ? `<div class="tabs" role="tablist">${stdTab('werk', 'werk', 'Werkzaamheden')}${stdTab('inspectie', '', 'Inspecties en schouw')}</div>`
     : bib || scope ? '' : `<div class="tabs" role="tablist">${Object.entries(velden.FORMULIEREN).map(([k, x]) => `
         <a role="tab" class="tab ${k === formulier ? 'actief' : ''}" href="#/projecten/${esc(id)}/velden?formulier=${k}"
           aria-selected="${k === formulier}">${x} <span class="teller">${lijst.filter((d) => d.formulier === k).length}</span></a>`).join('')}</div>`}
       <div class="veldenindeling">
         <div class="vl-links"><section class="kaart">
-          <div class="paginakop" style="margin-bottom:.5rem"><h2 style="margin:0">${bib || scope ? 'Vragen' : standaard ? velden.GROEPEN[groepStd] : velden.FORMULIEREN[formulier]}</h2>
+          <div class="paginakop" style="margin-bottom:.5rem"><h2 style="margin:0">${bib || scope ? 'Vragen' : standaard ? (groepStd === 'werk' ? velden.GROEPEN.werk : 'Inspecties en schouw') : velden.FORMULIEREN[formulier]}</h2>
             <span class="knoppen"><button class="knop" id="uit-eisen" type="button" title="Eisvragen uit de eisbibliotheek${bib ? ' van het actieve project' : ' van dit project'} als vraag toevoegen">${I.taak} ＋ Uit eisbibliotheek</button>
               ${formulier === 'inspectie' ? `<button class="knop" id="uit-formulier" type="button" title="Vragen kopiëren uit een ander formulier (dit project, de bibliotheek of een ander project)">${I.kopie} ＋ Uit ander formulier</button>` : ''}
               <button class="knop primair" id="nieuw" type="button">＋ Vraag toevoegen</button></span></div>
@@ -16448,7 +16455,7 @@ async function formulierveldenPagina(id, q) {
             <p class="veldgroep-uitleg"><small>${esc(g.uitleg)}</small></p>` : ''}
             ${g.velden.length ? `<ol class="veldlijst">${g.velden.map((d, i) => veldRegel(d, i, g.velden)).join('')}</ol>` : `<p class="leeg">${g.titel ? 'Nog geen vragen.' : 'Nog geen extra velden voor dit formulier.'}</p>`}`).join('')}
           ${algemeen.length ? `<p><small>${I.let} Daarnaast ${algemeen.length === 1 ? 'staat 1 vraag' : `staan ${algemeen.length} vragen`} in álle ${formulier === 'werk' ? 'werkformulieren' : typeRecord && TY.groepVan(typeRecord) === 'schouw' ? 'schouwformulieren' : 'inspectieformulieren'} van dit project
-            (${algemeen.slice(0, 4).map((d) => esc(d.label)).join(', ')}${algemeen.length > 4 ? ', …' : ''}). Die staan bovenaan, vóór de vragen hieronder. <a href="#/standaardvragen?formulier=${formulier}${typeRecord ? `&groep=${TY.groepVan(typeRecord)}` : ''}">Standaardvragen</a></small></p>` : ''}
+            (${algemeen.slice(0, 4).map((d) => esc(d.label)).join(', ')}${algemeen.length > 4 ? ', …' : ''}). Die staan bovenaan, vóór de vragen hieronder. <a href="#/standaardvragen?formulier=${formulier}">Standaardvragen</a></small></p>` : ''}
         </section>
         <section class="kaart" id="editor" ${bewerk ? '' : 'hidden'}></section></div>
         <section class="kaart vb-paneel" aria-label="Voorbeeld van het formulier">

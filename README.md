@@ -1145,7 +1145,7 @@ de werksoort uit het werkpakket. Werksoorten toevoegen, hernoemen, volgorde en "
 
 ## Standaardvragen per project (altijd bovenaan)
 
-Instellingen → **Standaardvragen** heeft drie tabbladen: **Werkzaamheden**, **Inspecties** en **Schouw**. Een vraag hier staat in
+Instellingen → Formulieren → **Standaardvragen** heeft twee tabbladen: **Werkzaamheden** en **Inspecties en schouw**. Bij een inspectievraag kies je of hij bij beide, alleen bij inspecties of alleen bij een schouw hoort. Een vraag hier staat in
 élk formulier van die soort, altijd bovenaan het blok met extra vragen. Daaronder, na de tussenkop *Vragen bij dit formulier*,
 volgen de vragen van het formulier zelf: per werksoort (Werkformulieren) of per inspectietype (Inspectietypen).
 
@@ -2243,6 +2243,26 @@ dat een verkeerde of ontbrekende sleutel wordt geweigerd. Met `--alles --opslaan
 python scripts/api_test.py --url https://<project>.supabase.co --anon <anon key> [--project <id>] [--alles --opslaan uitvoer]
 ```
 
+**Voorbeeld: uitgevoerde werkzaamheden ophalen als CSV:** `scripts/voorbeeld_werkzaamheden.py` (alleen
+standaard-Python 3.8+). Het script haalt objecten en werkpakketten op (voor objectcode, pakketcode en rondenaam), haalt de
+werkzaamheden op in delen van 1000 en schrijft een CSV met puntkomma's (opent direct in Excel). Het onthoudt in
+`<uitvoer>.stand.json` tot waar het is: de volgende keer komen alleen nieuwe en gewijzigde regels mee, en verwijderde regels
+gaan uit de CSV. `--opnieuw` haalt alles opnieuw op, `--alleen-goedgekeurd` laat werk weg dat (nog) niet is goedgekeurd.
+
+```bash
+export BOB_SUPABASE_URL=https://<project>.supabase.co BOB_ANON_KEY=<anon key>   # Windows: set ...
+python scripts/voorbeeld_werkzaamheden.py --project <project-id> --uitvoer werkzaamheden.csv
+```
+
+De kern is één aanroep per deel (zelfde werking met curl):
+
+```bash
+curl -X POST "$BOB_SUPABASE_URL/rest/v1/rpc/api_werkzaamheden" -H "apikey: $BOB_ANON_KEY" \
+  -H "x-api-key: $BOB_API_SLEUTEL" -H "Content-Type: application/json" \
+  -d '{"p_project": "<project-id>", "p_limiet": 1000, "p_sinds": null, "p_na_id": null}'
+# volgende deel: p_sinds = sync_tijd en p_na_id = id van de laatste regel; minder dan 1000 regels = klaar
+```
+
 Getest in `supabase/tests/015_api_test.sql` (29 controles: scheiding per bedrijf en project, alleen goedgekeurd, geen
 toegang zonder of met verkeerde/ingetrokken sleutel, `anon` kan de tabellen zelf niet lezen, ophalen in delen) en
 `tests/e2e/api.e2e.test.mjs` (sleutel maken, één keer tonen, intrekken).
@@ -2520,7 +2540,9 @@ Instellingen had twaalf tabbladen. Die zijn gebundeld tot vijf. Elk gebundeld ta
 Toelichting:
 
 - **Project:** het overzicht toont drie blokken: *Gegevens en werkwijze*, *Functies* en *Team en rollen*, elk met een knop *Wijzigen*. Bij Gegevens en werkwijze opent *Wijzigen* de projectwizard direct op de juiste stap (`#/projecten/<id>/bewerken?stap=algemeen|functies|team|werkwijze`). Zolang het stappenplan niet af is, staat er bovenaan een balk met de voortgang.
-- **Formulieren:** het overzicht heeft drie kolommen: Werkzaamheden, Inspecties en Schouw. Per kolom zie je het aantal standaardvragen en daaronder elke werksoort of elk inspectietype met het aantal eigen vragen. Een update uit de bibliotheek wordt erbij gemeld. *＋ Nieuw type* in de kolom Schouw maakt direct een schouwtype.
+- **Formulieren:** het overzicht heeft twee kolommen: **Werkzaamheden** en **Inspecties en schouw**. Een schouw is een inspectietype met het label *Schouw*. Per kolom zie je het aantal standaardvragen (bij inspecties uitgesplitst in *bij beide*, *alleen inspecties* en *alleen schouw*) en daaronder elke werksoort of elk inspectietype met het aantal eigen vragen. Een update uit de bibliotheek wordt erbij gemeld. Met *＋ Nieuwe schouw* of *＋ Nieuwe inspectie* maak je direct een type van die soort.
+- **Standaardvragen:** twee tabbladen, *Werkzaamheden* en *Inspecties en schouw*. Per inspectievraag kies je *Standaardvraag bij*: inspecties en schouw, alleen inspecties of alleen schouw.
+- **Tabbalken** tonen geen schuifbalk meer. Op een smal scherm veeg je ze opzij.
 - **Bibliotheek:** blijft de verzameling van de organisatie, die je in elk project als kopie gebruikt. De inrichting per project gebeurt bij Inspectietypen.
 - **Functies die uit staan:** Decompositie en Eisen verdwijnen dan vanzelf uit het menu.
 - **Account en apparaat** (`#/instellingen`, eerder *Algemeen*): geen tabblad meer. Je opent het via het synchronisatielabel rechtsboven. *Instellingen* in het hoofdmenu opent voor beheerders het project, voor anderen *Account en apparaat*.

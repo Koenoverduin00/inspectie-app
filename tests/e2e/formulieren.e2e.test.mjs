@@ -44,9 +44,9 @@ test('Werkformulieren per werksoort; soort inspectie vast; weer automatisch opge
   await P.waitForSelector('input[name=planningswijze]');
   await P.goto(`${server.url}/#/formulieren`);
   await P.waitForSelector('.formkolommen');
-  assert.deepEqual(await P.$$eval('.formkolom h2', (x) => x.map((h) => h.textContent.trim())), ['Werkzaamheden', 'Inspecties', 'Schouw']);
+  assert.deepEqual(await P.$$eval('.formkolom h2', (x) => x.map((h) => h.textContent.trim())), ['Werkzaamheden', 'Inspecties en schouw']);
   assert.match(await P.textContent('.formkolom[data-groep=werk]'), /Groenonderhoud/);
-  assert.match(await P.textContent('.formkolom[data-groep=schouw]'), /Schouw/);
+  assert.match(await P.textContent('.formkolom[data-groep=inspectie] .groepchip.g-schouw'), /Schouw/);
   assert.match(await P.textContent('.formkolom[data-groep=inspectie]'), /Inspectie na incident/);
   assert.match(await P.textContent('.subnav .actief'), /Overzicht/);
   await P.click('.subnav a:has-text("Werkformulieren")');
@@ -75,9 +75,10 @@ test('Werkformulieren per werksoort; soort inspectie vast; weer automatisch opge
   await wachtTot(async () => /Gemaaide oppervlakte/.test(await P.textContent('#extra-blok')), { wat: 'eigen vraag in het werkformulier' });
 
   // --- Standaardvragen van het project: altijd bovenaan, apart voor werkzaamheden, inspecties en schouw ---
-  const nieuweVraag = async (label) => {
+  const nieuweVraag = async (label, voor = null) => {
     await P.click('#nieuw');
     await P.fill('#v-label', label);
+    if (voor !== null) await P.selectOption('#v-voor', voor);
     await P.click('#veldform button[type=submit]');
     await wachtTot(async () => (await lokaal(P, 'projecten')).find((p) => p.id === project.id)?.velden?.some((d) => d.label === label), { wat: `vraag ${label}` });
   };
@@ -87,32 +88,35 @@ test('Werkformulieren per werksoort; soort inspectie vast; weer automatisch opge
   assert.match(await P.textContent('.tabs .tab.actief'), /Werkzaamheden/);
   assert.equal(await P.$('#v-voor'), null);
   await nieuweVraag('Werkplek veilig ingericht');
-  await P.goto(`${server.url}/#/standaardvragen?formulier=inspectie&groep=schouw`);
-  await P.waitForSelector('.tabs .tab.actief:has-text("Schouw")');
+  // Inspecties en schouw: één tabblad; per vraag "bij beide", "alleen inspecties" of "alleen schouw"
+  assert.deepEqual(await P.$$eval('.tabs .tab', (x) => x.map((a) => a.textContent.replace(/\d+/g, '').trim())), ['Werkzaamheden', 'Inspecties en schouw']);
+  await P.goto(`${server.url}/#/standaardvragen?formulier=inspectie`);
+  await P.waitForSelector('.tabs .tab.actief:has-text("Inspecties en schouw")');
   await P.click('#nieuw');
-  assert.equal(await P.$eval('#v-voor', (s) => s.value), 'schouw', 'nieuwe vraag op het tabblad Schouw: alleen schouw');
+  assert.equal(await P.$eval('#v-voor', (s) => s.value), '', 'nieuwe vraag: standaard bij beide');
   assert.ok(await P.$eval('input[name=alleenBij]', (e) => e.closest('.veld').hidden), 'geen "alleen bij" bij standaardvragen');
   await P.click('#annuleer');
-  await nieuweVraag('Schouwroute gevolgd');
-  await P.goto(`${server.url}/#/standaardvragen?formulier=inspectie&groep=inspectie`);
-  await P.waitForSelector('.tabs .tab.actief:has-text("Inspecties")');
-  await nieuweVraag('Inspectie-instructie gelezen');
+  await nieuweVraag('Schouwroute gevolgd', 'schouw');
+  await nieuweVraag('Inspectie-instructie gelezen', 'inspectie');
+  await nieuweVraag('Toegang geregeld');
   const vragen = (await lokaal(P, 'projecten')).find((p) => p.id === project.id).velden;
   assert.deepEqual(vragen.filter((d) => d.label !== 'Gemaaide oppervlakte').map((d) => [d.label, d.formulier, d.alleenBij.length, d.voor ?? '']),
-    [['Werkplek veilig ingericht', 'werk', 0, ''], ['Schouwroute gevolgd', 'inspectie', 0, 'schouw'], ['Inspectie-instructie gelezen', 'inspectie', 0, 'inspectie']]);
-  assert.doesNotMatch(await P.textContent('.veldlijst'), /Schouwroute/, 'schouwvraag niet op het tabblad Inspecties');
+    [['Werkplek veilig ingericht', 'werk', 0, ''], ['Schouwroute gevolgd', 'inspectie', 0, 'schouw'], ['Inspectie-instructie gelezen', 'inspectie', 0, 'inspectie'], ['Toegang geregeld', 'inspectie', 0, '']]);
+  assert.match(await P.textContent('.veldlijst'), /Schouwroute gevolgd[\s\S]*Alleen schouw/, 'alle vragen in één lijst, met voor wie');
+  for (const balk of ['.tabbalk', '.subnav', '.tabs']) {
+    assert.ok(await P.$eval(balk, (e) => e.scrollHeight <= e.clientHeight), `${balk}: geen verticale schuifbalk`);
+  }
   if (FOTO) await P.screenshot({ path: `${FOTO}/standaardvragen.png`, fullPage: true });
   // Het overzicht telt de standaardvragen per groep en de eigen vragen per werksoort
   await P.goto(`${server.url}/#/formulieren`);
   await P.waitForSelector('.formkolommen');
   assert.match(await P.textContent('.formkolom[data-groep=werk] .formstd'), /1 vraag/);
-  assert.match(await P.textContent('.formkolom[data-groep=schouw] .formstd'), /1 vraag/);
-  assert.match(await P.textContent('.formkolom[data-groep=inspectie] .formstd'), /1 vraag/);
+  assert.match(await P.textContent('.formkolom[data-groep=inspectie] .formstd'), /1 bij beide · 1 alleen inspecties · 1 alleen schouw\s*3 vragen/);
   assert.match(await P.textContent('.formkolom[data-groep=werk]'), /Groenonderhoud\s*1 eigen vraag/);
   if (FOTO) await P.screenshot({ path: `${FOTO}/formulieren-overzicht.png`, fullPage: true });
-  await P.click('.formkolom[data-groep=schouw] a:has-text("＋ Nieuw type")');
+  await P.click('.formkolom[data-groep=inspectie] a:has-text("＋ Nieuwe schouw")');
   await P.waitForSelector('#typeform');
-  assert.equal(await P.$eval('input[name=groep]:checked', (e) => e.value), 'schouw', 'nieuw type vanuit de kolom Schouw');
+  assert.equal(await P.$eval('input[name=groep]:checked', (e) => e.value), 'schouw', 'nieuw type via ＋ Nieuwe schouw');
   // Werkformulier: standaardvraag bovenaan, daarna de vragen van de werksoort
   await P.goto(`${server.url}/#/werkzaamheden/nieuw?pakket=${pakket.id}&object=${pakket.objecten[0]}&ronde=${pakket.rondes[0].id}`);
   await wachtTot(async () => /Gemaaide oppervlakte/.test(await P.textContent('#extra-blok')), { wat: 'werkvragen' });
