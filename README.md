@@ -881,6 +881,9 @@ De app heeft meerdere lagen beveiliging; elke laag wordt automatisch getest.
   objecten zonder geometrie en kenmerken (tot 5000 per keer), voor koppelingen die alleen codes en namen nodig hebben.
   Zonder 017 kon het ophalen bij ruim 10.000 objecten met zware geometrie stoppen met *canceling statement due to statement
   timeout*. Wat een sleutel mag zien verandert niet (getest in `supabase/tests/017_api_test.sql`).
+- **Update 018** (`supabase/018_api_overgeslagen.sql`): API-functie `api_overgeslagen` voor overgeslagen objecten (reden,
+  juiste activiteit, toelichting, door, datum; teruggedraaid overslaan komt mee met `verwijderd = true`). Zelfde
+  afscherming per sleutel en bedrijf (getest in `supabase/tests/018_api_test.sql`).
 - **Zelf controleren**: plak `supabase/veiligheidscontrole.sql` in Supabase → SQL Editor → Run (alleen lezen). Elke regel hoort *OK*
   te zijn: RLS op alle tabellen, geen regels voor niet-ingelogden of "iedereen alles", geen open functies, vaste search_path,
   fotomap privé, API-sleutels afgeschermd.
@@ -2338,9 +2341,13 @@ python scripts/voorbeeld_werkzaamheden.py --project <project-id> --uitvoer werkz
 **Alle registraties ophalen (sleutels in het script):** `scripts/registraties_ophalen.py` (alleen standaard-Python 3.8+).
 Bovenin staat een blok *SLEUTELS*: het adres en de publieke anon key van de app zijn al ingevuld, de eigen API-sleutel
 (`bob_…`) vul je zelf in bij `API_SLEUTEL`. Het script schrijft `inspecties.csv` (afgeronde inspecties), `gebreken.csv`
-(één regel per gebrek), `werkzaamheden.csv` en `meldingen.csv`, met projectnaam, objectcode, werkpakket en ronde erbij;
-verwijderde registraties vallen weg. Opties: `--projecten` (welke projecten mag de sleutel zien), `--project <id>`,
-`--soort inspecties|werkzaamheden|meldingen` (meerdere keren), `--sinds JJJJ-MM-DD` en `--map <map>`. Een
+(één regel per gebrek), `werkzaamheden.csv`, `meldingen.csv` en `overgeslagen.csv` (objecten die in een ronde niet zijn
+uitgevoerd: reden, bij een verkeerde activiteit de activiteit die wél nodig is, toelichting, wie en wanneer), met
+projectnaam, objectcode, werkpakket en ronde erbij. `registraties.csv` zet alles samen: per werkpakket, ronde en object
+wat er is gebeurd (*Uitgevoerd*, *Geïnspecteerd* of *Overgeslagen* met de reden). Verwijderde registraties en
+teruggedraaid overslaan vallen weg. `overgeslagen.csv` vraagt update 018 (`supabase/018_api_overgeslagen.sql`, functie
+`api_overgeslagen`). Opties: `--projecten` (welke projecten mag de sleutel zien), `--project <id>`,
+`--soort inspecties|werkzaamheden|meldingen|overgeslagen` (meerdere keren), `--sinds JJJJ-MM-DD` en `--map <map>`. Een
 omgevingsvariabele (`BOB_API_SLEUTEL` enz.) gaat voor op de waarde in het script. Met de sleutel erin is het bestand
 geheim: niet in Git zetten of rondsturen. Bij grote projecten: voer eerst `supabase/017_api_sneller.sql` uit; het script
 haalt de objecten dan zonder geometrie op via `api_objectcodes`. Breekt de database een deel af (tijdslimiet), dan gaat het

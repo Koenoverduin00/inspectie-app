@@ -9,7 +9,11 @@ Wat je krijgt (per project of voor alle projecten die de sleutel mag zien):
   gebreken.csv        de gebreken/bevindingen van die inspecties, één regel per gebrek
   werkzaamheden.csv   uitgevoerde werkzaamheden
   meldingen.csv       meldingen
-Verwijderde registraties worden overgeslagen.
+  registraties.csv    alles samen: per werkpakket, ronde en object wat er is gebeurd (uitgevoerd, geïnspecteerd of
+                      overgeslagen met de reden)
+  overgeslagen.csv    objecten die in een ronde niet zijn uitgevoerd, met reden, toelichting, wie en wanneer
+                      (vereist supabase/018_api_overgeslagen.sql in Supabase)
+Verwijderde registraties (en teruggedraaid overslaan) worden weggelaten.
 
 Grote projecten: voer in Supabase ook supabase/017_api_sneller.sql uit. Dan haalt het script de objecten op zonder
 geometrie (veel sneller). Breekt de database een deel toch af (tijdslimiet), dan gaat het script vanzelf verder in
@@ -48,7 +52,7 @@ try:  # nette tekens ook in de Windows-console
 except Exception:
     pass
 
-SOORTEN = ("inspecties", "werkzaamheden", "meldingen")
+SOORTEN = ("inspecties", "werkzaamheden", "meldingen", "overgeslagen")
 STATUS_WERK = {"gereed": "Gereed", "vervolg": "Vervolg nodig"}
 
 
@@ -178,6 +182,8 @@ def main():
             "werkpakket": " ".join(x for x in (w.get("code"), w.get("naam")) if x), "ronde": ronde.get("naam") or "",
         }
 
+    samen = []  # registraties.csv: alles wat per object en ronde is vastgelegd, in één lijst
+
     if "inspecties" in soorten:
         print("Inspecties ophalen…")
         rijen, gebreken = [], []
@@ -185,6 +191,9 @@ def main():
             c = context(i)
             lijst = i.get("gebreken") or []
             rijen.append({**i, **c, "aantal_gebreken": len(lijst)})
+            samen.append({**c, "datum": i.get("datum"), "uitkomst": "Geïnspecteerd", "soort": i.get("soort"),
+                          "details": f"{len(lijst)} gebrek(en)" + (f" · {i['samenvatting']}" if i.get("samenvatting") else ""),
+                          "door": i.get("inspecteur"), "registratie_id": i["id"]})
             for g in lijst:
                 gebreken.append({"inspectie_id": i["id"], "datum": i.get("datum"), **c, **g,
                                  "ernst": getal(g.get("ernst")), "omvang": getal(g.get("omvang")), "intensiteit": getal(g.get("intensiteit"))})
@@ -199,6 +208,10 @@ def main():
         print("Werkzaamheden ophalen…")
         rijen = [{**w, **context(w), "status": STATUS_WERK.get(w.get("status"), w.get("status") or ""), "uren": getal(w.get("uren"))}
                  for w in alles(cfg, "api_werkzaamheden", args.project, args.sinds)]
+        samen.extend({**{k: w[k] for k in ("project", "object_code", "object_naam", "object_type", "werkpakket", "ronde")},
+                      "datum": w.get("datum"), "uitkomst": "Uitgevoerd" + (" (vervolg nodig)" if w.get("status") == "Vervolg nodig" else ""),
+                      "soort": w.get("soort"), "details": w.get("omschrijving"), "door": w.get("uitvoerder"), "registratie_id": w["id"]}
+                     for w in rijen)
         schrijf(os.path.join(args.map, "werkzaamheden.csv"),
                 ["id", "datum", "eind_datum", "project", "object_code", "object_naam", "werkpakket", "ronde", "soort", "omschrijving",
                  "materiaal", "uitvoerder", "uren", "status", "beoordeling", "foto_aantal", "extra", "gewijzigd"], rijen)
@@ -210,6 +223,25 @@ def main():
         schrijf(os.path.join(args.map, "meldingen.csv"),
                 ["id", "nummer", "gemeld_op", "project", "object_code", "object_naam", "type", "melding", "urgentie", "referentie",
                  "werkpakket", "vervallen", "gewijzigd"], rijen)
+    if "overgeslagen" in soorten:
+        print("Overgeslagen objecten ophalen…")
+        try:
+            rijen = [{**o, **context(o)} for o in alles(cfg, "api_overgeslagen", args.project, args.sinds)]
+            samen.extend({**{k: o[k] for k in ("project", "object_code", "object_naam", "object_type", "werkpakket", "ronde")},
+                          "datum": o.get("datum"), "uitkomst": "Overgeslagen", "soort": "",
+                          "details": ": ".join(x for x in ((o.get("reden") or "") + (f" → {o['juiste_activiteit']}" if o.get("juiste_activiteit") else ""),
+                                                           o.get("toelichting") or "") if x),
+                          "door": o.get("door"), "registratie_id": o["id"]} for o in rijen)
+            schrijf(os.path.join(args.map, "overgeslagen.csv"),
+                    ["id", "datum", "project", "object_code", "object_naam", "object_type", "werkpakket", "ronde", "reden",
+                     "juiste_activiteit", "toelichting", "door", "groep", "gewijzigd"], rijen)
+        except Onbekend:
+            print("  Overgeslagen niet beschikbaar: voer supabase/018_api_overgeslagen.sql uit in Supabase.")
+    if len(soorten) > 1 and samen:
+        samen.sort(key=lambda r: (r.get("project") or "", r.get("werkpakket") or "", r.get("ronde") or "", r.get("object_code") or "", r.get("datum") or ""))
+        schrijf(os.path.join(args.map, "registraties.csv"),
+                ["project", "werkpakket", "ronde", "object_code", "object_naam", "object_type", "datum", "uitkomst", "soort", "details",
+                 "door", "registratie_id"], samen)
     print("Klaar.")
 
 
