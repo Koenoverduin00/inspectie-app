@@ -5,6 +5,10 @@ Registraties ophalen uit BaasOverBuiten via de API en opslaan als CSV (opent dir
 Alleen standaard-Python (3.8 of nieuwer), geen extra pakketten nodig.
 
 Wat je krijgt (per project of voor alle projecten die de sleutel mag zien):
+  taken.csv           per werkpakket, ronde (taak) en object: status (uitgevoerd, deels, overgeslagen, ingediend,
+                      afgekeurd, niet nodig of open), datum ingediend/afgemeld, start- en einddatum, uitgevoerd door,
+                      beoordeling, referentie opdrachtgever en laatst gewijzigd (vereist supabase/020_api_taken.sql).
+                      Met --sinds: alleen taken die sinds die datum zijn gewijzigd.
   objecten.csv        alle objecten met hun tekstgegevens (geen geometrie): vaste velden, laag en elk kenmerk uit het
                       GIS-bestand als eigen kolom (vereist supabase/019_api_objectgegevens.sql in Supabase)
   inspecties.csv      afgeronde inspecties (concepten niet), met objectcode, werkpakket en ronde
@@ -25,6 +29,7 @@ INSTELLEN: vul hieronder de drie sleutels in (blok "SLEUTELS"). Daarna:
     python registraties_ophalen.py                       alles, alle projecten
     python registraties_ophalen.py --project <id>        één project (id: zie --projecten)
     python registraties_ophalen.py --projecten           laat zien welke projecten de sleutel mag zien
+    python registraties_ophalen.py --soort taken --project <id>      alleen de taken per ronde en object
     python registraties_ophalen.py --soort objecten --project <id>   alleen de objecten met al hun gegevens
     python registraties_ophalen.py --soort inspecties --soort meldingen --sinds 2026-01-01 --map uitvoer
 
@@ -55,7 +60,7 @@ try:  # nette tekens ook in de Windows-console
 except Exception:
     pass
 
-SOORTEN = ("objecten", "inspecties", "werkzaamheden", "meldingen", "overgeslagen")
+SOORTEN = ("taken", "objecten", "inspecties", "werkzaamheden", "meldingen", "overgeslagen")
 STATUS_WERK = {"gereed": "Gereed", "vervolg": "Vervolg nodig"}
 
 
@@ -146,6 +151,48 @@ def objectcodes(cfg, project):
         return alles(cfg, "api_objecten", project)
 
 
+TAAK_KOLOMMEN = ["werkpakket_code", "werkpakket_naam", "werkpakket_omschrijving", "referentie", "planningswijze",
+                 "ronde_nummer", "ronde_naam", "ronde_status", "ronde_start", "ronde_eind", "ronde_afgerond_op", "ronde_afgerond_door",
+                 "soort", "soort_werk", "object_code", "object_naam", "object_type", "status", "status_tekst",
+                 "datum_ingediend", "datum_start", "datum_eind", "uitgevoerd_door", "beoordeling", "beoordeeld_door", "beoordeeld_op",
+                 "beoordeling_opmerking", "uren", "aantal_gebreken", "reden_overgeslagen", "juiste_activiteit", "toelichting_overgeslagen",
+                 "afroep_reden", "spoed", "aantal_registraties", "registratie_ids", "project", "laatst_gewijzigd", "werkpakket_id",
+                 "ronde_id", "object_id", "sleutel"]
+
+
+def taken(cfg, project, sinds, pakket_ids, limiet=1000):
+    """Taken (ronde × object) via api_taken, in delen (p_na = sleutel van de laatste regel). Is een heel project te
+    zwaar (tijdslimiet), dan per werkpakket."""
+    def blader(extra):
+        regels, na, lim = [], None, limiet
+        while True:
+            try:
+                deel = roep(cfg, "api_taken", {**extra, "p_sinds": sinds, "p_na": na, "p_limiet": lim})
+            except TeTraag:
+                if lim <= 100:
+                    raise
+                lim = max(lim // 2, 100)
+                continue
+            regels.extend(deel)
+            if len(deel) < lim:
+                return regels
+            na = deel[-1]["sleutel"]
+            print(f"  api_taken: {len(regels)} opgehaald…")
+    try:
+        return blader({"p_project": project})
+    except TeTraag:
+        print(f"  api_taken: project te groot in één keer, verder per werkpakket ({len(pakket_ids)})…")
+        regels = []
+        for n, pid in enumerate(sorted(pakket_ids), 1):
+            try:
+                regels.extend(blader({"p_project": project, "p_werkpakket": pid}))
+            except TeTraag:
+                sys.exit(f"api_taken blijft te traag, ook voor werkpakket {pid} alleen. Neem contact op met de beheerder van de app.")
+            if n % 20 == 0:
+                print(f"  api_taken: {n} van {len(pakket_ids)} werkpakketten…")
+        return regels
+
+
 def schrijf(pad, kolommen, regels):
     with open(pad, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
@@ -195,6 +242,17 @@ def main():
             "object_code": o.get("code") or "", "object_naam": o.get("naam") or "", "object_type": o.get("type") or "",
             "werkpakket": " ".join(x for x in (w.get("code"), w.get("naam")) if x), "ronde": ronde.get("naam") or "",
         }
+
+    if "taken" in soorten:
+        print("Taken ophalen (per ronde en object)…")
+        try:
+            sinds = f"{args.sinds}T00:00:00Z" if args.sinds else None
+            rijen = [{**t, "uren": getal(t.get("uren")), "spoed": "ja" if t.get("spoed") else "",
+                      "registratie_ids": ", ".join(t.get("registratie_ids") or [])}
+                     for t in taken(cfg, args.project, sinds, list(pakketten))]
+            schrijf(os.path.join(args.map, "taken.csv"), TAAK_KOLOMMEN, rijen)
+        except Onbekend:
+            print("  Taken niet beschikbaar: voer supabase/020_api_taken.sql uit in Supabase.")
 
     if "objecten" in soorten and met_gegevens:
         # Vaste velden, dan elk kenmerk uit het GIS-bestand als eigen kolom (in volgorde van eerste voorkomen).

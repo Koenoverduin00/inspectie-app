@@ -21,3 +21,15 @@ su postgres -c "/usr/lib/postgresql/16/bin/initdb -D $PGTEST/data -A trust -U po
 su postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D $PGTEST/data -o '-p 54330 -k $PGTEST' -l $PGTEST/log start"
 supabase/tests/run.sh      # eindigt met: ALLE CONTROLES GESLAAGD
 ```
+
+## Kruiscontrole api_taken (update 020)
+
+`api_taken` berekent de status per ronde × object in SQL, met dezelfde regels als de app (`js/pakketten.js`).
+`kruis/genereer.mjs` maakt willekeurige werkpakketten, rondes, registraties en overgeslagen objecten en berekent de
+verwachte status met de app-code; `kruis/vergelijk.py` zet ze in de testdatabase (na `run.sh`), haalt alles op via
+`api_taken` in delen van 37 en vergelijkt regel voor regel.
+
+```bash
+for z in $(seq 1 40); do node supabase/tests/kruis/genereer.mjs $z /var/tmp/kruis.json && python3 supabase/tests/kruis/vergelijk.py /var/tmp/kruis.json | tail -1; done
+# elke regel: GELIJK
+```

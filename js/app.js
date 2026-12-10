@@ -18042,6 +18042,9 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
           <div class="veld"><label for="f-code" class="vereist">Pakketcode</label>
             <input id="f-code" name="code" maxlength="40" value="${esc(p.code)}" placeholder="bijv. WP-2027-001">
             <small>Vaste sleutel, ook voor bijwerken via Excel.</small></div>
+          <div class="veld"><label for="f-referentie">Referentie opdrachtgever</label>
+            <input id="f-referentie" name="referentie" maxlength="80" autocomplete="off" value="${esc(p.referentie ?? '')}" placeholder="bijv. opdracht- of bestelnummer">
+            <small>Komt mee in de API en exports.</small></div>
           <div class="veld breed"><label for="f-naam" class="vereist">Naam</label>
             <input id="f-naam" name="naam" required maxlength="120" value="${esc(p.naam)}" placeholder="bijv. Groenonderhoud Park Zuid 2027"></div>
           <div class="veld breed"><label>Uitvoerders</label>
@@ -18765,7 +18768,10 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       if (r.start && r.eind && r.eind < r.start) return melding(`Ronde R${r.nummer}: einddatum ligt vóór de start.`, 'fout');
     }
     const nu = new Date().toISOString();
+    // Velden die het formulier niet toont (afronding, herstel, afroep, referentie) blijven bewaard.
+    const eerdereRonde = (rid) => (id && !isAfroep(bron) ? (bron.rondes ?? []).find((x) => x.id === rid) : null) ?? {};
     const opgeslagenRondes = afroep ? (id && isAfroep(bron) ? (bron.rondes ?? []) : []) : rondes.map((r) => ({
+      ...eerdereRonde(r.id),
       id: r.id, nummer: Number(r.nummer) || 1, naam: String(r.naam).trim(), soort: r.soort,
       werksoort: r.soort === 'werk' ? r.werksoort : '', inspectiesoort: r.soort === 'inspectie' ? r.inspectiesoort : '',
       start: r.start, eind: r.eind, status: r.status, objectIds: r.objectIds?.length ? r.objectIds : null,
@@ -18773,7 +18779,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       ...(r.opmerking ? { opmerking: r.opmerking, opmerkingOp: r.opmerkingOp ?? '', opmerkingDoor: r.opmerkingDoor ?? '' } : {}),
     }));
     const opslaan = {
-      ...(id ? bron : {}), id: id ?? nieuwId(), projectId: (id ? bron.projectId : null) ?? projectId(), code, naam: d.naam,
+      ...(id ? bron : {}), id: id ?? nieuwId(), projectId: (id ? bron.projectId : null) ?? projectId(), code, naam: d.naam, referentie: String(d.referentie ?? '').trim(),
       rondes: opgeslagenRondes, status: pakketStatus({ planning: afroep ? 'afroep' : 'gepland', rondes: opgeslagenRondes }), omschrijving: d.omschrijving,
       planning: afroep ? 'afroep' : 'gepland',
       afroepSoort: form.elements.afroepSoort.value, afroepWerksoort: form.elements.afroepWerksoort.value,
@@ -18860,6 +18866,7 @@ async function afroepFormulier(id, q = new URLSearchParams()) {
             ${AFROEP_REDENEN.map((r) => optie(r, r, q.get('reden') ?? AFROEP_REDENEN[0])).join('')}</select></div>
           <div class="veld"><label for="a-gereed" class="vereist">Gereed vóór</label><input id="a-gereed" name="eind" type="date" required value="${standaardGereed}" min="${vandaag()}">
             <small>${p.reactietijd !== '' && p.reactietijd != null ? `Reactietijd volgens het pakket: ${p.reactietijd} dagen.` : 'Standaard over 7 dagen.'}</small></div>
+          <div class="veld"><label for="a-referentie">Referentie opdrachtgever</label><input id="a-referentie" name="referentie" maxlength="80" autocomplete="off" placeholder="bijv. meldings- of ordernummer"></div>
           <div class="veld"><label for="a-soort">Soort</label><select id="a-soort" name="soort">${optie('werk', 'Werkzaamheid', soort)}${optie('inspectie', 'Inspectie / schouw', soort)}</select></div>
           <div class="veld a-werk"><label for="a-werksoort">Werksoort</label><select id="a-werksoort" name="werksoort"><option value="">– vrij te kiezen –</option>
             ${WS.keuzes(werkSoorten(), p.afroepWerksoort).map((s) => optie(s, s, p.afroepWerksoort)).join('')}</select></div>
@@ -18928,6 +18935,7 @@ async function afroepFormulier(id, q = new URLSearchParams()) {
       soort: d.soort, werksoort: d.soort === 'werk' ? d.werksoort : '', inspectiesoort: d.soort === 'inspectie' ? d.inspectiesoort : '',
       start: vandaag(), eind: d.eind < vandaag() ? vandaag() : d.eind, status: 'actief', objectIds: alle ? null : [...gekozen],
       afroep: { reden: d.reden, toelichting: d.toelichting ?? '', spoed: form.elements.spoed.checked, op: nu, door: ikEmail() },
+      ...(String(d.referentie ?? '').trim() ? { referentie: String(d.referentie).trim() } : {}),
     };
     const lijst = [...rondes, r];
     await db.bewaar('werkpakketten', { ...actueel, rondes: lijst, status: pakketStatus({ ...actueel, rondes: lijst }), gewijzigd: nu });
@@ -19077,7 +19085,7 @@ async function pakketDetail(id, q = new URLSearchParams()) {
   app.innerHTML = `
     <div class="paginakop">
       <div><p><a href="#/werkpakketten">← Werkpakketten</a></p><h1>${wpNaam(pr)}</h1>
-        <p>${(pr.objecten ?? []).length} objecten · ${pakketStatusLabel(pr.status)}${pr.deelsAfmelden ? ` · <span class="label-status deels" title="Uitvoerders kunnen per object gedeeltelijk afmelden (meerdere ploegen)">${I.werk} Deels afmelden aan</span>` : ''}${pr.decompVersie ? ` · <span title="Samengesteld met de definitieve NEN 2767-decompositie">decompositie v${esc(pr.decompVersie)}</span>` : ''}${afroep ? ` <span class="afroeplabel">${I.wacht} Op afroep</span>` : ''}</p></div>
+        <p>${(pr.objecten ?? []).length} objecten · ${pakketStatusLabel(pr.status)}${pr.referentie ? ` · <span data-referentie title="Referentie opdrachtgever">Ref. ${esc(pr.referentie)}</span>` : ''}${pr.deelsAfmelden ? ` · <span class="label-status deels" title="Uitvoerders kunnen per object gedeeltelijk afmelden (meerdere ploegen)">${I.werk} Deels afmelden aan</span>` : ''}${pr.decompVersie ? ` · <span title="Samengesteld met de definitieve NEN 2767-decompositie">decompositie v${esc(pr.decompVersie)}</span>` : ''}${afroep ? ` <span class="afroeplabel">${I.wacht} Op afroep</span>` : ''}</p></div>
       <div class="knoppen">
         ${magBeheren() ? `<a class="knop" href="#/werkpakketten/${esc(id)}/bewerken">Bewerken</a>
           ${afroep ? `<a class="knop primair" href="#/werkpakketten/${esc(id)}/afroep">＋ Afroep</a>` : `<a class="knop" href="#/planning?pakket=${esc(id)}">${I.kalender} Inplannen</a>

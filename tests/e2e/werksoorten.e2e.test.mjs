@@ -90,16 +90,19 @@ test('Locatie intekenen per werksoort: standaard uit; ingetekende schade koppelt
   if (FOTO) await (await P.$('#samenstelkaart')).evaluate((el) => el.closest('section').scrollIntoView());
   if (FOTO) await P.screenshot({ path: `${FOTO}/pakket-intekenen.png` });
   await P.fill('#f-code', 'WP-SCHADE-1');
+  await P.fill('#f-referentie', 'PO-2026-0815');
   await P.fill('#form [name=naam]', 'Schadeherstel oever');
   await P.click('#form button[type=submit]');
   const pakket = await wachtTot(async () => (await lokaal(P, 'werkpakketten')).find((x) => x.code === 'WP-SCHADE-1'), { wat: 'pakket opgeslagen' });
   assert.equal(pakket.intekeningen.length, 1);
+  assert.equal(pakket.referentie, 'PO-2026-0815', 'referentie opdrachtgever opgeslagen');
   assert.equal(pakket.intekeningen[0].omschrijving, 'Schade zetsteen');
   assert.equal(pakket.intekeningen[0].geometrie.type, 'Polygon');
   assert.ok(pakket.objecten.includes(vlak.id) && pakket.intekeningen[0].objectIds.includes(vlak.id));
   // Pakketpagina: de schade valt op (label met omschrijving, magenta met arcering)
   await P.goto(`${server.url}/#/werkpakketten/${pakket.id}`);
   await P.waitForSelector('#pakketkaart .intekenlabel');
+  assert.match(await P.textContent('[data-referentie]'), /PO-2026-0815/, 'referentie op de pakketpagina');
   assert.match(await P.textContent('#pakketkaart .intekenlabel'), /Schade zetsteen/);
   assert.equal(await P.locator('#pakketkaart pattern[id^=arcering]').count(), 1, 'arcering');
   await P.evaluate(([lng, lat]) => document.querySelector('#pakketkaart').leafletKaart.setView([lat, lng], 20, { animate: false }), midden);

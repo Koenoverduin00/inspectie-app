@@ -60,6 +60,11 @@ Boven de lijst staan een **zoekveld** (code of naam, bijv. *OHA-0152*), een **st
 *Alle werkpakketten* / *Aan mij toegewezen*; de keuze wordt onthouden. Op de telefoon kies je op de kaart zelf tussen
 *Aan mij toegewezen* en *Alle actuele*.
 
+**Referentie opdrachtgever:** bij een werkpakket (naast de pakketcode) en bij een afroep vul je de referentie van de
+opdrachtgever in, bijv. een opdracht-, bestel- of meldingsnummer. Die staat op de pakketpagina (*Ref. …*) en komt mee in
+de API (`api_taken`, kolom `referentie`: die van de afroep, anders die van het pakket). Bij het bewerken van een pakket
+blijven gegevens van rondes die het formulier niet toont (afronding, herstel, afroep, referentie) bewaard.
+
 Structuur: **werkpakket → rondes (taken) → objecten**. Een werkpakket is het contractonderdeel op een vaste set
 objecten (bijv. *WP-2027-001 Groenonderhoud Park Zuid*); de rondes zijn de keren dat er iets gebeurt
 (*R1 Maaien april*, *R2 Maaien juni*, *R3 Schouw*), elk met eigen soort, periode, status en voortgang.
@@ -889,6 +894,10 @@ De app heeft meerdere lagen beveiliging; elke laag wordt automatisch getest.
   locatie, notities, `kenmerken` met alle GIS-kolommen en `overig`), tot 2000 per keer. Het object wordt één keer
   uitgepakt en pas na het kiezen van het deel gelezen; ook `api_objectcodes` is daarmee sneller (bij zware geometrie
   ca. 7× resp. 25× sneller dan voorheen). Getest in `supabase/tests/019_api_test.sql`.
+- **Update 020** (`supabase/020_api_taken.sql`): API-functie `api_taken`: per werkpakket, ronde en object de status en
+  gegevens (zie *Taken per ronde en object* bij de API). Snel genoeg voor grote projecten (60.000 regels: < 1 s per deel
+  lokaal); te zwaar in één keer, dan haalt het script per werkpakket op. Getest in `supabase/tests/020_api_test.sql` en
+  met de kruiscontrole tegen de app (`supabase/tests/kruis`).
 - **Zelf controleren**: plak `supabase/veiligheidscontrole.sql` in Supabase → SQL Editor → Run (alleen lezen). Elke regel hoort *OK*
   te zijn: RLS op alle tabellen, geen regels voor niet-ingelogden of "iedereen alles", geen open functies, vaste search_path,
   fotomap privé, API-sleutels afgeschermd.
@@ -2345,7 +2354,8 @@ python scripts/voorbeeld_werkzaamheden.py --project <project-id> --uitvoer werkz
 
 **Alle registraties ophalen (sleutels in het script):** `scripts/registraties_ophalen.py` (alleen standaard-Python 3.8+).
 Bovenin staat een blok *SLEUTELS*: het adres en de publieke anon key van de app zijn al ingevuld, de eigen API-sleutel
-(`bob_…`) vul je zelf in bij `API_SLEUTEL`. Het script schrijft `objecten.csv` (alle objecten met hun tekstgegevens,
+(`bob_…`) vul je zelf in bij `API_SLEUTEL`. Het script schrijft `taken.csv` (één regel per werkpakket, ronde en
+object; zie hieronder; vraagt update 020), `objecten.csv` (alle objecten met hun tekstgegevens,
 zonder geometrie: vaste velden, laagnaam en elk kenmerk uit het GIS-bestand als eigen kolom *kenmerk: …*; vraagt update
 019), `inspecties.csv` (afgeronde inspecties), `gebreken.csv`
 (één regel per gebrek), `werkzaamheden.csv`, `meldingen.csv` en `overgeslagen.csv` (objecten die in een ronde niet zijn
@@ -2354,7 +2364,7 @@ projectnaam, objectcode, werkpakket en ronde erbij. `registraties.csv` zet alles
 wat er is gebeurd (*Uitgevoerd*, *Geïnspecteerd* of *Overgeslagen* met de reden). Verwijderde registraties en
 teruggedraaid overslaan vallen weg. `overgeslagen.csv` vraagt update 018 (`supabase/018_api_overgeslagen.sql`, functie
 `api_overgeslagen`). Opties: `--projecten` (welke projecten mag de sleutel zien), `--project <id>`,
-`--soort objecten|inspecties|werkzaamheden|meldingen|overgeslagen` (meerdere keren), `--sinds JJJJ-MM-DD` en `--map <map>`. Een
+`--soort taken|objecten|inspecties|werkzaamheden|meldingen|overgeslagen` (meerdere keren), `--sinds JJJJ-MM-DD` en `--map <map>`. Een
 omgevingsvariabele (`BOB_API_SLEUTEL` enz.) gaat voor op de waarde in het script. Met de sleutel erin is het bestand
 geheim: niet in Git zetten of rondsturen. Bij grote projecten: voer eerst `supabase/017_api_sneller.sql` uit; het script
 haalt de objecten dan zonder geometrie op via `api_objectcodes`. Breekt de database een deel af (tijdslimiet), dan gaat het
@@ -2364,6 +2374,26 @@ script vanzelf verder in kleinere delen (1000 → 500 → 250 …).
 python scripts/registraties_ophalen.py --projecten
 python scripts/registraties_ophalen.py --project <project-id> --sinds 2026-01-01 --map uitvoer
 ```
+
+**Taken per ronde en object (`api_taken`, update 020):** één regel per werkpakket × ronde × object, met:
+
+| Groep | Kolommen |
+|---|---|
+| Werkpakket | `werkpakket_code`, `werkpakket_naam`, `werkpakket_omschrijving`, `planningswijze` (gepland/afroep), `referentie` (opdrachtgever: van de afroep/ronde, anders van het werkpakket, anders uit de storing of melding) |
+| Ronde (taak) | `ronde_nummer`, `ronde_naam`, `ronde_status`, `ronde_start` en `ronde_eind` (gepland), `ronde_afgerond_op`/`_door`, `afroep_reden`, `spoed` |
+| Soort | `soort` (werk/inspectie), `soort_werk` (werksoort of inspectiesoort) |
+| Object | `object_code`, `object_naam`, `object_type` |
+| Uitkomst | `status`: *uitgevoerd*, *deels*, *overgeslagen*, *ingediend* (wacht op beoordeling), *afgekeurd*, *niet_nodig* (hoeveelheid bereikt) of *open*, plus `status_tekst` |
+| Registratie | `datum_ingediend` (moment van indienen/afmelden), `datum_start` en `datum_eind` (zoals ingevuld, ook als die later handmatig zijn aangepast), `uitgevoerd_door`, `beoordeling`, `beoordeeld_door`/`_op`, `beoordeling_opmerking`, `uren`, `aantal_gebreken`, `registratie_ids` |
+| Overgeslagen | `reden_overgeslagen`, `juiste_activiteit`, `toelichting_overgeslagen` |
+| Wijziging | `laatst_gewijzigd`: laatste wijziging aan pakket, registraties of overslaan van deze regel |
+
+De status volgt precies de voortgang in de app (ook gedeeltelijk afmelden, beoordelen, afmelden op hoeveelheid en
+objecten buiten scope); dat is met willekeurige gegevens nagerekend (`supabase/tests/kruis`). Bij deels uitgevoerd tellen
+alle delen mee (eerste start, laatste eind, alle uitvoerders, uren opgeteld). Ophalen in delen: `p_na` = `sleutel` van de
+laatste regel; alleen wijzigingen: `p_sinds`; één pakket: `p_werkpakket`. Een sleutel met *alleen goedgekeurd* ziet
+niet-goedgekeurde registraties niet (het object staat dan op open). Het script gebruikt voor taken `--sinds` als
+"gewijzigd sinds".
 
 De kern is één aanroep per deel (zelfde werking met curl):
 
