@@ -2442,7 +2442,7 @@ function taakBestandsnaam(g, vandaag = '') {
  * @param g      antwoord van api_taak
  * @param fotos  Map foto-id → data-URL (JPEG/PNG, al verkleind); ontbrekende foto's worden overgeslagen
  */
-function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 0 } = {}) {
+function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 0, onleesbaar = 0, fotoFout = '' } = {}) {
   const algemeen = { ...RP.ALGEMEEN_STANDAARD, ...(g.project?.rapporten?.algemeen ?? {}) };
   // Elke foto één keer in het bestand, ook als hij vaker voorkomt.
   const images = {};
@@ -2456,6 +2456,8 @@ function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 0 } = {
   if (algemeen.logo) { images.logo = algemeen.logo; algemeen.logo = 'logo'; }
 
   const blad = taakblad(g);
+  if (fotoFout) blad.inhoud.push({ titel: "Foto's", tekst: `De foto's konden niet in dit rapport worden opgenomen (${fotoFout}). Ze staan in de app.` });
+  if (onleesbaar > 0) blad.inhoud.push({ titel: "Foto's", tekst: `${onleesbaar} foto('s) konden niet worden gelezen (beschadigd of onvolledig opgeslagen) en staan niet in dit rapport.` });
   if (weggelaten > 0) blad.inhoud.push({ titel: "Foto's", tekst: `${weggelaten} foto('s) zijn niet in dit rapport opgenomen, omdat het bestand anders te groot wordt. Ze staan in de app.` });
   const def = RP.documentDefinitie(blad, TAAK_SJABLOON(algemeen), { vandaag, datumNL });
   for (const r of g.registraties ?? []) {
@@ -2488,14 +2490,18 @@ const TR = __js_taakrapport_js;
 const URL_ = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'x-api-key, apikey, authorization, content-type', 'Access-Control-Expose-Headers': 'content-disposition' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'x-api-key, apikey, authorization, content-type', 'Access-Control-Expose-Headers': 'content-disposition, x-fotos, x-fotos-weggelaten, x-fotos-fout' };
 // Verkleinen kost rekentijd (ca. 0,15 s per foto) en Supabase geeft een functie maar ca. 2 s. Daarom: een verkleinde foto
 // wordt één keer gemaakt en bewaard (fotos/<project>/rapport/<id>_<maat>.jpg); lukt het niet om alle foto's binnen de
 // rekentijd klaar te zetten, dan antwoordt de functie 202 ("bezig, vraag opnieuw") en gaat een volgende aanroep verder.
 // Zo blijft elke aanroep binnen de grenzen en komt de PDF met kleine foto's.
 const VERKLEIN_BUDGET_MS = Number(Deno.env.get('TAAK_PDF_VERKLEIN_MS') ?? 700);
 const MAX_BYTES = Number(Deno.env.get('TAAK_PDF_MAX_MB') ?? 12) * 1e6;
-globalThis.addEventListener('unhandledrejection', (e) => { console.error('taak-pdf:', e.reason); e.preventDefault(); });
+// Zo'n fout gaat naar de PDF die op dat moment wordt gemaakt, zodat de echte oorzaak in het antwoord en de logs staat.
+const wachtend = new Set();
+const meld = (reden) => { console.error('taak-pdf (pdfmake):', reden); for (const stop of wachtend) stop(reden); };
+globalThis.addEventListener('unhandledrejection', (e) => { e.preventDefault(); meld(e.reason); });
+globalThis.addEventListener('error', (e) => { e.preventDefault(); meld(e.error ?? e.message); });
 
 const fout = (status, bericht) => new Response(JSON.stringify({ fout: bericht }), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
 
@@ -2521,6 +2527,25 @@ const base64 = (bytes) => {
 };
 const isJpeg = (b) => b[0] === 0xff && b[1] === 0xd8;
 const isPng = (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+
+/** Kan pdfmake deze foto lezen? JPEG: de markeringen tot het beeldformaat (SOF) moeten kloppen; PNG: kop en einde. */
+function leesbaar(b) {
+  if (isPng(b)) {
+    const tekst = (i, n) => String.fromCharCode(...b.subarray(i, i + n));
+    return b.length > 57 && tekst(12, 4) === 'IHDR' && tekst(b.length - 8, 4) === 'IEND';
+  }
+  if (!isJpeg(b)) return false;
+  let i = 2;
+  while (i + 4 <= b.length) {
+    if (b[i] !== 0xff) return false;
+    const m = b[i + 1];
+    if (m === 0xff) { i += 1; continue; }
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return i + 9 <= b.length && ((b[i + 5] << 8) | b[i + 6]) > 0 && ((b[i + 7] << 8) | b[i + 8]) > 0;
+    if (m === 0xd9 || m === 0xda) return false; // einde of beelddata vóór het formaat
+    i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+  }
+  return false;
+}
 
 /** JPEG verkleinen tot max pixels (gemiddelde per blok, scherp genoeg voor een rapport) en opnieuw comprimeren. */
 function verklein(bytes, max, kwaliteit = TR.FOTO_KWALITEIT) {
@@ -2601,9 +2626,11 @@ async function fotosVoor(g, verzoeken, { alles = false } = {}) {
   let rekentijd = 0;
   let totaal = 0;
   let weggelaten = 0;
+  let onleesbaar = 0;
   let nog = 0;
   let n = 0;
   const neem = (id, bytes) => {
+    if (!leesbaar(bytes)) { onleesbaar += 1; console.error(`taak-pdf: foto ${id} is onleesbaar en wordt overgeslagen`); return; }
     if (totaal + bytes.length > MAX_BYTES) { weggelaten += 1; return; }
     totaal += bytes.length;
     uit.set(id, `data:image/${isPng(bytes) ? 'png' : 'jpeg'};base64,${base64(bytes)}`);
@@ -2633,12 +2660,16 @@ async function fotosVoor(g, verzoeken, { alles = false } = {}) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(6, verzoeken.length) }, werker));
-  return { fotos: uit, nog, weggelaten };
+  return { fotos: uit, nog, weggelaten, onleesbaar };
 }
 
 const pdfBuffer = (def) => new Promise((ok, mis) => {
-  const klok = setTimeout(() => mis(new Error('De PDF kon niet worden opgemaakt (fout in de gegevens of te groot).')), 60_000);
-  try { pdfMake.createPdf(def, null, null, vfs).getBuffer((b) => { clearTimeout(klok); ok(b); }); } catch (e) { clearTimeout(klok); mis(e); }
+  let klok = 0;
+  const klaar = (fn) => (x) => { clearTimeout(klok); wachtend.delete(stop); fn(x); };
+  const stop = klaar((r) => mis(r instanceof Error ? r : new Error(String(r?.message ?? r))));
+  wachtend.add(stop);
+  klok = setTimeout(() => stop(new Error('pdfmake gaf na 60 s geen antwoord')), 60_000);
+  try { pdfMake.createPdf(def, null, null, vfs).getBuffer(klaar(ok)); } catch (e) { stop(e); }
 });
 
 async function verwerk(req) {
@@ -2656,18 +2687,28 @@ async function verwerk(req) {
     const metFotos = !/^(nee|0|false|uit)$/i.test(String(params.fotos ?? 'ja'));
     // &direct=ja: niet wachten op het verkleinen (de rest van de foto's dan in de oorspronkelijke grootte).
     const direct = /^(ja|1|true)$/i.test(String(params.direct ?? ''));
-    const { fotos, nog, weggelaten } = metFotos && SERVICE ? await fotosVoor(g, TR.fotoVerzoeken(g), { alles: direct }) : { fotos: new Map(), nog: 0, weggelaten: 0 };
+    const { fotos, nog, weggelaten, onleesbaar } = metFotos && SERVICE ? await fotosVoor(g, TR.fotoVerzoeken(g), { alles: direct }) : { fotos: new Map(), nog: 0, weggelaten: 0, onleesbaar: 0 };
     if (nog > 0) {
       return new Response(JSON.stringify({ bezig: true, klaar: fotos.size, nog, bericht: `Foto's worden verkleind (nog ${nog}). Vraag dezelfde PDF over een paar seconden opnieuw op.` }),
         { status: 202, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '1' } });
     }
     const vandaag = new Date().toISOString().slice(0, 10);
-    const def = TR.taakDocument(g, fotos, { vandaag, weggelaten });
-    const pdf = await pdfBuffer(def);
+    let pdf;
+    let fotoFout = '';
+    try {
+      pdf = await pdfBuffer(TR.taakDocument(g, fotos, { vandaag, weggelaten, onleesbaar }));
+    } catch (e) {
+      if (!fotos.size) throw e;
+      // Meestal een foto die pdfmake niet kan lezen: dan het rapport zonder foto's, met de reden erin.
+      fotoFout = String(e?.message ?? e).slice(0, 300);
+      console.error('taak-pdf: opnieuw zonder foto\'s:', fotoFout);
+      pdf = await pdfBuffer(TR.taakDocument(g, new Map(), { vandaag, fotoFout }));
+    }
     const naam = TR.taakBestandsnaam(g, vandaag);
     return new Response(pdf, {
       headers: { ...CORS, 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${naam}"`, 'Cache-Control': 'no-store',
-        'X-Taak-Status': String(g.taak?.status ?? ''), 'X-Fotos': `${fotos.size}`, 'X-Fotos-Weggelaten': `${weggelaten}` },
+        'X-Taak-Status': String(g.taak?.status ?? ''), 'X-Fotos': `${fotos.size}`, 'X-Fotos-Weggelaten': `${weggelaten}`, 'X-Fotos-Onleesbaar': `${onleesbaar}`,
+        ...(fotoFout ? { 'X-Fotos-Fout': encodeURIComponent(fotoFout) } : {}) },
     });
   } catch (e) {
     console.error('taak-pdf:', e);

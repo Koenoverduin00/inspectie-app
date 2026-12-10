@@ -81,6 +81,8 @@ def taak_pdf(taak, map_):
                     time.sleep(1)
                     continue
                 m = re.search(r'filename="([^"]+)"', antwoord.headers.get("Content-Disposition") or "")
+                if antwoord.headers.get("X-Fotos-Fout"):
+                    print(f"    LET OP: zonder foto's, want: {urllib.parse.unquote(antwoord.headers['X-Fotos-Fout'])}")
                 break
         except urllib.error.HTTPError as fout:
             tekst = fout.read().decode("utf-8", "replace")[:300]

@@ -218,6 +218,8 @@ def taak_pdf(cfg, sleutel_taak, map_, fotos=True):
             with urllib.request.urlopen(urllib.request.Request(verzoek.full_url, headers=dict(verzoek.header_items())), timeout=150) as antwoord:
                 inhoud = antwoord.read()
                 kop = antwoord.headers.get("Content-Disposition") or ""
+                if antwoord.headers.get("X-Fotos-Fout"):
+                    print(f"  LET OP {sleutel_taak}: zonder foto's, want: {urllib.parse.unquote(antwoord.headers['X-Fotos-Fout'])}")
                 if antwoord.status == 202:  # foto's worden nog verkleind: opnieuw vragen
                     time.sleep(1)
                     continue

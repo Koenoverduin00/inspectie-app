@@ -2430,6 +2430,10 @@ curl -o taak.pdf -H "x-api-key: $BOB_API_SLEUTEL" \
   (ca. 0,2 s). Bij een betaald abonnement met beeldbewerking in Storage verkleint Supabase de foto's zelf.
   `&direct=ja`: niet wachten (wat nog niet verkleind is gaat mee in de grootte van de app). Boven 12 MB aan foto's
   worden de rest weggelaten, met een melding in de PDF.
+- **Beschadigde foto's:** een foto die pdfmake niet kan lezen (beschadigd of onvolledig opgeslagen) liet het maken van de
+  PDF zonder foutmelding stoppen. Nu wordt elke foto vooraf gecontroleerd; een onleesbare foto wordt overgeslagen en in
+  de PDF genoemd (kop `X-Fotos-Onleesbaar`). Gaat het opmaken tóch mis, dan komt het rapport zonder foto's met de reden
+  erin (kop `X-Fotos-Fout`, ook in de logs van de functie).
 - **Rechten:** de functie vraagt de gegevens op met `api_taak` en de meegestuurde API-sleutel; de database controleert
   bedrijf, toegestane projecten en *alleen goedgekeurd*. Alleen foto's van die registraties, en alleen uit de map van het
   project, worden uit de afgeschermde fotomap gelezen, met de service-sleutel die Supabase alleen binnen de functie
