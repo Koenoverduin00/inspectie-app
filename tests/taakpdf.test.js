@@ -28,10 +28,14 @@ test('taakDocument: taakblad, dan elke registratie op een nieuwe pagina; foto\'s
   const fotos = new Map(['a', 'b', 'c', 'hs'].map((id) => [id, `data:image/jpeg;base64,${id}`]));
   const def = TR.taakDocument(g, fotos, { vandaag: '2026-12-10' });
   const json = JSON.stringify(def.content);
-  assert.equal(def.content.filter((c) => c.pageBreak === 'before').length, 2);
+  // Eén doorlopend rapport: per registratie een kop met alleen wat bij die registratie hoort.
+  assert.equal(def.content.filter((c) => c.pageBreak === 'before').length, 0);
   assert.match(json, /Taakrapport/);
-  assert.match(json, /Werkregistratie/);
-  assert.match(json, /Inspectierapport/);
+  assert.match(json, /Registratie 1 · Werk/);
+  assert.match(json, /Registratie 2 · NEN 2767/);
+  assert.doesNotMatch(json, /Werkregistratie|Inspectierapport/);
+  assert.equal((json.match(/"text":"Object"/g) ?? []).length, 1, 'object alleen op het taakrapport');
+  assert.doesNotMatch(json, /"text":"Werkpakket","style":"label"\}.*"text":"Werkpakket","style":"label"/);
   assert.match(json, /PO-1/);
   assert.equal(Object.keys(def.images).length, 5); // 4 foto's + logo
   assert.equal(def.images.logo, 'data:image/png;base64,AAAA');

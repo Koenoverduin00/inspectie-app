@@ -2408,9 +2408,13 @@ curl -X POST "$BOB_SUPABASE_URL/rest/v1/rpc/api_werkzaamheden" -H "apikey: $BOB_
 # volgende deel: p_sinds = sync_tijd en p_na_id = id van de laatste regel; minder dan 1000 regels = klaar
 ```
 
-**Taakrapport als PDF (Edge Function `taak-pdf`, update 021):** per taak (ronde × object) één PDF met de uitkomst,
-de overslaanreden en daarna elke registratie die de uitkomst bepaalt (werkregistratie of inspectierapport), in de
-rapportopmaak van het project (logo, kleur, blokken, handtekeningvakken) en met de foto's.
+**Taakrapport als PDF (Edge Function `taak-pdf`, update 021):** per taak (ronde × object) één doorlopend rapport. Wat
+voor de taak gelijk blijft staat één keer bovenaan: werkpakket en ronde, de uitkomst (status, wie, wanneer,
+beoordeling), de overslaanreden, het object en de locatie (kaartjes). Daarna per registratie die de uitkomst bepaalt
+alleen wat bij die registratie hoort: een kop (*Registratie · Ja/nee formulier*, datum, door wie, status en het
+oordeel; bij meer registraties genummerd, met hun beoordeling en een overzichtstabel op het taakrapport) en de inhoud
+(bevindingen, omschrijving, extra velden, foto's), in de rapportopmaak van het project (logo, kleur, blokken).
+Object, locatie, werkpakket, project en datum/uitvoerder staan niet nog eens bij de registratie.
 
 ```bash
 curl -o taak.pdf -H "x-api-key: $BOB_API_SLEUTEL" \

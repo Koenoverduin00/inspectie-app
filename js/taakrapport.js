@@ -360,12 +360,13 @@ function taakblad(g, kaarten) {
       ['Beoordeling', BEOORDELING[t.beoordeling] ?? t.beoordeling], ['Beoordeeld door', t.beoordeeld_door], ['Beoordeeld op', t.beoordeeld_op ? datumNL(t.beoordeeld_op) : ''],
       ['Opmerking beoordeling', t.beoordeling_opmerking], ['Aantal gebreken', t.aantal_gebreken], ['Laatst gewijzigd', datumTijdNL(t.laatst_gewijzigd)]]) },
     ...(ov ? [{ titel: 'Overgeslagen', velden: metWaarde([['Reden', ov.reden], ['Juiste activiteit', ov.juisteActiviteit], ['Toelichting', ov.toelichting], ['Door', ov.door], ['Datum', ov.op ? datumNL(ov.op) : '']]) }] : []),
-    regs.length
+    // Het overzicht alleen bij meer registraties; één registratie staat direct hieronder.
+    regs.length > 1
       ? { titel: `Registraties (${regs.length})`, tabel: { kolommen: ['#', 'Soort', 'Datum', 'Door', 'Beoordeling'],
         rijen: regs.map((r, n) => [String(n + 1), r.bron === 'werk' ? `Werk${r.gereed === false ? ' (deels)' : ''}${r.soort ? ` · ${r.soort}` : ''}` : (r.bvc ? 'BVC' : r.stowa ? 'Waterkering' : r.soort || 'Inspectie'),
           `${datumNL(r.datum)}${r.eindDatum && r.eindDatum !== r.datum ? ` – ${datumNL(r.eindDatum)}` : ''}`, r.uitvoerder || r.inspecteur || '', BEOORDELING[r.beoordeling?.status ?? 'goedgekeurd']]) } }
-      : { titel: 'Registraties', tekst: 'Bij deze taak horen (nog) geen registraties.' },
-  ];
+      : regs.length ? null : { titel: 'Registraties', tekst: 'Bij deze taak horen (nog) geen registraties.' },
+  ].filter(Boolean);
   return {
     soort: 'taak', titel: 'Taakrapport',
     ondertitel: [g.object ? `${g.object.code ?? ''} ${g.object.naam ?? ''}`.trim() : t.object_code, pakketTekst(g)].filter(Boolean).join(' · '),
@@ -396,6 +397,32 @@ export function taakBestandsnaam(g, vandaag = '') {
   });
 }
 
+// Blokken en velden die al op het taakrapport staan of niet in een rapport uit de API horen.
+const REGISTRATIE_WEG = new Set(['systeem', 'object', 'locatie', 'samenvatting', 'beoordeling']);
+const REGISTRATIE_VELD_WEG = new Set(['Datum', 'Startdatum', 'Einddatum', 'Soort', 'Soort werk', 'Inspecteur', 'Controleur', 'Uitvoerder', 'Werkpakket', 'Status']);
+
+/** Kop van één registratie: "Registratie 2 · NEN 2767" met datum, uitvoerder, status en beoordeling, en het oordeel als label. */
+function registratieKop(g, r, d, nummer, kleur) {
+  // Bij één registratie staat de beoordeling al bij de uitkomst van de taak.
+  const soort = r.bron === 'werk' ? `Werk${r.soort ? ` · ${r.soort}` : ''}` : r.bvc ? 'Boomveiligheidscontrole' : r.stowa ? 'Inspectie waterkering' : r.soort || 'Inspectie';
+  const datum = `${datumNL(r.datum)}${r.eindDatum && r.eindDatum !== r.datum ? ` – ${datumNL(r.eindDatum)}` : ''}`;
+  const beoordeling = nummer && d.beoordeling ? `${d.beoordeling.status}${d.beoordeling.door ? ` door ${d.beoordeling.door}` : ''}${d.beoordeling.op ? ` op ${d.beoordeling.op}` : ''}` : '';
+  const regel = [datum, r.uitvoerder || r.inspecteur, d.status, beoordeling].filter(Boolean).join('  ·  ');
+  return {
+    stack: [
+      { columns: [
+        { width: '*', text: `${nummer ? `Registratie ${nummer}` : 'Registratie'} · ${soort}`, fontSize: 13, bold: true, color: kleur },
+        ...(d.oordeel ? [{ width: 'auto', stack: [{ text: d.oordeel.titel || 'Oordeel', fontSize: 7.5, color: '#5b6875', alignment: 'right' },
+          { table: { body: [[{ text: d.oordeel.label, color: '#ffffff', fillColor: d.oordeel.kleur, bold: true, fontSize: 8.5, margin: [4, 1, 4, 1] }]] }, layout: 'noBorders' }] }] : []),
+      ] },
+      { text: regel, fontSize: 9, color: '#5b6875', margin: [0, 2, 0, 0] },
+      ...(d.beoordeling?.reden ? [{ text: `Toelichting beoordeling: ${d.beoordeling.reden}`, fontSize: 9, color: '#5b6875', margin: [0, 1, 0, 0] }] : []),
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 1, lineColor: kleur }], margin: [0, 4, 0, 0] },
+    ],
+    margin: [0, 22, 0, 0],
+  };
+}
+
 /**
  * pdfmake-definitie van het taakrapport.
  * @param g      antwoord van api_taak
@@ -422,17 +449,23 @@ export function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 
   if (onleesbaar > 0) blad.inhoud.push({ titel: "Foto's", tekst: `${onleesbaar} foto('s) konden niet worden gelezen (beschadigd of onvolledig opgeslagen) en staan niet in dit rapport.` });
   if (weggelaten > 0) blad.inhoud.push({ titel: "Foto's", tekst: `${weggelaten} foto('s) zijn niet in dit rapport opgenomen, omdat het bestand anders te groot wordt. Ze staan in de app.` });
   const def = RP.documentDefinitie(blad, TAAK_SJABLOON(algemeen), { vandaag, datumNL });
-  for (const r of g.registraties ?? []) {
+  // Per registratie alleen wat bij die registratie hoort: een kop (soort, datum, door wie, oordeel en beoordeling) en de
+  // inhoud. Object, locatie, werkpakket en project staan al op het taakrapport; geen id's en geen lege
+  // handtekeningvakken (een PDF uit de API wordt niet ondertekend). Een in de app gezette handtekening blijft staan.
+  const regs = g.registraties ?? [];
+  const kleur = /^#[\da-f]{6}$/i.test(algemeen.kleur) ? algemeen.kleur : RP.ALGEMEEN_STANDAARD.kleur;
+  regs.forEach((r, n) => {
     const d = r.bron === 'werk' ? werkGegevens(g, r, foto, kaarten) : inspectieGegevens(g, r, foto, kaarten);
     const sj = RP.sjabloon(g.project?.rapporten, d.soort);
-    // Geen id's en geen lege handtekeningvakken (een PDF uit de API wordt niet ondertekend). Een handtekening die in de
-    // app is gezet (handtekeningveld) blijft staan: dat is een vastgelegd gegeven.
-    sj.blokken = sj.blokken.filter((b) => b.id !== 'systeem').map((b) => (b.id === 'handtekening' ? { ...b, opties: { ...b.opties, vakken: '' } } : b));
-    d.titel = sj.titel;
-    const deel = RP.documentDefinitie(d, { ...sj, algemeen }, { vandaag, datumNL });
-    deel.content[0] = { ...deel.content[0], pageBreak: 'before' };
-    def.content.push(...deel.content);
-  }
+    sj.blokken = sj.blokken.filter((b) => !REGISTRATIE_WEG.has(b.id)).map((b) => (b.id === 'handtekening' ? { ...b, opties: { ...b.opties, vakken: '' } } : b));
+    d.registratie = (d.registratie ?? []).filter(([k]) => !REGISTRATIE_VELD_WEG.has(k));
+    d.omschrijving = (d.omschrijving ?? []).filter((x) => x.tekst && x.tekst !== '–');
+    if (!/NEN 2767/.test(d.voetnoot ?? '')) d.voetnoot = ''; // het formulier staat al bij de taak (Soort werk)
+    const deel = RP.documentDefinitie(d, { ...sj, titel: '', algemeen }, { vandaag, datumNL }).content.slice(2); // zonder titelblok en lijn
+    const kop = registratieKop(g, r, d, regs.length > 1 ? n + 1 : 0, kleur);
+    // De kop blijft bij het eerste onderdeel (niet los onderaan een pagina).
+    def.content.push(deel.length ? { stack: [kop, deel[0]], unbreakable: true } : kop, ...deel.slice(1));
+  });
   def.images = images;
   def.info = { ...def.info, title: `Taakrapport ${blad.meta.kenmerk}`.trim(), subject: [g.taak?.werkpakket_naam, g.ronde?.naam, g.object?.code].filter(Boolean).join(' · '),
     keywords: [g.project?.naam, g.taak?.werkpakket_code, g.taak?.referentie, g.object?.code, g.taak?.status].filter(Boolean).join(', ') };
