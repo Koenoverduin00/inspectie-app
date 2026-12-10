@@ -46,9 +46,17 @@ test('kaartjes: PDOK-verzoeken rond het object en de bevindingen, vormen en genu
   const verzoeken = TR.kaartVerzoeken(metPlek);
   assert.deepEqual(verzoeken.map((v) => v.id), ['detail', 'overzicht']);
   assert.match(verzoeken[0].url, /^https:\/\/service\.pdok\.nl\/hwh\/luchtfotorgb\/wms.*CRS=EPSG:28992&BBOX=[\d.]+,[\d.]+,[\d.]+,[\d.]+&WIDTH=640&HEIGHT=400&FORMAT=image\/jpeg$/);
-  assert.match(verzoeken[1].url, /top10nl/);
+  // Overzicht: grijze BRT-tegels die samen precies het beeld van 640 × 400 pixels bedekken.
+  const ov = verzoeken[1];
+  assert.ok(ov.tegels.length >= 4 && ov.tegels.length <= 12);
+  assert.ok(ov.tegels.every((t) => /achtergrondkaart\/wmts\/v2_0\/grijs\/EPSG:28992\/\d\d\/\d+\/\d+\.png$/.test(t.url)));
+  assert.ok(ov.tegels.every((t) => t.x > -256 && t.x < 640 && t.y > -256 && t.y < 400));
+  assert.ok(ov.tegels.some((t) => t.x <= 0 && t.y <= 0) && ov.tegels.some((t) => t.x + 256 >= 640 && t.y + 256 >= 400));
   const gebied = TR.kaartGebied(metPlek);
   assert.ok(gebied.detail[2] - gebied.detail[0] >= 80 && gebied.overzicht[2] - gebied.overzicht[0] >= 1500);
+  // Op het pixelraster van het tegelniveau: 640 pixels × resolutie = breedte.
+  const res = 3440.64 / 2 ** gebied.tegels.z;
+  assert.ok(Math.abs((gebied.overzicht[2] - gebied.overzicht[0]) - 640 * res) < 0.01);
   assert.ok(Math.abs((gebied.detail[2] - gebied.detail[0]) / (gebied.detail[3] - gebied.detail[1]) - 1.6) < 0.01);
   assert.equal(TR.kaartGebied({ ...g, object: { id: 'o1' }, registraties: [] }), null);
   const kaarten = new Map([['detail', 'data:image/jpeg;base64,D'], ['overzicht', 'data:image/jpeg;base64,O']]);

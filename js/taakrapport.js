@@ -90,7 +90,16 @@ function objectBlok(g) {
 export const KAART = { breedte: 640, hoogte: 400 };
 const KAART_DIENST = {
   detail: { url: 'https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0', laag: 'Actueel_orthoHR', titel: 'Luchtfoto', bron: 'Luchtfoto PDOK / Beeldmateriaal Nederland' },
-  overzicht: { url: 'https://service.pdok.nl/brt/top10nl/wms/v1_0', laag: 'top10nl', titel: 'Omgeving', bron: 'Kaart PDOK / Kadaster BRT' },
+  // BRT-achtergrondkaart in grijs: rustig, met straatnamen. Alleen als tegels (WMTS, PNG) te krijgen; de functie plakt
+  // ze aan elkaar tot één beeld. Tegelschema EPSG:28992 van PDOK: oorsprong linksboven, niveau 0 = 3440,64 m per pixel.
+  overzicht: { tegels: 'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:28992/{z}/{x}/{y}.png', titel: 'Omgeving', bron: 'Kaart PDOK / Kadaster BRT' },
+};
+const TEGEL = { grootte: 256, x0: -285401.92, y0: 903401.92, resolutie0: 3440.64, maxNiveau: 14 };
+/** Grofste tegelniveau waarop het beeld minstens `breedte` meter beslaat (resolutie in m per pixel). */
+const tegelNiveau = (breedte) => {
+  let z = TEGEL.maxNiveau;
+  while (z > 0 && KAART.breedte * (TEGEL.resolutie0 / 2 ** z) < breedte) z -= 1;
+  return { z, res: TEGEL.resolutie0 / 2 ** z };
 };
 const KLEUR_OBJECT = '#ffd400';
 const KLEUR_BEVINDING = '#e5262b';
@@ -142,16 +151,31 @@ export function kaartGebied(g) {
   const b = Math.max(80, (x1 - x0) * 1.4, (y1 - y0) * 1.4 * r);
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
-  return { detail: kader(cx, cy, b), overzicht: kader(cx, cy, Math.max(1500, b * 4)) };
+  // Overzicht: precies op het pixelraster van een tegelniveau (ca. 2 km breed), zodat de tegels niet geschaald hoeven.
+  const { z, res } = tegelNiveau(Math.max(1500, b * 4));
+  const px = Math.round((cx - TEGEL.x0) / res - KAART.breedte / 2);
+  const py = Math.round((TEGEL.y0 - cy) / res - KAART.hoogte / 2);
+  const overzicht = [TEGEL.x0 + px * res, TEGEL.y0 - (py + KAART.hoogte) * res, TEGEL.x0 + (px + KAART.breedte) * res, TEGEL.y0 - py * res].map((v) => Math.round(v * 1000) / 1000);
+  return { detail: kader(cx, cy, b), overzicht, tegels: { z, px, py } };
 }
 
-/** WMS-verzoeken voor de kaartjes (de functie haalt ze op; het rapport blijft puur). */
+/** Wat de functie moet ophalen: de luchtfoto als één WMS-beeld, het overzicht als tegels met hun plek in het beeld (pixels). */
 export function kaartVerzoeken(g) {
   const gebied = kaartGebied(g);
   if (!gebied) return [];
-  return Object.entries(KAART_DIENST).map(([id, d]) => ({
-    id, url: `${d.url}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${d.laag}&STYLES=&CRS=EPSG:28992&BBOX=${gebied[id].join(',')}&WIDTH=${KAART.breedte}&HEIGHT=${KAART.hoogte}&FORMAT=image/jpeg`,
-  }));
+  const d = KAART_DIENST.detail;
+  const { z, px, py } = gebied.tegels;
+  const G = TEGEL.grootte;
+  const tegels = [];
+  for (let ty = Math.floor(py / G); ty * G < py + KAART.hoogte; ty++) {
+    for (let tx = Math.floor(px / G); tx * G < px + KAART.breedte; tx++) {
+      tegels.push({ url: KAART_DIENST.overzicht.tegels.replace('{z}', String(z).padStart(2, '0')).replace('{x}', tx).replace('{y}', ty), x: tx * G - px, y: ty * G - py });
+    }
+  }
+  return [
+    { id: 'detail', url: `${d.url}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${d.laag}&STYLES=&CRS=EPSG:28992&BBOX=${gebied.detail.join(',')}&WIDTH=${KAART.breedte}&HEIGHT=${KAART.hoogte}&FORMAT=image/jpeg` },
+    { id: 'overzicht', tegels, breedte: KAART.breedte, hoogte: KAART.hoogte },
+  ];
 }
 
 /** Locatieblok voor rapport.js: de kaartjes (vormen als fracties 0–1 van het beeld) en de omschrijving, geen coördinaten. */

@@ -185,17 +185,92 @@ async function fotosVoor(g, verzoeken, { alles = false } = {}) {
   return { fotos: uit, nog, weggelaten, onleesbaar };
 }
 
-/** Kaartjes van PDOK (luchtfoto en topografische kaart, JPEG, ca. 30–80 kB). Lukt het niet binnen 6 s, dan geen kaart. */
+/** PNG lezen (8 bits per kanaal, niet-interlaced; grijs, RGB, palet, met of zonder alfa) naar RGBA. Uitpakken doet Deno zelf. */
+export async function leesPng(b) {
+  if (!isPng(b)) throw new Error('geen PNG');
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let i = 8;
+  let breedte = 0; let hoogte = 0; let diepte = 0; let soort = 0; let interlace = 0;
+  let palet = null; let alfa = null;
+  const idat = [];
+  while (i + 8 <= b.length) {
+    const n = dv.getUint32(i);
+    const type = String.fromCharCode(...b.subarray(i + 4, i + 8));
+    const data = b.subarray(i + 8, i + 8 + n);
+    if (type === 'IHDR') { breedte = dv.getUint32(i + 8); hoogte = dv.getUint32(i + 12); diepte = data[8]; soort = data[9]; interlace = data[12]; }
+    else if (type === 'PLTE') palet = data;
+    else if (type === 'tRNS') alfa = data;
+    else if (type === 'IDAT') idat.push(data);
+    else if (type === 'IEND') break;
+    i += 12 + n;
+  }
+  if (diepte !== 8 || interlace) throw new Error(`PNG-variant niet ondersteund (diepte ${diepte}, interlace ${interlace})`);
+  const kanalen = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[soort];
+  if (!kanalen) throw new Error(`PNG-kleursoort ${soort} niet ondersteund`);
+  const ruw = new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  const rij = breedte * kanalen;
+  const pix = new Uint8Array(rij * hoogte);
+  for (let y = 0; y < hoogte; y++) {
+    const f = ruw[y * (rij + 1)];
+    const bron = y * (rij + 1) + 1;
+    const doel = y * rij;
+    for (let x = 0; x < rij; x++) {
+      const a = x >= kanalen ? pix[doel + x - kanalen] : 0;
+      const up = y ? pix[doel - rij + x] : 0;
+      const c = x >= kanalen && y ? pix[doel - rij + x - kanalen] : 0;
+      let v = ruw[bron + x];
+      if (f === 1) v += a;
+      else if (f === 2) v += up;
+      else if (f === 3) v += (a + up) >> 1;
+      else if (f === 4) { const p = a + up - c; const pa = Math.abs(p - a); const pb = Math.abs(p - up); const pc = Math.abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? up : c; }
+      pix[doel + x] = v;
+    }
+  }
+  const rgba = new Uint8Array(breedte * hoogte * 4);
+  for (let p = 0, q = 0; p < breedte * hoogte; p++, q += 4) {
+    if (soort === 6) { rgba.set(pix.subarray(p * 4, p * 4 + 4), q); continue; }
+    if (soort === 2) { rgba[q] = pix[p * 3]; rgba[q + 1] = pix[p * 3 + 1]; rgba[q + 2] = pix[p * 3 + 2]; rgba[q + 3] = 255; continue; }
+    if (soort === 3) { const k = pix[p]; rgba[q] = palet[k * 3]; rgba[q + 1] = palet[k * 3 + 1]; rgba[q + 2] = palet[k * 3 + 2]; rgba[q + 3] = alfa && k < alfa.length ? alfa[k] : 255; continue; }
+    const g = pix[p * kanalen];
+    rgba[q] = g; rgba[q + 1] = g; rgba[q + 2] = g; rgba[q + 3] = soort === 4 ? pix[p * 2 + 1] : 255;
+  }
+  return { breedte, hoogte, rgba };
+}
+
+/** Tegels op een witte ondergrond tot één JPEG-beeld. */
+export async function plakTegels({ tegels, breedte, hoogte }, haal) {
+  const uit = new Uint8Array(breedte * hoogte * 4).fill(255);
+  const beelden = await Promise.all(tegels.map(async (t) => ({ t, png: await leesPng(await haal(t.url)) })));
+  for (const { t, png } of beelden) {
+    for (let y = Math.max(0, -t.y); y < png.hoogte && t.y + y < hoogte; y++) {
+      for (let x = Math.max(0, -t.x); x < png.breedte && t.x + x < breedte; x++) {
+        const p = (y * png.breedte + x) * 4;
+        const q = ((t.y + y) * breedte + t.x + x) * 4;
+        const a = png.rgba[p + 3] / 255;
+        uit[q] = png.rgba[p] * a + 255 * (1 - a); uit[q + 1] = png.rgba[p + 1] * a + 255 * (1 - a); uit[q + 2] = png.rgba[p + 2] * a + 255 * (1 - a);
+      }
+    }
+  }
+  return jpeg.encode({ data: uit, width: breedte, height: hoogte }, 80).data;
+}
+
+/** Kaartjes van PDOK: luchtfoto (één WMS-beeld) en de grijze BRT-kaart (tegels). Lukt het niet binnen 6 s, dan geen kaart. */
 async function kaartenVoor(g) {
   const uit = new Map();
   if (/^(nee|0|false|uit)$/i.test(Deno.env.get('TAAK_PDF_KAART') ?? 'ja')) return uit;
-  await Promise.all(TR.kaartVerzoeken(g).map(async ({ id, url }) => {
+  const signaal = AbortSignal.timeout(6000);
+  const haal = async (url) => {
+    const res = await fetch(url, { signal: signaal });
+    const b = new Uint8Array(await res.arrayBuffer());
+    if (!res.ok) throw new Error(`${res.status} bij ${url}`);
+    return b;
+  };
+  await Promise.all(TR.kaartVerzoeken(g).map(async (v) => {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
-      const b = new Uint8Array(await res.arrayBuffer());
-      if (res.ok && isJpeg(b) && leesbaar(b)) uit.set(id, `data:image/jpeg;base64,${base64(b)}`);
-      else console.error(`taak-pdf: kaart ${id} niet geladen (${res.status})`);
-    } catch (e) { console.error(`taak-pdf: kaart ${id} niet geladen:`, String(e?.message ?? e)); }
+      const b = v.tegels ? await plakTegels(v, haal) : await haal(v.url);
+      if (isJpeg(b) && leesbaar(b)) uit.set(v.id, `data:image/jpeg;base64,${base64(b)}`);
+      else console.error(`taak-pdf: kaart ${v.id} is geen bruikbaar beeld`);
+    } catch (e) { console.error(`taak-pdf: kaart ${v.id} niet geladen:`, String(e?.message ?? e)); }
   }));
   return uit;
 }

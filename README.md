@@ -2432,8 +2432,9 @@ curl -o taak.pdf -H "x-api-key: $BOB_API_SLEUTEL" \
   worden de rest weggelaten, met een melding in de PDF.
 - **Locatie als kaartje, geen coördinaten:** onder *Locatie* staan twee kaartjes van PDOK: een luchtfoto
   (Beeldmateriaal Nederland, minstens ca. 80 m breed) met het object in geel (punt, lijn of vlak) en de bevindingen met
-  een eigen plek als genummerde rode punten, en een topografische kaart (BRT TOP10NL, ca. 1,5 km) met een rood kader
-  om het gebied van de luchtfoto. Bij een bevinding staat *Plaats: punt 2 op de kaart* (bij meer registraties met
+  een eigen plek als genummerde rode punten, en de grijze BRT-achtergrondkaart (rustig, met straatnamen, ca. 2 km)
+  met een rood kader om het gebied van de luchtfoto. Die kaart is er bij PDOK alleen als tegels (PNG); de functie
+  plakt ze aan elkaar tot één JPEG (ca. 60 ms rekentijd). Bij een bevinding staat *Plaats: punt 2 op de kaart* (bij meer registraties met
   plekken: `1.2` = registratie 1, bevinding 2). Lukt het ophalen niet binnen 6 s, dan staat er *De kaart kon nu niet
   worden geladen* en de link *Bekijk op de kaart*. Kop `X-Kaarten`: aantal opgenomen kaartjes. Zet
   `TAAK_PDF_KAART=nee` als secret om de kaartjes uit te zetten. De kaartjes maken de PDF ca. 80 kB groter.
