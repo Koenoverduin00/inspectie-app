@@ -2436,7 +2436,7 @@ curl -o taak.pdf -H "x-api-key: $BOB_API_SLEUTEL" \
   van het beeld (een sloot van 2 km: ca. 3 km breed; een vlak van 10 m: 30 m breed), met een ondergrens van 30 m (de
   luchtfoto heeft ca. 8 cm per pixel) en 50 m bij één los punt. Het gebied is altijd precies 8:5, want anders geeft de
   WMS van PDOK een wit beeld. Rechts staat de grijze BRT-achtergrondkaart (rustig, met straatnamen, ca. 2 km)
-  met een rood kader om het gebied van de luchtfoto. Die kaart is er bij PDOK alleen als tegels (PNG); de functie
+  met een rood punt op de plek van het object. Die kaart is er bij PDOK alleen als tegels (PNG); de functie
   plakt ze aan elkaar tot één JPEG (ca. 60 ms rekentijd). Bij een bevinding staat *Plaats: punt 2 op de kaart* (bij meer registraties met
   plekken: `1.2` = registratie 1, bevinding 2). Lukt het ophalen niet binnen 6 s, dan staat er *De kaart kon nu niet
   worden geladen* en de link *Bekijk op de kaart*. Kop `X-Kaarten`: aantal opgenomen kaartjes. Zet

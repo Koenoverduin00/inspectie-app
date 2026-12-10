@@ -207,8 +207,7 @@ function locatieBlok(g, kaarten, registratie = null) {
     const vormen = id === 'detail'
       ? [...vormenRd(o?.geometrie).map((v) => ({ soort: v.soort, punten: v.punten.map(f), kleur: KLEUR_OBJECT })),
         ...bevindingPunten(g).filter((b) => !registratie || b.registratie === registratie).map((b) => ({ soort: 'punt', punten: [f(b.punt)], kleur: KLEUR_BEVINDING, label: b.label }))]
-      : [{ soort: 'kader', punten: [f([gebied.detail[0], gebied.detail[3]]), f([gebied.detail[2], gebied.detail[1]])], kleur: KLEUR_BEVINDING },
-        ...(c ? [{ soort: 'punt', punten: [f(rdVan(c))], kleur: KLEUR_BEVINDING }] : [])];
+      : (c ? [{ soort: 'punt', punten: [f(rdVan(c))], kleur: KLEUR_BEVINDING }] : []); // overzicht: alleen een punt
     const breedte = k[2] - k[0];
     beelden.push({ data: `kaart-${id}`, verhouding: KAART.breedte / KAART.hoogte, vormen,
       onderschrift: `${KAART_DIENST[id].titel} · ca. ${breedte >= 1000 ? `${String(Math.round(breedte / 100) / 10).replace('.', ',')} km` : `${Math.round(breedte)} m`} breed · ${KAART_DIENST[id].bron}` });

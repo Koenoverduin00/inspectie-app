@@ -70,6 +70,7 @@ test('kaartjes: PDOK-verzoeken rond het object en de bevindingen, vormen en genu
   assert.match(json, /"image":"kaart-detail"/);
   assert.match(json, /"image":"kaart-overzicht"/);
   assert.match(json, /"type":"ellipse"/);
+  assert.doesNotMatch(json, /"type":"rect"/); // geen kader om het gebied van de luchtfoto
   assert.match(json, /"relativePosition"/);
   assert.match(json, /Luchtfoto · ca\. \d+ m breed/);
   assert.match(json, /punt 1 op de kaart/);
