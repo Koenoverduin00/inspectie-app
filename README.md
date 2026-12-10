@@ -2441,6 +2441,8 @@ curl -o taak.pdf -H "x-api-key: $BOB_API_SLEUTEL" \
   plekken: `1.2` = registratie 1, bevinding 2). Lukt het ophalen niet binnen 6 s, dan staat er *De kaart kon nu niet
   worden geladen* en de link *Bekijk op de kaart*. Kop `X-Kaarten`: aantal opgenomen kaartjes. Zet
   `TAAK_PDF_KAART=nee` als secret om de kaartjes uit te zetten. De kaartjes maken de PDF ca. 80 kB groter.
+- **Geen ondertekening:** de lege handtekeningvakken (Inspecteur, Opdrachtgever, …) staan niet in de PDF: een rapport
+  uit de API wordt niet ondertekend. Een handtekening die in de app is gezet (handtekeningveld) staat er wel in.
 - **Geen gegevens voor systemen:** id's (taak, project, werkpakket, ronde, object, registraties) staan niet in de PDF,
   ook niet als het rapportsjabloon van het project ze aan heeft; ze zijn er via de API (`api_taken`, `api_taak`).
 - **Bevinding zonder details:** een bevinding zonder urgentie, maatregel en plaats (bijv. bij een ja/nee-formulier) gaf

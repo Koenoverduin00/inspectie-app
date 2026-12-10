@@ -39,6 +39,9 @@ test('taakDocument: taakblad, dan elke registratie op een nieuwe pagina; foto\'s
   // Geen coördinaten en geen 'Gegevens voor systemen' (id's) in het rapport; zonder kaartbeeld een korte melding.
   assert.doesNotMatch(json, /WGS84|RD \(EPSG|Gegevens voor systemen|Registratie-id/);
   assert.match(json, /De kaart kon nu niet worden geladen/);
+  // Geen lege handtekeningvakken; de in de app gezette handtekening (veld 'Handtekening') wel.
+  assert.doesNotMatch(json, /Naam en datum|"Opdrachtgever"/);
+  assert.match(json, /Getekend door J/);
 });
 
 test('kaartjes: PDOK-verzoeken rond het object en de bevindingen, vormen en genummerde bevinding op de kaart', () => {

@@ -425,7 +425,9 @@ export function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 
   for (const r of g.registraties ?? []) {
     const d = r.bron === 'werk' ? werkGegevens(g, r, foto, kaarten) : inspectieGegevens(g, r, foto, kaarten);
     const sj = RP.sjabloon(g.project?.rapporten, d.soort);
-    sj.blokken = sj.blokken.filter((b) => b.id !== 'systeem');
+    // Geen id's en geen lege handtekeningvakken (een PDF uit de API wordt niet ondertekend). Een handtekening die in de
+    // app is gezet (handtekeningveld) blijft staan: dat is een vastgelegd gegeven.
+    sj.blokken = sj.blokken.filter((b) => b.id !== 'systeem').map((b) => (b.id === 'handtekening' ? { ...b, opties: { ...b.opties, vakken: '' } } : b));
     d.titel = sj.titel;
     const deel = RP.documentDefinitie(d, { ...sj, algemeen }, { vandaag, datumNL });
     deel.content[0] = { ...deel.content[0], pageBreak: 'before' };
