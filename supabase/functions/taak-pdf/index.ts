@@ -2308,6 +2308,8 @@ const tegelNiveau = (breedte) => {
   while (z > 0 && KAART.breedte * (TEGEL.resolutie0 / 2 ** z) < breedte) z -= 1;
   return { z, res: TEGEL.resolutie0 / 2 ** z };
 };
+/** Kleinste breedte van de luchtfoto in meters: bij een object met afmetingen en bij één los punt. */
+const KAART_MIN = { vorm: 30, punt: 50 };
 const KLEUR_OBJECT = '#ffd400';
 const KLEUR_BEVINDING = '#e5262b';
 
@@ -2353,9 +2355,19 @@ function kaartGebied(g) {
   const ys = alle.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const r = KAART.breedte / KAART.hoogte;
-  const kader = (cx, cy, b) => [cx - b / 2, cy - b / r / 2, cx + b / 2, cy + b / r / 2].map((v) => Math.round(v * 10) / 10);
-  // Detail: het hele object en de bevindingen met wat ruimte eromheen, minstens 80 m breed.
-  const b = Math.max(80, (x1 - x0) * 1.4, (y1 - y0) * 1.4 * r);
+  // De WMS van PDOK geeft een wit beeld als breedte/hoogte van het gebied niet exact 640/400 is: de hoogte op hele
+  // decimeters en de breedte daar precies 1,6 keer van, het midden op centimeters.
+  const kader = (cx, cy, b) => {
+    const h = Math.ceil((b / r) * 10) / 10;
+    const w = h * r;
+    const mx = Math.round(cx * 100) / 100;
+    const my = Math.round(cy * 100) / 100;
+    return [mx - w / 2, my - h / 2, mx + w / 2, my + h / 2].map((v) => Math.round(v * 1000) / 1000);
+  };
+  // Detail: ingezoomd op de afmeting van de geometrie. Object en bevindingen beslaan ca. 2/3 van het beeld (in de
+  // richting waarin ze het grootst zijn). Ondergrens 30 m breed (de luchtfoto heeft ca. 8 cm per pixel; nog verder
+  // inzoomen maakt hem alleen wazig), bij een los punt 50 m zodat er genoeg omgeving te zien is.
+  const b = Math.max(alle.length > 1 || vormen.some((v) => v.soort !== 'punt') ? KAART_MIN.vorm : KAART_MIN.punt, (x1 - x0) * 1.5, (y1 - y0) * 1.5 * r);
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
   // Overzicht: precies op het pixelraster van een tegelniveau (ca. 2 km breed), zodat de tegels niet geschaald hoeven.
@@ -2632,7 +2644,7 @@ function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 0, onle
     keywords: [g.project?.naam, g.taak?.werkpakket_code, g.taak?.referentie, g.object?.code, g.taak?.status].filter(Boolean).join(', ') };
   return def;
 }
-return { FOTO_MAX, FOTO_KWALITEIT, STATUS, datumNL, fotoVerzoeken, KAART, kaartGebied, kaartVerzoeken, taakBestandsnaam, taakDocument };
+return { FOTO_MAX, FOTO_KWALITEIT, STATUS, datumNL, fotoVerzoeken, KAART, KAART_MIN, kaartGebied, kaartVerzoeken, taakBestandsnaam, taakDocument };
 })();
 
 // ---- scripts/taak-pdf/server.js ----

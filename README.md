@@ -2431,8 +2431,11 @@ curl -o taak.pdf -H "x-api-key: $BOB_API_SLEUTEL" \
   `&direct=ja`: niet wachten (wat nog niet verkleind is gaat mee in de grootte van de app). Boven 12 MB aan foto's
   worden de rest weggelaten, met een melding in de PDF.
 - **Locatie als kaartje, geen coördinaten:** onder *Locatie* staan twee kaartjes van PDOK: een luchtfoto
-  (Beeldmateriaal Nederland, minstens ca. 80 m breed) met het object in geel (punt, lijn of vlak) en de bevindingen met
-  een eigen plek als genummerde rode punten, en de grijze BRT-achtergrondkaart (rustig, met straatnamen, ca. 2 km)
+  (Beeldmateriaal Nederland) met het object in geel (punt, lijn of vlak) en de bevindingen met een eigen plek als
+  genummerde rode punten. De luchtfoto zoomt mee met de afmeting van de geometrie: object en bevindingen vullen ca. 2/3
+  van het beeld (een sloot van 2 km: ca. 3 km breed; een vlak van 10 m: 30 m breed), met een ondergrens van 30 m (de
+  luchtfoto heeft ca. 8 cm per pixel) en 50 m bij één los punt. Het gebied is altijd precies 8:5, want anders geeft de
+  WMS van PDOK een wit beeld. Rechts staat de grijze BRT-achtergrondkaart (rustig, met straatnamen, ca. 2 km)
   met een rood kader om het gebied van de luchtfoto. Die kaart is er bij PDOK alleen als tegels (PNG); de functie
   plakt ze aan elkaar tot één JPEG (ca. 60 ms rekentijd). Bij een bevinding staat *Plaats: punt 2 op de kaart* (bij meer registraties met
   plekken: `1.2` = registratie 1, bevinding 2). Lukt het ophalen niet binnen 6 s, dan staat er *De kaart kon nu niet

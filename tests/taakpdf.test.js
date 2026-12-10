@@ -53,11 +53,15 @@ test('kaartjes: PDOK-verzoeken rond het object en de bevindingen, vormen en genu
   assert.ok(ov.tegels.every((t) => t.x > -256 && t.x < 640 && t.y > -256 && t.y < 400));
   assert.ok(ov.tegels.some((t) => t.x <= 0 && t.y <= 0) && ov.tegels.some((t) => t.x + 256 >= 640 && t.y + 256 >= 400));
   const gebied = TR.kaartGebied(metPlek);
-  assert.ok(gebied.detail[2] - gebied.detail[0] >= 80 && gebied.overzicht[2] - gebied.overzicht[0] >= 1500);
+  assert.ok(gebied.detail[2] - gebied.detail[0] >= 30 && gebied.overzicht[2] - gebied.overzicht[0] >= 1500);
   // Op het pixelraster van het tegelniveau: 640 pixels × resolutie = breedte.
   const res = 3440.64 / 2 ** gebied.tegels.z;
   assert.ok(Math.abs((gebied.overzicht[2] - gebied.overzicht[0]) - 640 * res) < 0.01);
-  assert.ok(Math.abs((gebied.detail[2] - gebied.detail[0]) / (gebied.detail[3] - gebied.detail[1]) - 1.6) < 0.01);
+  // Precies 8:5, anders geeft de WMS van PDOK een wit beeld.
+  for (const m of [5, 37.3, 100, 1234.5]) {
+    const k = TR.kaartGebied({ ...g, object: { id: 'o', geometrie: { type: 'LineString', coordinates: [[5.1234, 52.1], [5.1234 + m / 68600, 52.1003]] } }, registraties: [] }).detail;
+    assert.ok(Math.abs((k[2] - k[0]) / (k[3] - k[1]) - 1.6) < 1e-6, `${m}: ${k}`);
+  }
   assert.equal(TR.kaartGebied({ ...g, object: { id: 'o1' }, registraties: [] }), null);
   const kaarten = new Map([['detail', 'data:image/jpeg;base64,D'], ['overzicht', 'data:image/jpeg;base64,O']]);
   const def = TR.taakDocument(metPlek, new Map(), { kaarten });
@@ -80,6 +84,18 @@ test('taakDocument: ontbrekende foto\'s en overgeslagen taak', () => {
   assert.match(json, /Niet bereikbaar/);
   assert.match(json, /Baggeren/);
   assert.match(json, /geen registraties/);
+});
+
+test('kaartjes: de luchtfoto zoomt mee met de afmeting van de geometrie', () => {
+  const breedte = (geometrie, registraties = []) => { const k = TR.kaartGebied({ ...g, object: { id: 'o', geometrie }, registraties }).detail; return k[2] - k[0]; };
+  const vlak = (m) => ({ type: 'Polygon', coordinates: [[[5, 52], [5 + m / 68600, 52], [5 + m / 68600, 52 + m / 111200], [5, 52 + m / 111200], [5, 52]]] });
+  assert.equal(Math.round(breedte({ type: 'Point', coordinates: [5, 52] })), TR.KAART_MIN.punt);
+  assert.equal(Math.round(breedte(vlak(5))), TR.KAART_MIN.vorm); // klein vlak: ondergrens
+  const middel = breedte(vlak(100)); // hoogte bepaalt: 100 m × 1,5 × 1,6
+  assert.ok(middel > 230 && middel < 250, String(middel));
+  const lijn = breedte({ type: 'LineString', coordinates: [[5, 52], [5 + 2000 / 68600, 52]] });
+  assert.ok(lijn > 2900 && lijn < 3100, String(lijn)); // 2 km lijn × 1,5
+  assert.ok(breedte(vlak(5), [{ id: 'i', gebreken: [{ locatie: { lat: 52, lng: 5 + 60 / 68600 } }] }]) > 85); // bevinding verderop telt mee
 });
 
 test('taakBestandsnaam', () => {
