@@ -18,6 +18,19 @@ test('NEN 2767: bouwdeel uit GIS-kolom en gebrekenlijst met ernst; planning op s
   await P.goto(`${server.url}/#/planning`);
   await P.waitForSelector('.bord-balk');
   assert.ok(await P.$('#plan-slot'), 'melding dat de planning op slot staat');
+  // Namenkolom verslepen (ook zonder Bewerken), per apparaat onthouden
+  const kolom = () => P.$eval('.bord-kop .bord-label', (e) => Math.round(e.getBoundingClientRect().width));
+  assert.equal(await kolom(), 300);
+  const greep = await (await P.$('.bord-splitser')).boundingBox();
+  await P.mouse.move(greep.x + 4, greep.y + 10); await P.mouse.down(); await P.mouse.move(greep.x + 124, greep.y + 10, { steps: 4 }); await P.mouse.up();
+  assert.equal(await kolom(), 420, 'kolom 120 px breder');
+  assert.equal(await P.$eval('.bord-rij:not(.pakketrij) .bord-label', (e) => Math.round(e.getBoundingClientRect().width)), 420, 'rijen schuiven mee');
+  await P.reload();
+  await P.waitForSelector('.bord-splitser');
+  assert.equal(await kolom(), 420, 'breedte onthouden');
+  await P.focus('.bord-splitser');
+  await P.keyboard.press('ArrowLeft');
+  assert.equal(await kolom(), 400, 'met de pijltjestoetsen');
   assert.equal(await P.$$eval('.bord-spoor.bewerkbaar', (x) => x.length), 0, 'geen sporen bewerkbaar');
   assert.equal(await P.$$eval('.bord-balk .greep', (x) => x.length), 0, 'geen grepen om te verlengen');
   const periode = async () => (await lokaal(P, 'werkpakketten')).find((p) => p.code === 'WP-DEMO-001').rondes[0];

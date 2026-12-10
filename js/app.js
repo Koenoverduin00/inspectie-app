@@ -14657,6 +14657,59 @@ async function planningVersieActie(actie, g, klaar) {
 
 // Planning bewerken: pas na "Bewerken" kun je balken slepen (voorkomt per ongeluk verschuiven). Geldt tot je de pagina verlaat.
 let planBewerken = false;
+// Breedte van de namenkolom op het planbord: per apparaat, te verslepen aan de rand (160–720 px).
+const LABEL_MIN = 160;
+const LABEL_MAX = 720;
+function labelBreedte() {
+  const w = Number(instelling.lees('planLabelBreedte', ''));
+  return w >= LABEL_MIN && w <= LABEL_MAX ? w : 0;
+}
+function koppelLabelSplitser(bord) {
+  const greep = bord?.querySelector('.bord-splitser');
+  if (!greep) return;
+  const huidig = () => parseFloat(getComputedStyle(bord).getPropertyValue('--label-breedte')) || 300;
+  const zet = (w, bewaar = true) => {
+    const b = Math.round(Math.min(LABEL_MAX, Math.max(LABEL_MIN, w)));
+    bord.style.setProperty('--label-breedte', `${b}px`);
+    if (bewaar) instelling.schrijf('planLabelBreedte', String(b));
+  };
+  greep.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const start = e.clientX;
+    const w0 = huidig();
+    greep.setPointerCapture(e.pointerId);
+    bord.classList.add('splitst');
+    const beweeg = (ev) => zet(w0 + ev.clientX - start, false);
+    const los = (ev) => {
+      zet(w0 + ev.clientX - start);
+      bord.classList.remove('splitst');
+      greep.removeEventListener('pointermove', beweeg);
+      greep.removeEventListener('pointerup', los);
+      greep.removeEventListener('pointercancel', los);
+    };
+    greep.addEventListener('pointermove', beweeg);
+    greep.addEventListener('pointerup', los);
+    greep.addEventListener('pointercancel', los);
+  });
+  // Dubbelklik: zo breed als de langste naam (binnen de grenzen); nog eens dubbelklikken: terug naar standaard.
+  greep.addEventListener('dblclick', () => {
+    const nodig = Math.max(...[...bord.querySelectorAll('.bord-label a')].map((a) => {
+      const label = a.closest('.bord-label');
+      const rest = label.getBoundingClientRect().width - a.getBoundingClientRect().width;
+      const kopie = a.cloneNode(true);
+      Object.assign(kopie.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'nowrap', width: 'auto', display: 'inline-flex', webkitLineClamp: 'unset' });
+      document.body.append(kopie);
+      const w = kopie.getBoundingClientRect().width;
+      kopie.remove();
+      return w + rest + 8;
+    }));
+    if (Math.abs(huidig() - Math.min(LABEL_MAX, nodig)) < 4) zet(300); else zet(nodig);
+  });
+  greep.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); zet(huidig() + (e.key === 'ArrowRight' ? 20 : -20)); }
+  });
+}
+
 async function planningsbord(el, { focusPakket = '' } = {}) {
   const isBeheer = magBeheren();
   let mag = planningRecht().mag;
@@ -14737,7 +14790,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
       const blAfwijkend = bl && bl.start && (bl.start !== (r.start || '') || bl.eind !== (r.eind || r.start || ''));
       const blPos = blAfwijkend ? PL.balk({ start: bl.start, eind: bl.eind || bl.start }, b) : null;
       return `<div class="bord-rij" data-pakket="${esc(p.id)}" data-ronde="${esc(r.id)}">
-        <div class="bord-label"><div class="bord-labelregel"><a href="${pakketPagina(v, false)}"><span class="bord-soort" style="background:${kleur}"></span>${letter}${r.nummer} ${esc(r.naam)}</a>${rondeNietIngepland(p, r) ? ` ${inplanLet()}` : ''}${r.opmerking ? ` <span class="bord-opm" title="${esc(r.opmerking)}">💬</span>` : ''}${r.afroep?.spoed ? ' <span class="afroeplabel spoedlabel">Spoed</span>' : ''}
+        <div class="bord-label"><div class="bord-labelregel"><a href="${pakketPagina(v, false)}" title="${esc(`${letter}${r.nummer} ${r.naam}`)}"><span class="bord-soort" style="background:${kleur}"></span>${letter}${r.nummer} ${esc(r.naam)}</a>${rondeNietIngepland(p, r) ? ` ${inplanLet()}` : ''}${r.opmerking ? ` <span class="bord-opm" title="${esc(r.opmerking)}">💬</span>` : ''}${r.afroep?.spoed ? ' <span class="afroeplabel spoedlabel">Spoed</span>' : ''}
             <span class="bord-pct ${r.status === 'afgerond' ? 'klaar' : ''}" title="${vg.gedaan.size + vg.overgeslagen.size} van ${vg.totaal} objecten">${r.status === 'afgerond' ? I.vink + ' ' : ''}${vg.percentage}%</span></div>
           <small>${r.soort === 'inspectie' ? esc(r.inspectiesoort || 'Inspectie') : esc(r.werksoort || 'Werkzaamheid')} · ${PL.duurTekst(PL.duurVan(r))}</small></div>
         <div class="bord-spoor ${beheer ? 'bewerkbaar' : ''}" style="width:${breedte}px">
@@ -14782,9 +14835,9 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
         ${buiten ? `<span class="bord-statusitem">${I.kalender} ${buiten} ronde${buiten === 1 ? '' : 's'} buiten ${esc(pb.jaar ? String(pb.jaar) : pb.eigen ? `${datumNL(pb.van)} t/m ${datumNL(pb.tot)}` : pb.label.toLowerCase())} verborgen · <button type="button" class="linkknop" data-periode-alles>alle jaren tonen</button></span>` : ''}
         <span class="bord-statusitem" id="bord-zoekmelding" hidden></span>
       </div>
-      ${pakketten.length ? `<div class="bord" style="--bord-breedte:${breedte}px">
+      ${pakketten.length ? `<div class="bord" style="--bord-breedte:${breedte}px${labelBreedte() ? `;--label-breedte:${labelBreedte()}px` : ''}">
         <div class="bord-kop">
-          <div class="bord-label kopcel">Werkpakket / ronde</div>
+          <div class="bord-label kopcel">Werkpakket / ronde<span class="bord-splitser" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Breedte van de namenkolom" title="Sleep om de kolom met namen breder of smaller te maken · dubbelklik: passend maken"></span></div>
           <div class="bord-tijd" style="width:${breedte}px">
             <div class="bord-maanden">${k.maanden.map((m) => `<span style="left:${x(m.van)}px;width:${(m.tot - m.van + 1) * b.px}px">${esc(m.label)}</span>`).join('')}</div>
             <div class="bord-weken">${k.weken.filter((w, i) => zoom !== 'jaar' || i % 2 === 0).map((w) => `<span style="left:${x(w.van)}px">${zoom === 'weken' ? `${esc(w.label)} · ${datumNL(PL.isoVan(w.van)).replace(/ \d{4}$/, '')}` : esc(w.label)}</span>`).join('')}</div>
@@ -14851,6 +14904,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     houdScroll = `${zoom}:${anker}`;
 
     el.querySelectorAll('[data-pv]').forEach((k2) => { k2.onclick = () => planningVersieActie(k2.dataset.pv, g, () => teken()); });
+    koppelLabelSplitser(el.querySelector('.bord'));
     const bewerkKnop = el.querySelector('#plan-bewerken');
     if (bewerkKnop) bewerkKnop.onclick = () => { planBewerken = !planBewerken; teken(); };
     el.querySelectorAll('[data-reeks]').forEach((k2) => { k2.onclick = async () => { if (await reeksOpslaan(k2.dataset.reeks)) planningsbord(el, { focusPakket: k2.dataset.reeks }); }; });

@@ -3141,3 +3141,11 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .komregel.zacht { display: block; border: 0; padding: 0; font-size: .84rem; }
 :root[data-thema="donker"] .komregel-binnen { background: #2c2140; border-color: #4a3570; color: #dccbf5; }
 :root[data-thema="donker"] .komregel-buiten { background: #1f3320; border-color: #355a35; color: #cfe8c6; }
+
+/* Planbord: namenkolom verslepen */
+.bord-label.kopcel { position: sticky; }
+.bord-splitser { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; z-index: 6; touch-action: none; }
+.bord-splitser::after { content: ''; position: absolute; top: 25%; bottom: 25%; left: 3px; width: 2px; border-radius: 1px; background: var(--rand); transition: background .15s; }
+.bord-splitser:hover::after, .bord-splitser:focus-visible::after, .bord.splitst .bord-splitser::after { background: var(--primair); top: 0; bottom: 0; }
+.bord-splitser:focus-visible { outline: none; }
+.bord.splitst, .bord.splitst * { cursor: col-resize !important; user-select: none; }

@@ -202,7 +202,10 @@ Het overzicht *Werkzaamheden* toont geen uren en aantal foto's meer; de kolom St
 - **Meldingen als labels** onder de werkbalk in plaats van gele balken: *Alleen bekijken* (uitleg bij aanwijzen; `#plan-slot`),
   *N rondes nog niet ingepland*, *N rondes buiten 2026 verborgen · alle jaren tonen* (zet de periode direct op *Alle jaren*), en in
   bewerkmodus hoe je sleept.
-- **Rijen**: kolom met namen 300 px breed. Pakketnamen lopen over twee regels in plaats van af te breken, met de volledige naam bij
+- **Namenkolom verslepen**: sleep de rand rechts van *Werkpakket / ronde* (in de kop) om de kolom breder of smaller te maken
+  (160–720 px), ook met de pijltjestoetsen; dubbelklik maakt hem passend voor de langste naam (nog eens: terug naar 300 px). De breedte
+  wordt per apparaat onthouden. Bij aanwijzen van een ronde zie je ook altijd de volledige naam.
+- **Rijen**: kolom met namen standaard 300 px breed. Pakketnamen lopen over twee regels in plaats van af te breken, met de volledige naam bij
   aanwijzen. Rondes springen iets in onder hun pakket en lichten op bij aanwijzen.
 - **Raster lichter**: dunne weeklijnen, zachte maandvlakken en een rood label *Vandaag*. De weeknummers volgen ISO 8601 (2026 heeft
   week 53). De legenda staat onder het bord.
