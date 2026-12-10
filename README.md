@@ -2330,6 +2330,20 @@ export BOB_SUPABASE_URL=https://<project>.supabase.co BOB_ANON_KEY=<anon key>   
 python scripts/voorbeeld_werkzaamheden.py --project <project-id> --uitvoer werkzaamheden.csv
 ```
 
+**Alle registraties ophalen (sleutels in het script):** `scripts/registraties_ophalen.py` (alleen standaard-Python 3.8+).
+Bovenin staat een blok *SLEUTELS*: het adres en de publieke anon key van de app zijn al ingevuld, de eigen API-sleutel
+(`bob_…`) vul je zelf in bij `API_SLEUTEL`. Het script schrijft `inspecties.csv` (afgeronde inspecties), `gebreken.csv`
+(één regel per gebrek), `werkzaamheden.csv` en `meldingen.csv`, met projectnaam, objectcode, werkpakket en ronde erbij;
+verwijderde registraties vallen weg. Opties: `--projecten` (welke projecten mag de sleutel zien), `--project <id>`,
+`--soort inspecties|werkzaamheden|meldingen` (meerdere keren), `--sinds JJJJ-MM-DD` en `--map <map>`. Een
+omgevingsvariabele (`BOB_API_SLEUTEL` enz.) gaat voor op de waarde in het script. Met de sleutel erin is het bestand
+geheim: niet in Git zetten of rondsturen.
+
+```bash
+python scripts/registraties_ophalen.py --projecten
+python scripts/registraties_ophalen.py --project <project-id> --sinds 2026-01-01 --map uitvoer
+```
+
 De kern is één aanroep per deel (zelfde werking met curl):
 
 ```bash

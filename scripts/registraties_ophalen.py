@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""
+Registraties ophalen uit BaasOverBuiten via de API en opslaan als CSV (opent direct goed in een Nederlandse Excel).
+
+Alleen standaard-Python (3.8 of nieuwer), geen extra pakketten nodig.
+
+Wat je krijgt (per project of voor alle projecten die de sleutel mag zien):
+  inspecties.csv      afgeronde inspecties (concepten niet), met objectcode, werkpakket en ronde
+  gebreken.csv        de gebreken/bevindingen van die inspecties, één regel per gebrek
+  werkzaamheden.csv   uitgevoerde werkzaamheden
+  meldingen.csv       meldingen
+Verwijderde registraties worden overgeslagen.
+
+INSTELLEN: vul hieronder de drie sleutels in (blok "SLEUTELS"). Daarna:
+    python registraties_ophalen.py                       alles, alle projecten
+    python registraties_ophalen.py --project <id>        één project (id: zie --projecten)
+    python registraties_ophalen.py --projecten           laat zien welke projecten de sleutel mag zien
+    python registraties_ophalen.py --soort inspecties --soort meldingen --sinds 2026-01-01 --map uitvoer
+
+Let op: met de API-sleutel in dit bestand is het bestand zelf geheim. Zet het niet in Git, mail of chat het niet,
+en maak per systeem een eigen sleutel (Instellingen -> Koppelingen) zodat je hem los kunt intrekken.
+Een omgevingsvariabele (BOB_SUPABASE_URL, BOB_ANON_KEY, BOB_API_SLEUTEL) gaat altijd voor op de waarde hieronder.
+"""
+import argparse
+import csv
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+# ============================== SLEUTELS ==============================
+# Adres van de Supabase-database van de app (staat ook in js/config.js).
+SUPABASE_URL = "https://dreuvdlnoxgljujgokmt.supabase.co"
+# Publieke (anon/publishable) key van de app. Niet geheim: hij staat ook in de app zelf.
+ANON_KEY = "sb_publishable_7gZ8xb6KffsJ5PR0QBAOGQ_ZsxSM3sd"
+# Jouw API-sleutel (begint met bob_). Maak hem in de app: Instellingen -> Koppelingen -> Nieuwe sleutel.
+# GEHEIM: alleen hier invullen, nooit de service_role key van Supabase gebruiken.
+API_SLEUTEL = ""
+# ======================================================================
+
+try:  # nette tekens ook in de Windows-console
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
+SOORTEN = ("inspecties", "werkzaamheden", "meldingen")
+STATUS_WERK = {"gereed": "Gereed", "vervolg": "Vervolg nodig"}
+
+
+def instellingen():
+    basis = os.environ.get("BOB_SUPABASE_URL") or SUPABASE_URL
+    anon = os.environ.get("BOB_ANON_KEY") or ANON_KEY
+    sleutel = os.environ.get("BOB_API_SLEUTEL") or API_SLEUTEL
+    if not sleutel.strip():
+        sys.exit("Vul eerst API_SLEUTEL in bovenin dit script (of zet de omgevingsvariabele BOB_API_SLEUTEL).")
+    if "service_role" in anon or anon.startswith("sb_secret_"):
+        sys.exit("ANON_KEY lijkt een geheime service-sleutel. Gebruik de publieke anon/publishable key.")
+    return basis.rstrip("/"), anon.strip(), sleutel.strip()
+
+
+def roep(cfg, functie, parameters):
+    """Eén API-functie aanroepen; geeft de lijst met regels terug."""
+    basis, anon, sleutel = cfg
+    verzoek = urllib.request.Request(
+        f"{basis}/rest/v1/rpc/{functie}",
+        data=json.dumps(parameters).encode("utf-8"),
+        headers={"apikey": anon, "Authorization": f"Bearer {anon}", "x-api-key": sleutel, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(verzoek, timeout=60) as antwoord:
+            return json.loads(antwoord.read().decode("utf-8"))
+    except urllib.error.HTTPError as fout:
+        tekst = fout.read().decode("utf-8", "replace")[:300]
+        if fout.code in (401, 403):
+            sys.exit(f"Geweigerd ({fout.code}): controleer API_SLEUTEL en ANON_KEY (ingetrokken of verlopen?). {tekst}")
+        if fout.code == 404:
+            sys.exit(f"Functie {functie} niet gevonden: is supabase/015_api.sql al uitgevoerd? {tekst}")
+        sys.exit(f"Fout {fout.code} bij {functie}: {tekst}")
+    except urllib.error.URLError as fout:
+        sys.exit(f"Geen verbinding met {basis}: {fout.reason}")
+
+
+def alles(cfg, functie, project, sinds=None):
+    """Alle regels ophalen in delen van 1000 (doorbladeren op sync_tijd + id)."""
+    regels, na_tijd, na_id = [], None, None
+    while True:
+        deel = roep(cfg, functie, {"p_project": project, "p_sinds": na_tijd, "p_na_id": na_id, "p_limiet": 1000})
+        regels.extend(deel)
+        if len(deel) < 1000:
+            break
+        na_tijd, na_id = deel[-1]["sync_tijd"], deel[-1]["id"]
+        print(f"  {functie}: {len(regels)} opgehaald…")
+    regels = [r for r in regels if not r.get("verwijderd")]
+    if sinds:  # filter op de datum van de registratie zelf (JJJJ-MM-DD)
+        regels = [r for r in regels if str(r.get("datum") or r.get("gemeld_op") or "")[:10] >= sinds]
+    return regels
+
+
+def schrijf(pad, kolommen, regels):
+    with open(pad, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(kolommen)
+        for r in regels:
+            w.writerow(["" if r.get(k) is None else (json.dumps(r[k], ensure_ascii=False) if isinstance(r[k], (dict, list)) else r[k]) for k in kolommen])
+    print(f"  {pad}: {len(regels)} regels")
+
+
+def getal(x):
+    """Getallen met een komma, zodat Excel ze als getal leest."""
+    return "" if x is None or x == "" else str(x).replace(".", ",")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Registraties ophalen uit BaasOverBuiten")
+    ap.add_argument("--project", help="project-id (standaard: alle projecten van de sleutel)")
+    ap.add_argument("--projecten", action="store_true", help="alleen de projecten tonen die de sleutel mag zien")
+    ap.add_argument("--soort", action="append", choices=SOORTEN, help="welke registraties (meerdere keren mogelijk; standaard alle)")
+    ap.add_argument("--sinds", help="alleen registraties vanaf deze datum (JJJJ-MM-DD)")
+    ap.add_argument("--map", default=".", help="map voor de CSV-bestanden (standaard: huidige map)")
+    args = ap.parse_args()
+    cfg = instellingen()
+
+    projecten = roep(cfg, "api_projecten", {})
+    if args.projecten:
+        for p in projecten:
+            print(f"{p['id']}  {p.get('naam') or ''}  ({p.get('status') or ''})")
+        return
+    if args.project and args.project not in {p["id"] for p in projecten}:
+        sys.exit("Dit project is niet bekend of de sleutel mag het niet zien. Kijk met --projecten welke er zijn.")
+    os.makedirs(args.map, exist_ok=True)
+    soorten = args.soort or list(SOORTEN)
+    projectnaam = {p["id"]: p.get("naam") or "" for p in projecten}
+
+    print("Objecten en werkpakketten ophalen (voor codes en namen)…")
+    objecten = {o["id"]: o for o in alles(cfg, "api_objecten", args.project)}
+    pakketten = {w["id"]: w for w in alles(cfg, "api_werkpakketten", args.project)}
+
+    def context(r):
+        o = objecten.get(r.get("object_id")) or {}
+        w = pakketten.get(r.get("werkpakket_id")) or {}
+        ronde = next((x for x in (w.get("rondes") or []) if x.get("id") == r.get("ronde_id")), {})
+        return {
+            "project": projectnaam.get(r.get("project_id"), ""),
+            "object_code": o.get("code") or "", "object_naam": o.get("naam") or "", "object_type": o.get("type") or "",
+            "werkpakket": " ".join(x for x in (w.get("code"), w.get("naam")) if x), "ronde": ronde.get("naam") or "",
+        }
+
+    if "inspecties" in soorten:
+        print("Inspecties ophalen…")
+        rijen, gebreken = [], []
+        for i in alles(cfg, "api_inspecties", args.project, args.sinds):
+            c = context(i)
+            lijst = i.get("gebreken") or []
+            rijen.append({**i, **c, "aantal_gebreken": len(lijst)})
+            for g in lijst:
+                gebreken.append({"inspectie_id": i["id"], "datum": i.get("datum"), **c, **g,
+                                 "ernst": getal(g.get("ernst")), "omvang": getal(g.get("omvang")), "intensiteit": getal(g.get("intensiteit"))})
+        schrijf(os.path.join(args.map, "inspecties.csv"),
+                ["id", "datum", "project", "object_code", "object_naam", "object_type", "werkpakket", "ronde", "soort", "inspecteur",
+                 "samenvatting", "aantal_gebreken", "beoordeling", "foto_aantal", "extra", "gewijzigd"], rijen)
+        schrijf(os.path.join(args.map, "gebreken.csv"),
+                ["inspectie_id", "datum", "project", "object_code", "object_naam", "werkpakket", "ronde", "onderdeel", "gebrek", "ernst",
+                 "omvang", "intensiteit", "maatregel", "urgentie", "maatregel_status", "opmerking"], gebreken)
+
+    if "werkzaamheden" in soorten:
+        print("Werkzaamheden ophalen…")
+        rijen = [{**w, **context(w), "status": STATUS_WERK.get(w.get("status"), w.get("status") or ""), "uren": getal(w.get("uren"))}
+                 for w in alles(cfg, "api_werkzaamheden", args.project, args.sinds)]
+        schrijf(os.path.join(args.map, "werkzaamheden.csv"),
+                ["id", "datum", "eind_datum", "project", "object_code", "object_naam", "werkpakket", "ronde", "soort", "omschrijving",
+                 "materiaal", "uitvoerder", "uren", "status", "beoordeling", "foto_aantal", "extra", "gewijzigd"], rijen)
+
+    if "meldingen" in soorten:
+        print("Meldingen ophalen…")
+        rijen = [{**m, **context(m), "vervallen": "ja" if m.get("vervallen") else "nee"}
+                 for m in alles(cfg, "api_meldingen", args.project, args.sinds)]
+        schrijf(os.path.join(args.map, "meldingen.csv"),
+                ["id", "nummer", "gemeld_op", "project", "object_code", "object_naam", "type", "melding", "urgentie", "referentie",
+                 "werkpakket", "vervallen", "gewijzigd"], rijen)
+    print("Klaar.")
+
+
+if __name__ == "__main__":
+    main()
