@@ -898,6 +898,10 @@ De app heeft meerdere lagen beveiliging; elke laag wordt automatisch getest.
   gegevens (zie *Taken per ronde en object* bij de API). Snel genoeg voor grote projecten (60.000 regels: < 1 s per deel
   lokaal); te zwaar in één keer, dan haalt het script per werkpakket op. Getest in `supabase/tests/020_api_test.sql` en
   met de kruiscontrole tegen de app (`supabase/tests/kruis`).
+- **Update 021** (`supabase/021_api_taak.sql`): API-functie `api_taak`: alle gegevens van één taak (de taakregel uit
+  `api_taken`, project met rapportinstellingen, pakket, ronde, object, de registraties die de uitkomst bepalen en de
+  overslaanmelding) voor het taakrapport als PDF (Edge Function `taak-pdf`, zie *Taakrapport als PDF* bij de API).
+  Zelfde rechten als de andere API-functies. Getest in `supabase/tests/021_api_test.sql`.
 - **Zelf controleren**: plak `supabase/veiligheidscontrole.sql` in Supabase → SQL Editor → Run (alleen lezen). Elke regel hoort *OK*
   te zijn: RLS op alle tabellen, geen regels voor niet-ingelogden of "iedereen alles", geen open functies, vaste search_path,
   fotomap privé, API-sleutels afgeschermd.
@@ -2403,6 +2407,48 @@ curl -X POST "$BOB_SUPABASE_URL/rest/v1/rpc/api_werkzaamheden" -H "apikey: $BOB_
   -d '{"p_project": "<project-id>", "p_limiet": 1000, "p_sinds": null, "p_na_id": null}'
 # volgende deel: p_sinds = sync_tijd en p_na_id = id van de laatste regel; minder dan 1000 regels = klaar
 ```
+
+**Taakrapport als PDF (Edge Function `taak-pdf`, update 021):** per taak (ronde × object) één PDF met de uitkomst,
+de overslaanreden en daarna elke registratie die de uitkomst bepaalt (werkregistratie of inspectierapport), in de
+rapportopmaak van het project (logo, kleur, blokken, handtekeningvakken) en met de foto's.
+
+```bash
+curl -o taak.pdf -H "x-api-key: $BOB_API_SLEUTEL" \
+  "$BOB_SUPABASE_URL/functions/v1/taak-pdf?taak=<sleutel uit api_taken, bijv. wp1|r1|o1>"
+# &fotos=nee: zonder foto's. Antwoord: de PDF (bestandsnaam in Content-Disposition), of JSON {"fout": …} met
+# 400 (ongeldige taak), 401 (sleutel ontbreekt of ongeldig) of 404 (taak niet gevonden of niet toegestaan).
+```
+
+- **Klein bestand:** foto's worden verkleind tot hoogstens 800 pixels (bij gebreken 600, handtekeningen 500) en opnieuw
+  gecomprimeerd (JPEG-kwaliteit 55); elke foto staat één keer in het bestand, ook als hij op meer plaatsen voorkomt. Een
+  rapport met drie foto's is zo ca. 0,2–0,3 MB, zonder foto's ca. 30 kB. Verkleinen kost rekentijd; bij heel veel foto's
+  worden de laatste in de oorspronkelijke grootte (al verkleind door de app, 1600 px) opgenomen om binnen de rekentijd
+  van Supabase te blijven.
+- **Rechten:** de functie vraagt de gegevens op met `api_taak` en de meegestuurde API-sleutel; de database controleert
+  bedrijf, toegestane projecten en *alleen goedgekeurd*. Alleen foto's van die registraties, en alleen uit de map van het
+  project, worden uit de afgeschermde fotomap gelezen, met de service-sleutel die Supabase alleen binnen de functie
+  beschikbaar maakt. Die sleutel staat nergens in de app of in het script.
+- **Code:** `js/taakrapport.js` (opmaak, puur, gebruikt `js/rapport.js` zoals de app) en `scripts/taak-pdf/server.js`.
+  `node scripts/bouw-taak-pdf.mjs` maakt daar één bestand van: `supabase/functions/taak-pdf/index.ts`
+  (`tests/taakpdf.test.js` controleert dat het bij is).
+- **Script:** `python scripts/registraties_ophalen.py --soort taken --pdf --project <id> --map uitvoer` zet naast
+  `taken.csv` een PDF per taak met een uitkomst in `uitvoer/pdf/` (`--pdf-alle`: ook open taken, `--zonder-fotos`). Een
+  volgende keer worden alleen gewijzigde taken opnieuw opgehaald (bijgehouden in `uitvoer/pdf/taken-pdf.json`).
+  Eén taak: `--taak "wp1|r1|o1"`.
+
+**Eenmalig in Supabase zetten:**
+
+1. SQL Editor: voer `supabase/021_api_taak.sql` uit (na 020), en daarna `supabase/veiligheidscontrole.sql` (alles *OK*).
+2. Dashboard → **Edge Functions** → **Deploy a new function** → **Via Editor**. Naam: `taak-pdf`. Vervang de
+   voorbeeldcode door de volledige inhoud van `supabase/functions/taak-pdf/index.ts` en klik **Deploy function**.
+3. Bij de functie → **Details** (of *Settings*): zet **Verify JWT** (*Enforce JWT verification*) **uit** en sla op. De
+   functie controleert zelf de API-sleutel; met JWT-controle aan weigert Supabase verzoeken met alleen een API-sleutel.
+4. Geen sleutels invullen: `SUPABASE_URL`, `SUPABASE_ANON_KEY` en `SUPABASE_SERVICE_ROLE_KEY` geeft Supabase zelf aan de
+   functie.
+
+Met de Supabase-commandoregel kan het ook: `supabase functions deploy taak-pdf --no-verify-jwt`. Na een wijziging aan de
+rapportopmaak: `node scripts/bouw-taak-pdf.mjs` en de functie opnieuw plaatsen. Getest met de functie in Deno tegen de
+lokale testdatabase (`supabase/tests/021_api_test.sql` voor de rechten, `tests/taakpdf.test.js` voor de opmaak).
 
 Getest in `supabase/tests/015_api_test.sql` (29 controles: scheiding per bedrijf en project, alleen goedgekeurd, geen
 toegang zonder of met verkeerde/ingetrokken sleutel, `anon` kan de tabellen zelf niet lezen, ophalen in delen) en

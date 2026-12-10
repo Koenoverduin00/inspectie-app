@@ -21,6 +21,12 @@ Wat je krijgt (per project of voor alle projecten die de sleutel mag zien):
                       (vereist supabase/018_api_overgeslagen.sql in Supabase)
 Verwijderde registraties (en teruggedraaid overslaan) worden weggelaten.
 
+PDF per taak (vereist supabase/021_api_taak.sql en de Edge Function taak-pdf, zie README):
+  --pdf               bij elke taak met een uitkomst (uitgevoerd, deels, overgeslagen, ingediend, afgekeurd) het
+                      taakrapport als PDF in <map>/pdf/, met foto's (verkleind). Ongewijzigde taken worden niet
+                      opnieuw opgehaald. --pdf-alle: ook open taken; --zonder-fotos: kleinere bestanden.
+  --taak <sleutel>    alleen de PDF van deze taak (de sleutel uit taken.csv, bijv. wp1|r1|o1); meerdere keren mogelijk.
+
 Grote projecten: voer in Supabase ook supabase/017_api_sneller.sql uit. Dan haalt het script de objecten op zonder
 geometrie (veel sneller). Breekt de database een deel toch af (tijdslimiet), dan gaat het script vanzelf verder in
 kleinere delen.
@@ -32,6 +38,8 @@ INSTELLEN: vul hieronder de drie sleutels in (blok "SLEUTELS"). Daarna:
     python registraties_ophalen.py --soort taken --project <id>      alleen de taken per ronde en object
     python registraties_ophalen.py --soort objecten --project <id>   alleen de objecten met al hun gegevens
     python registraties_ophalen.py --soort inspecties --soort meldingen --sinds 2026-01-01 --map uitvoer
+    python registraties_ophalen.py --soort taken --pdf --project <id> --map uitvoer   taken.csv + een PDF per taak
+    python registraties_ophalen.py --taak "wp1|r1|o1" --map uitvoer                   één taakrapport
 
 Let op: met de API-sleutel in dit bestand is het bestand zelf geheim. Zet het niet in Git, mail of chat het niet,
 en maak per systeem een eigen sleutel (Instellingen -> Koppelingen) zodat je hem los kunt intrekken.
@@ -41,8 +49,10 @@ import argparse
 import csv
 import json
 import os
+import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 # ============================== SLEUTELS ==============================
@@ -193,6 +203,74 @@ def taken(cfg, project, sinds, pakket_ids, limiet=1000):
         return regels
 
 
+PDF_STATUSSEN = ("uitgevoerd", "deels", "overgeslagen", "ingediend", "afgekeurd")
+
+
+def taak_pdf(cfg, sleutel_taak, map_, fotos=True):
+    """Het taakrapport van één taak ophalen bij de Edge Function taak-pdf en opslaan; geeft het pad terug."""
+    basis, anon, sleutel = cfg
+    query = urllib.parse.urlencode({"taak": sleutel_taak, **({} if fotos else {"fotos": "nee"})})
+    verzoek = urllib.request.Request(f"{basis}/functions/v1/taak-pdf?{query}", headers={"apikey": anon, "x-api-key": sleutel})
+    try:
+        with urllib.request.urlopen(verzoek, timeout=150) as antwoord:
+            inhoud = antwoord.read()
+            kop = antwoord.headers.get("Content-Disposition") or ""
+    except urllib.error.HTTPError as fout:
+        tekst = fout.read().decode("utf-8", "replace")[:300]
+        try:
+            tekst = json.loads(tekst).get("fout") or tekst
+        except ValueError:
+            pass
+        if fout.code == 404 and "Taak niet gevonden" not in tekst:
+            raise Onbekend(f"De functie taak-pdf staat (nog) niet in Supabase, of update 021 ontbreekt: {tekst}")
+        if fout.code == 401:
+            sys.exit(f"Geweigerd: {tekst}")
+        raise RuntimeError(f"{fout.code}: {tekst}")
+    except urllib.error.URLError as fout:
+        raise RuntimeError(f"geen verbinding: {fout.reason}")
+    m = re.search(r'filename="([^"]+)"', kop)
+    naam = re.sub(r"[^\w.-]+", "_", m.group(1) if m else sleutel_taak) or "taak"
+    if not naam.lower().endswith(".pdf"):
+        naam += ".pdf"
+    os.makedirs(map_, exist_ok=True)
+    pad = os.path.join(map_, naam)
+    with open(pad, "wb") as f:
+        f.write(inhoud)
+    return pad
+
+
+def taak_pdfs(cfg, taken_, map_, fotos=True):
+    """PDF's voor een lijst taken; slaat taken over die sinds de vorige keer niet zijn gewijzigd."""
+    register = os.path.join(map_, "taken-pdf.json")
+    try:
+        with open(register, encoding="utf-8") as f:
+            eerder = json.load(f)
+    except (OSError, ValueError):
+        eerder = {}
+    nieuw = gelukt = overgeslagen = 0
+    for n, t in enumerate(taken_, 1):
+        s, gewijzigd = t["sleutel"], t.get("laatst_gewijzigd") or ""
+        vorige = eerder.get(s) or {}
+        if vorige.get("gewijzigd") == gewijzigd and vorige.get("fotos") == fotos and os.path.exists(os.path.join(map_, vorige.get("bestand", ""))):
+            overgeslagen += 1
+            continue
+        try:
+            pad = taak_pdf(cfg, s, map_, fotos)
+        except RuntimeError as fout:
+            print(f"  PDF {s}: mislukt ({fout})")
+            continue
+        eerder[s] = {"gewijzigd": gewijzigd, "fotos": fotos, "bestand": os.path.basename(pad)}
+        gelukt += 1
+        nieuw += 1
+        if nieuw % 10 == 0:
+            print(f"  PDF's: {n} van {len(taken_)}…")
+            with open(register, "w", encoding="utf-8") as f:
+                json.dump(eerder, f, ensure_ascii=False, indent=1)
+    with open(register, "w", encoding="utf-8") as f:
+        json.dump(eerder, f, ensure_ascii=False, indent=1)
+    print(f"  {map_}: {gelukt} PDF's gemaakt, {overgeslagen} ongewijzigd overgeslagen")
+
+
 def schrijf(pad, kolommen, regels):
     with open(pad, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
@@ -214,8 +292,20 @@ def main():
     ap.add_argument("--soort", action="append", choices=SOORTEN, help="welke registraties (meerdere keren mogelijk; standaard alle)")
     ap.add_argument("--sinds", help="alleen registraties vanaf deze datum (JJJJ-MM-DD)")
     ap.add_argument("--map", default=".", help="map voor de CSV-bestanden (standaard: huidige map)")
+    ap.add_argument("--pdf", action="store_true", help="ook een PDF per taak (taakrapport) in <map>/pdf")
+    ap.add_argument("--pdf-alle", action="store_true", help="met --pdf: ook taken die nog open zijn")
+    ap.add_argument("--zonder-fotos", action="store_true", help="PDF's zonder foto's")
+    ap.add_argument("--taak", action="append", help="alleen de PDF van deze taak (sleutel uit taken.csv); meerdere keren mogelijk")
     args = ap.parse_args()
     cfg = instellingen()
+
+    if args.taak:
+        for s in args.taak:
+            try:
+                print(f"  {taak_pdf(cfg, s, os.path.join(args.map, 'pdf'), not args.zonder_fotos)}")
+            except RuntimeError as fout:
+                print(f"  PDF {s}: mislukt ({fout})")
+        return
 
     projecten = roep(cfg, "api_projecten", {})
     if args.projecten:
@@ -226,6 +316,8 @@ def main():
         sys.exit("Dit project is niet bekend of de sleutel mag het niet zien. Kijk met --projecten welke er zijn.")
     os.makedirs(args.map, exist_ok=True)
     soorten = args.soort or list(SOORTEN)
+    if (args.pdf or args.pdf_alle) and "taken" not in soorten:
+        soorten.append("taken")
     projectnaam = {p["id"]: p.get("naam") or "" for p in projecten}
 
     print("Objecten en werkpakketten ophalen (voor codes en namen)…")
@@ -247,12 +339,21 @@ def main():
         print("Taken ophalen (per ronde en object)…")
         try:
             sinds = f"{args.sinds}T00:00:00Z" if args.sinds else None
+            lijst_taken = taken(cfg, args.project, sinds, list(pakketten))
             rijen = [{**t, "uren": getal(t.get("uren")), "spoed": "ja" if t.get("spoed") else "",
                       "registratie_ids": ", ".join(t.get("registratie_ids") or [])}
-                     for t in taken(cfg, args.project, sinds, list(pakketten))]
+                     for t in lijst_taken]
             schrijf(os.path.join(args.map, "taken.csv"), TAAK_KOLOMMEN, rijen)
         except Onbekend:
+            lijst_taken = None
             print("  Taken niet beschikbaar: voer supabase/020_api_taken.sql uit in Supabase.")
+        if (args.pdf or args.pdf_alle) and lijst_taken is not None:
+            kies = [t for t in lijst_taken if args.pdf_alle or t.get("status") in PDF_STATUSSEN]
+            print(f"Taakrapporten (PDF) ophalen: {len(kies)} taken…")
+            try:
+                taak_pdfs(cfg, kies, os.path.join(args.map, "pdf"), not args.zonder_fotos)
+            except Onbekend as fout:
+                print(f"  {fout}")
 
     if "objecten" in soorten and met_gegevens:
         # Vaste velden, dan elk kenmerk uit het GIS-bestand als eigen kolom (in volgorde van eerste voorkomen).

@@ -1,0 +1,58 @@
+// Taakrapport (PDF per taak via de Edge Function taak-pdf): opmaak en het gebouwde functiebestand.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as TR from '../js/taakrapport.js';
+import { bouw, DOEL } from '../scripts/bouw-taak-pdf.mjs';
+
+const g = {
+  taak: { sleutel: 'wp|r1|o1', status: 'uitgevoerd', status_tekst: 'Uitgevoerd', werkpakket_code: 'WP-1', werkpakket_naam: 'Maaien', ronde_nummer: 1, ronde_naam: 'Ronde 1',
+    datum_start: '2026-05-03', datum_eind: '2026-05-05', uitgevoerd_door: 'Ploeg', referentie: 'PO-1', registratie_ids: ['w1', 'i1'] },
+  project: { id: 'p1', naam: 'Park Zuid', code: 'PZ', rapporten: { algemeen: { organisatie: 'Aannemer', logo: 'data:image/png;base64,AAAA' } },
+    velden: [{ id: 'h', label: 'Handtekening', type: 'handtekening', formulier: 'werk' }, { id: 'x', label: 'Extra', type: 'foto', formulier: 'werk' }] },
+  werkpakket: { id: 'wp', code: 'WP-1', naam: 'Maaien' }, ronde: { id: 'r1', nummer: 1, naam: 'Ronde 1' },
+  object: { id: 'o1', code: 'KW-1', naam: 'Brug', geometrie: { type: 'Point', coordinates: [5, 52] } },
+  registraties: [
+    { id: 'w1', bron: 'werk', datum: '2026-05-03', uitvoerder: 'Ploeg', fotoIds: ['a', 'b'], fotoIdsVoor: ['a'], extra: { h: { foto: 'hs', naam: 'J' }, x: ['a'] } },
+    { id: 'i1', bron: 'inspectie', datum: '2026-05-07', status: 'afgerond', soort: 'NEN 2767', gebreken: [{ bouwdeel: 'Dek', gebrek: 'Scheur', ernst: 'ernstig', intensiteit: 3, omvang: 40, fotoIds: ['c'] }], fotoIds: ['a'] },
+  ],
+  overgeslagen: null,
+};
+
+test('fotoVerzoeken: elke foto één keer, in de grootste maat', () => {
+  const v = Object.fromEntries(TR.fotoVerzoeken(g).map((f) => [f.id, f.max]));
+  assert.deepEqual(v, { a: TR.FOTO_MAX.foto, b: TR.FOTO_MAX.foto, c: TR.FOTO_MAX.detail, hs: TR.FOTO_MAX.handtekening });
+});
+
+test('taakDocument: taakblad, dan elke registratie op een nieuwe pagina; foto\'s één keer in het bestand', () => {
+  const fotos = new Map(['a', 'b', 'c', 'hs'].map((id) => [id, `data:image/jpeg;base64,${id}`]));
+  const def = TR.taakDocument(g, fotos, { vandaag: '2026-12-10' });
+  const json = JSON.stringify(def.content);
+  assert.equal(def.content.filter((c) => c.pageBreak === 'before').length, 2);
+  assert.match(json, /Taakrapport/);
+  assert.match(json, /Werkregistratie/);
+  assert.match(json, /Inspectierapport/);
+  assert.match(json, /PO-1/);
+  assert.equal(Object.keys(def.images).length, 5); // 4 foto's + logo
+  assert.equal(def.images.logo, 'data:image/png;base64,AAAA');
+  assert.ok(!json.includes('data:image'), 'foto\'s staan alleen in images');
+  assert.match(json, /52\.000000, 5\.000000/);
+});
+
+test('taakDocument: ontbrekende foto\'s en overgeslagen taak', () => {
+  const ov = { ...g, taak: { ...g.taak, status: 'overgeslagen', status_tekst: 'Overgeslagen', registratie_ids: [] }, registraties: [],
+    overgeslagen: { reden: 'Niet bereikbaar', juisteActiviteit: 'Baggeren' } };
+  const def = TR.taakDocument(ov, new Map());
+  const json = JSON.stringify(def.content);
+  assert.match(json, /Niet bereikbaar/);
+  assert.match(json, /Baggeren/);
+  assert.match(json, /geen registraties/);
+});
+
+test('taakBestandsnaam', () => {
+  assert.equal(TR.taakBestandsnaam(g), 'Taak_PZ_WP-1_R1_KW-1_2026-05-05.pdf');
+});
+
+test('supabase/functions/taak-pdf/index.ts is bij (anders: node scripts/bouw-taak-pdf.mjs)', () => {
+  assert.equal(fs.readFileSync(DOEL, 'utf8'), bouw());
+});
