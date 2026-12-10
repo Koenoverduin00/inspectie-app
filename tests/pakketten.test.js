@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  voortgang, voorMij, filterObjecten, rondesVan, rondeView, pakketStatus, overslaanId, totaalVoortgang, objectStatus, teDoen, voortgangRegel,
+  voortgang, voorMij, rondeSoortSleutel, rondePastBijSoorten, filterObjecten, rondesVan, rondeView, pakketStatus, overslaanId, totaalVoortgang, objectStatus, teDoen, voortgangRegel,
   OVERSLAAN_REDENEN, VERKEERDE_ACTIVITEIT, overslaanTekst,
 } from '../js/pakketten.js';
 import { takenLijst } from '../js/taken.js';
@@ -191,4 +191,15 @@ test('overslaan: verkeerde onderhoudsactiviteit met de activiteit die wel nodig 
     'Verkeerde onderhoudsactiviteit gekoppeld → Snoeien: is een haag');
   assert.equal(overslaanTekst({ reden: 'Niet bereikbaar', juisteActiviteit: 'Snoeien' }), 'Niet bereikbaar');
   assert.equal(overslaanTekst(null), '');
+});
+
+test('rondeSoortSleutel en rondePastBijSoorten: filteren op soort werk', () => {
+  const p = { soort: 'werk', werksoort: 'Maaien' };
+  assert.equal(rondeSoortSleutel(p, { soort: 'werk' }), 'werk:Maaien');
+  assert.equal(rondeSoortSleutel(p, { soort: 'werk', werksoort: 'Baggeren' }), 'werk:Baggeren');
+  assert.equal(rondeSoortSleutel(p, { soort: 'inspectie', inspectiesoort: 'NEN 2767' }), 'inspectie:NEN 2767');
+  assert.equal(rondeSoortSleutel({}, { soort: 'werk' }), 'werk:');
+  assert.equal(rondePastBijSoorten(p, { soort: 'werk' }, new Set()), true);
+  assert.equal(rondePastBijSoorten(p, { soort: 'werk' }, new Set(['werk:Maaien', 'werk:Baggeren'])), true);
+  assert.equal(rondePastBijSoorten(p, { soort: 'werk' }, new Set(['werk:Baggeren'])), false);
 });

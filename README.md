@@ -205,6 +205,7 @@ Het overzicht *Werkzaamheden* toont geen uren en aantal foto's meer; de kolom St
 - **Namenkolom verslepen**: sleep de rand rechts van *Werkpakket / ronde* (in de kop) om de kolom breder of smaller te maken
   (160–720 px), ook met de pijltjestoetsen; dubbelklik maakt hem passend voor de langste naam (nog eens: terug naar 300 px). De breedte
   wordt per apparaat onthouden. Bij aanwijzen van een ronde zie je ook altijd de volledige naam.
+- **Filter op soort werk**: met de knop *Soort werk* vink je één of meer werksoorten (zoals ingesteld bij het project) en/of inspectiesoorten aan; het bord toont dan alleen de rondes van die soorten. Achter elke soort staat hoeveel rondes er in de gekozen periode zijn; *alle* vinkt een hele groep aan of uit, *Alles tonen* wist het filter. Werkt samen met *Werk en inspecties*, de periode en het zoekveld. De keuze wordt per project op dit apparaat onthouden en staat als regel boven het bord (*Alleen: …*).
 - **Rijen**: kolom met namen standaard 300 px breed. Pakketnamen lopen over twee regels in plaats van af te breken, met de volledige naam bij
   aanwijzen. Rondes springen iets in onder hun pakket en lichten op bij aanwijzen.
 - **Raster lichter**: dunne weeklijnen, zachte maandvlakken en een rood label *Vandaag*. De weeknummers volgen ISO 8601 (2026 heeft

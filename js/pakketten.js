@@ -71,6 +71,19 @@ export function rondesVan(p) {
 
 export const rondeCode = (p, r) => `${p.code || 'WP'}-R${r.nummer ?? 1}`;
 
+/**
+ * Soort werk van een ronde als filtersleutel: 'werk:<werksoort>' of 'inspectie:<inspectiesoort>'.
+ * Zonder eigen soort telt die van het pakket; helemaal geen soort geeft 'werk:' of 'inspectie:'.
+ */
+export function rondeSoortSleutel(p, r) {
+  const soort = r?.soort || p?.soort || 'werk';
+  const naam = soort === 'inspectie' ? (r?.inspectiesoort || p?.inspectiesoort || '') : (r?.werksoort || p?.werksoort || '');
+  return `${soort === 'inspectie' ? 'inspectie' : 'werk'}:${String(naam).trim()}`;
+}
+
+/** Past een ronde bij de gekozen soorten (lege set = alles)? */
+export const rondePastBijSoorten = (p, r, gekozen) => !gekozen?.size || gekozen.has(rondeSoortSleutel(p, r));
+
 /** Een ronde als 'werkpakket-weergave': de velden van de ronde, de context (id, uitvoerders) van het pakket. */
 const norm = (x) => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 export function rondeView(p, r) {

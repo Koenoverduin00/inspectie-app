@@ -31,6 +31,31 @@ test('NEN 2767: bouwdeel uit GIS-kolom en gebrekenlijst met ernst; planning op s
   await P.focus('.bord-splitser');
   await P.keyboard.press('ArrowLeft');
   assert.equal(await kolom(), 400, 'met de pijltjestoetsen');
+  // Filter op soort werk: meerdere tegelijk aanvinken, onthouden, alles weer tonen
+  const rijen = () => P.$$eval('.bord-rij[data-ronde]', (x) => x.length);
+  const totaalRijen = await rijen();
+  await P.click('#bord-soorten > summary');
+  const keuzes = await P.$$eval('[data-plansoort]', (x) => x.map((c) => ({ v: c.value, n: Number(c.closest('label').querySelector('small')?.textContent || 0) })));
+  assert.ok(keuzes.some((k) => k.v.startsWith('werk:')) && keuzes.some((k) => k.v.startsWith('inspectie:')), 'werk- en inspectiesoorten');
+  const gebruikt = keuzes.filter((k) => k.n > 0);
+  assert.ok(gebruikt.length >= 1, 'minstens één soort in gebruik');
+  await P.click(`[data-plansoort][value="${gebruikt[0].v}"]`);
+  await wachtTot(async () => (await rijen()) === gebruikt[0].n, { wat: 'gefilterd op één soort' });
+  assert.ok(await P.$('#bord-soorten[open]'), 'menu blijft open tijdens aanvinken');
+  const ongebruikt = keuzes.find((k) => !k.n);
+  await P.click(`[data-plansoort][value="${ongebruikt.v}"]`);
+  await wachtTot(async () => (await P.$eval('#bord-soorten .teller', (e) => e.textContent)) === '2', { wat: 'twee aangevinkt' });
+  assert.equal(await rijen(), gebruikt[0].n, 'tweede soort telt op (hier zonder rondes)');
+  if (gebruikt[1]) {
+    await P.click(`[data-plansoort][value="${gebruikt[1].v}"]`);
+    await wachtTot(async () => (await rijen()) === gebruikt[0].n + gebruikt[1].n, { wat: 'twee soorten samen' });
+  }
+  if (FOTO) await P.screenshot({ path: `${FOTO}/planning-soortfilter.png` });
+  await P.reload();
+  await P.waitForSelector('#bord-soortmelding');
+  assert.ok(await P.$eval('#bord-soortmelding', (e) => e.textContent.includes('Alleen:')), 'keuze onthouden');
+  await P.click('#bord-soortmelding [data-plansoort-wis]');
+  await wachtTot(async () => (await rijen()) === totaalRijen, { wat: 'alles weer zichtbaar' });
   assert.equal(await P.$$eval('.bord-spoor.bewerkbaar', (x) => x.length), 0, 'geen sporen bewerkbaar');
   assert.equal(await P.$$eval('.bord-balk .greep', (x) => x.length), 0, 'geen grepen om te verlengen');
   const periode = async () => (await lokaal(P, 'werkpakketten')).find((p) => p.code === 'WP-DEMO-001').rondes[0];

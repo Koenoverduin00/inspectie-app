@@ -20,7 +20,7 @@ import * as FI from './fotoinfo.js';
 import * as EI from './eisen.js';
 import {
   PAKKETSTATUS, OVERSLAAN_REDENEN, VERKEERDE_ACTIVITEIT, ACTIVITEIT_ONBEKEND, ACTIVITEIT_GEEN, overslaanTekst, overslaanId, voortgang as pakketVoortgang, voortgangRegel, VOORTGANG_STANDAARD, voorMij as pakketVoorMijBasis, filterObjecten,
-  rondesVan, rondeCode, rondeView, rondeVanId, pakketStatus, metCode, objectStatus as rondeStatusVan, teDoen as isTeDoen, isDeels, EENHEDEN, EENHEID_KORT, postenVan, hoeveelheidTekst, totaalVoortgang, STANDAARD_RONDE, PLANNINGSWIJZEN, isAfroep, AFROEP_REDENEN, onderscheid as rondeOnderscheid,
+  rondesVan, rondeCode, rondeView, rondeVanId, rondeSoortSleutel, rondePastBijSoorten, pakketStatus, metCode, objectStatus as rondeStatusVan, teDoen as isTeDoen, isDeels, EENHEDEN, EENHEID_KORT, postenVan, hoeveelheidTekst, totaalVoortgang, STANDAARD_RONDE, PLANNINGSWIJZEN, isAfroep, AFROEP_REDENEN, onderscheid as rondeOnderscheid,
 } from './pakketten.js';
 import * as PX from './pakketexcel.js';
 import * as RX from './resultatenexcel.js';
@@ -14717,6 +14717,17 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
   const zoom = PL.ZOOM[instelling.lees('planZoom')] ? instelling.lees('planZoom') : 'maanden';
   let anker = instelling.lees('planAnker') || vandaag();
   let filterSoort = '';
+  // Soort werk (meerdere tegelijk): per project op dit apparaat onthouden.
+  const soortSleutel = () => `planSoorten:${huidigProject?.id ?? ''}`;
+  let gekozenSoorten = new Set();
+  try { gekozenSoorten = new Set(JSON.parse(instelling.lees(soortSleutel(), '[]'))); } catch { /* oude of lege waarde */ }
+  let soortMenuOpen = false;
+  const sluitSoortMenu = (e) => {
+    if (!el.isConnected) { document.removeEventListener('click', sluitSoortMenu); return; }
+    const m = el.querySelector('#bord-soorten');
+    if (m?.open && !m.contains(e.target)) { m.open = false; soortMenuOpen = false; }
+  };
+  document.addEventListener('click', sluitSoortMenu);
   let zoekTekst = '';
   const vandaagNr = PL.dagNr(vandaag());
   // Zoeken op naam (werkpakket, code of ronde): rijen tonen of verbergen zonder het bord opnieuw te tekenen.
@@ -14739,6 +14750,33 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     if (m) { m.hidden = !termen.length; m.textContent = termen.length ? `${zichtbaar} werkpakket${zichtbaar === 1 ? '' : 'ten'} gevonden voor "${zoekTekst}"` : ''; }
   };
 
+  const soortLabel = (k2) => {
+    const [soort, ...rest] = k2.split(':');
+    const naam = rest.join(':');
+    return naam || (soort === 'inspectie' ? 'Inspectie zonder soort' : 'Werk zonder soort');
+  };
+  // Keuzelijst: de werksoorten van het project plus wat in de rondes voorkomt; daarnaast de inspectiesoorten.
+  const soortFilter = (project, alle) => {
+    const gebruikt = new Map();
+    const pb = rondePeriode();
+    for (const p of alle) for (const r of rondesVan(p).filter((r2) => PL.rondeInPeriode(r2, pb) && (!filterSoort || r2.soort === filterSoort))) { const k2 = rondeSoortSleutel(p, r); gebruikt.set(k2, (gebruikt.get(k2) ?? 0) + 1); }
+    const lijst = (soort, namen) => {
+      const ks = [...new Set([...namen.map((n) => `${soort}:${n}`), ...[...gebruikt.keys()].filter((k2) => k2.startsWith(`${soort}:`)), ...[...gekozenSoorten].filter((k2) => k2.startsWith(`${soort}:`))])];
+      return ks.sort((a, c) => (a.endsWith(':') ? 1 : 0) - (c.endsWith(':') ? 1 : 0));
+    };
+    const groepen = [['werk', 'Werkzaamheden', lijst('werk', werkSoorten(project))], ['inspectie', 'Inspecties', lijst('inspectie', inspectieSoorten(project))]];
+    const n = gekozenSoorten.size;
+    return `<details class="bord-soorten" id="bord-soorten" ${soortMenuOpen ? 'open' : ''}>
+      <summary class="knop klein ${n ? 'primair' : ''}" title="Filter op soort werk; je kunt er meerdere tegelijk aanvinken">${I.lijst} Soort werk${n ? ` <span class="teller">${n}</span>` : ''}</summary>
+      <div class="bord-soortenpaneel">
+        ${groepen.map(([soort, titel, ks]) => `<fieldset><legend>${titel} <button type="button" class="linkknop" data-plansoort-groep="${soort}">alle</button></legend>
+          ${ks.map((k2) => `<label><input type="checkbox" data-plansoort data-groep="${soort}" value="${esc(k2)}" ${gekozenSoorten.has(k2) ? 'checked' : ''}> <span>${esc(soortLabel(k2))}</span>${gebruikt.get(k2) ? ` <small title="Rondes in de gekozen periode">${gebruikt.get(k2)}</small>` : ''}</label>`).join('') || '<small>Geen soorten ingesteld</small>'}
+        </fieldset>`).join('')}
+        ${n ? '<button type="button" class="knop klein" data-plansoort-wis>Alles tonen</button>' : '<small>Niets aangevinkt: alles wordt getoond.</small>'}
+      </div>
+    </details>`;
+  };
+
   let eerste = true;
   let houdScroll = null; // horizontale positie bewaren zolang je op dezelfde schaal en periode werkt
   const teken = async () => {
@@ -14759,7 +14797,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     const pb = rondePeriode();
     let buiten = 0;
     const pakketten = g.pakketten
-      .map((p) => ({ p, rondes: rondesVan(p).filter((r) => !filterSoort || r.soort === filterSoort).filter((r) => (PL.rondeInPeriode(r, pb) ? true : (buiten += 1, false))) }))
+      .map((p) => ({ p, rondes: rondesVan(p).filter((r) => !filterSoort || r.soort === filterSoort).filter((r) => rondePastBijSoorten(p, r, gekozenSoorten)).filter((r) => (PL.rondeInPeriode(r, pb) ? true : (buiten += 1, false))) }))
       .filter(({ rondes }) => rondes.length)
       .sort((a, c) => {
         const eerste = (x2) => Math.min(...x2.rondes.map((r) => PL.dagNr(r.start) ?? 1e9));
@@ -14826,6 +14864,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
         <span class="bord-scheiding"></span>
         ${periodeKiezer(g.pakketten.flatMap((p) => rondesVan(p)))}
         <select id="bord-soort" aria-label="Soort">${optie('', 'Werk en inspecties', filterSoort)}${optie('werk', 'Werkzaamheden', filterSoort)}${optie('inspectie', 'Inspecties', filterSoort)}</select>
+        ${soortFilter(project, g.pakketten)}
         <input type="search" id="bord-zoek" placeholder="Zoek pakket of ronde…" value="${esc(zoekTekst)}" aria-label="Zoek op naam van werkpakket of ronde">
       </div>
       <div class="bord-status">
@@ -14833,6 +14872,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
         ${beheer ? `<span class="bord-statusitem bewerk">${I.werk} Sleep een balk om te verschuiven, de randen om te verlengen, of trek in een lege rij een periode</span>` : ''}
         ${nietGepland ? `<span class="bord-statusitem let">${I.punaise} ${nietGepland} ronde${nietGepland === 1 ? '' : 's'} nog niet ingepland${beheer ? ' – klik in de rij op de startdatum' : ''}</span>` : ''}
         ${buiten ? `<span class="bord-statusitem">${I.kalender} ${buiten} ronde${buiten === 1 ? '' : 's'} buiten ${esc(pb.jaar ? String(pb.jaar) : pb.eigen ? `${datumNL(pb.van)} t/m ${datumNL(pb.tot)}` : pb.label.toLowerCase())} verborgen · <button type="button" class="linkknop" data-periode-alles>alle jaren tonen</button></span>` : ''}
+        ${gekozenSoorten.size ? `<span class="bord-statusitem" id="bord-soortmelding">${I.lijst} Alleen: ${[...gekozenSoorten].map(soortLabel).map(esc).join(', ')} · <button type="button" class="linkknop" data-plansoort-wis>alles tonen</button></span>` : ''}
         <span class="bord-statusitem" id="bord-zoekmelding" hidden></span>
       </div>
       ${pakketten.length ? `<div class="bord" style="--bord-breedte:${breedte}px${labelBreedte() ? `;--label-breedte:${labelBreedte()}px` : ''}">
@@ -14881,6 +14921,27 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     });
     el.querySelectorAll('input[name=planzoom]').forEach((i) => { i.onchange = () => { instelling.schrijf('planZoom', i.value); planningsbord(el, { focusPakket }); }; });
     el.querySelector('#bord-soort').onchange = (e) => { filterSoort = e.target.value; teken(); };
+    const menu = el.querySelector('#bord-soorten');
+    menu.ontoggle = () => { soortMenuOpen = menu.open; };
+    menu.querySelectorAll('[data-plansoort]').forEach((c) => {
+      c.onchange = () => {
+        if (c.checked) gekozenSoorten.add(c.value); else gekozenSoorten.delete(c.value);
+        instelling.schrijf(soortSleutel(), JSON.stringify([...gekozenSoorten]));
+        teken();
+      };
+    });
+    menu.querySelectorAll('[data-plansoort-groep]').forEach((k2) => {
+      k2.onclick = () => {
+        const vakjes = [...menu.querySelectorAll(`[data-plansoort][data-groep="${k2.dataset.plansoortGroep}"]`)];
+        const allemaal = vakjes.every((c) => c.checked);
+        vakjes.forEach((c) => (allemaal ? gekozenSoorten.delete(c.value) : gekozenSoorten.add(c.value)));
+        instelling.schrijf(soortSleutel(), JSON.stringify([...gekozenSoorten]));
+        teken();
+      };
+    });
+    el.querySelectorAll('[data-plansoort-wis]').forEach((k2) => {
+      k2.onclick = () => { gekozenSoorten = new Set(); instelling.schrijf(soortSleutel(), '[]'); teken(); };
+    });
     el.querySelector('[data-periode-alles]')?.addEventListener('click', () => {
       const sel = el.querySelector('[data-rperiode]');
       if (!sel) return;

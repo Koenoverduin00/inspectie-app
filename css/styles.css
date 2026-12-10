@@ -3149,3 +3149,20 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .bord-splitser:hover::after, .bord-splitser:focus-visible::after, .bord.splitst .bord-splitser::after { background: var(--primair); top: 0; bottom: 0; }
 .bord-splitser:focus-visible { outline: none; }
 .bord.splitst, .bord.splitst * { cursor: col-resize !important; user-select: none; }
+
+/* Planningsbord: filter op soort werk (meerdere tegelijk) */
+.bord-soorten { position: relative; }
+.bord-soorten > summary { list-style: none; display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; }
+.bord-soorten > summary::-webkit-details-marker { display: none; }
+.bord-soorten > summary .teller { background: #fff; color: var(--primair); }
+.bord-soortenpaneel { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 260px; max-width: 340px; max-height: 60vh; overflow: auto;
+  background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: .6rem .75rem; display: grid; gap: .5rem; }
+.bord-soortenpaneel fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: .15rem; }
+.bord-soortenpaneel legend { font-weight: 600; font-size: .8rem; color: var(--tekst-zacht); text-transform: uppercase; letter-spacing: .03em; display: flex; gap: .5rem; align-items: baseline; padding: 0; margin-bottom: .2rem; }
+.bord-soortenpaneel legend .linkknop { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: .78rem; }
+.bord-soortenpaneel label { display: flex; align-items: center; gap: .45rem; padding: .2rem .3rem; border-radius: 6px; cursor: pointer; font-size: .9rem; }
+.bord-soortenpaneel label:hover { background: var(--achtergrond); }
+.bord-soortenpaneel label span { flex: 1; text-align: left; }
+.bord-soortenpaneel input[type=checkbox] { width: 1.05rem; height: 1.05rem; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--primair); }
+.bord-soortenpaneel label small { color: var(--tekst-zacht); background: var(--achtergrond); border-radius: 99px; padding: 0 .4rem; }
+:root[data-thema="donker"] .bord-soortenpaneel { background: #23262b; border-color: #3a3f46; }
