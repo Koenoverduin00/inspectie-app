@@ -8,14 +8,20 @@ Daarna:
     python paar_registraties.py                  de laatste 5 werkzaamheden en 5 inspecties
     python paar_registraties.py 10               de laatste 10 van elk
     python paar_registraties.py 3 <project-id>   3 van elk, uit één project
+    python paar_registraties.py 5 --pdf          ook als PDF (het taakrapport) in de map pdf/ naast dit script
+
+PDF: per taak (ronde × object) waar de registratie bij hoort, met alle registraties en foto's van die taak. Vraagt
+update 021 en de Edge Function taak-pdf in Supabase (zie README). Losse registraties zonder werkpakket hebben geen taak.
 
 Let op: met de sleutel erin is dit bestand geheim. Niet in Git zetten, mailen of in een chat plakken.
 De omgevingsvariabele BOB_API_SLEUTEL gaat voor op de waarde hieronder.
 """
 import json
 import os
+import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 # ============================== SLEUTELS ==============================
@@ -58,19 +64,47 @@ def laatste(functie, aantal, project):
     return regels[:aantal]
 
 
+def taak_pdf(taak, map_):
+    """Het taakrapport ophalen bij de Edge Function taak-pdf en opslaan; geeft het pad (of een foutmelding) terug."""
+    sleutel = (os.environ.get("BOB_API_SLEUTEL") or API_SLEUTEL).strip()
+    verzoek = urllib.request.Request(f"{SUPABASE_URL}/functions/v1/taak-pdf?{urllib.parse.urlencode({'taak': taak})}",
+                                     headers={"apikey": ANON_KEY, "x-api-key": sleutel})
+    try:
+        with urllib.request.urlopen(verzoek, timeout=150) as antwoord:
+            inhoud = antwoord.read()
+            m = re.search(r'filename="([^"]+)"', antwoord.headers.get("Content-Disposition") or "")
+    except urllib.error.HTTPError as fout:
+        tekst = fout.read().decode("utf-8", "replace")[:300]
+        if fout.code == 404 and "Taak niet gevonden" not in tekst:
+            tekst = "de functie taak-pdf staat nog niet in Supabase (zie README) of update 021 ontbreekt"
+        return None, f"fout {fout.code}: {tekst}"
+    except urllib.error.URLError as fout:
+        return None, f"geen verbinding: {fout.reason}"
+    naam = re.sub(r"[^\w.-]+", "_", m.group(1) if m else taak)
+    os.makedirs(map_, exist_ok=True)
+    pad = os.path.join(map_, naam if naam.lower().endswith(".pdf") else naam + ".pdf")
+    with open(pad, "wb") as f:
+        f.write(inhoud)
+    return pad, None
+
+
 def regel(tekst):
     tekst = " ".join(str(tekst or "").split())
     return f"\n            {tekst[:100]}" if tekst else ""
 
 
 def main():
-    aantal = int(sys.argv[1]) if len(sys.argv) > 1 else 5
-    project = sys.argv[2] if len(sys.argv) > 2 else None
+    pdf = "--pdf" in sys.argv
+    rest = [a for a in sys.argv[1:] if a != "--pdf"]
+    aantal = int(rest[0]) if rest else 5
+    project = rest[1] if len(rest) > 1 else None
+    gekozen = []
     projecten = {p["id"]: p.get("naam") or p["id"] for p in roep("api_projecten", {})}
     print(f"De sleutel ziet {len(projecten)} project(en): {', '.join(projecten.values()) or '-'}\n")
 
     print(f"=== Laatste {aantal} werkzaamheden ===")
     for w in laatste("api_werkzaamheden", aantal, project):
+        gekozen.append(w)
         print(f"{w.get('datum') or '?':10}  {projecten.get(w['project_id'], w['project_id'])}  ·  {w.get('soort') or 'Werk'}"
               f"  ·  {w.get('uitvoerder') or '-'}  ·  {w.get('beoordeling') or 'goedgekeurd'}"
               f"  ·  {w.get('foto_aantal') or 0} foto('s)" + regel(w.get('omschrijving')) +
@@ -78,11 +112,27 @@ def main():
 
     print(f"\n=== Laatste {aantal} inspecties ===")
     for i in laatste("api_inspecties", aantal, project):
+        gekozen.append(i)
         gebreken = i.get("gebreken") or []
         print(f"{i.get('datum') or '?':10}  {projecten.get(i['project_id'], i['project_id'])}  ·  {i.get('soort') or 'Inspectie'}"
               f"  ·  {i.get('inspecteur') or '-'}  ·  {len(gebreken)} gebrek(en)  ·  {i.get('beoordeling') or 'goedgekeurd'}"
               + regel(i.get('samenvatting')) +
               f"\n            id {i['id']}  object {i.get('object_id') or '-'}")
+
+    if pdf:
+        map_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pdf")
+        print(f"\n=== PDF's (taakrapport) in {map_} ===")
+        gedaan = set()
+        for r in gekozen:
+            if not r.get("werkpakket_id") or not r.get("object_id"):
+                print(f"  {r['id']}: geen werkpakket, dus geen taakrapport")
+                continue
+            taak = f"{r['werkpakket_id']}|{r.get('ronde_id') or 'standaard'}|{r['object_id']}"
+            if taak in gedaan:
+                continue
+            gedaan.add(taak)
+            pad, fout = taak_pdf(taak, map_)
+            print(f"  {pad}" if pad else f"  {taak}: {fout}")
 
 
 if __name__ == "__main__":
