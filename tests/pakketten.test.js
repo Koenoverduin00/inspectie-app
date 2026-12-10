@@ -58,7 +58,7 @@ test('toewijzing en filters', () => {
   assert.deepEqual(ids({ laag: 'L1', kenmerk: 'beheertype', waarde: 'Gazon' }), ['1']);
   assert.deepEqual(ids({ type: 'Brug (vast)' }), ['3']);
   assert.deepEqual(ids({ conditie: 'geen' }), ['2']);
-  assert.deepEqual(ids({ planning: 'verlopen' }), ['1']);
+  assert.deepEqual(ids({ planning: 'verlopen' }), ['1', '2', '3'], 'planningfilter (inspectie-interval) bestaat niet meer');
   assert.deepEqual(ids({ zoek: 'heg' }), ['2']);
 });
 
@@ -72,7 +72,7 @@ test('open pakketobjecten worden taken', () => {
   assert.equal(pak.length, 2);
   assert.equal(pak[0].rang, 2, 'verlopen pakket is hoog');
   assert.equal(pak[0].pakketId, 'p');
-  assert.ok(!lijst.some((t) => t.bron === 'planning'), 'geen dubbele planningstaak voor object in inspectiepakket');
+  assert.ok(!lijst.some((t) => t.bron === 'planning'), 'geen taken uit een inspectie-interval');
 });
 
 test('rondes: impliciete ronde, weergave en voortgang per ronde', () => {

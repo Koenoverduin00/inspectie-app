@@ -158,7 +158,6 @@ export const TEGELS = {
   maatregelen: { label: 'Open maatregelen', groep: 'Inspectie en areaal', uitleg: 'Maatregelen uit inspecties die nog open staan.', voor: 'beide' },
   direct: { label: 'Directe maatregelen', groep: 'Inspectie en areaal', uitleg: 'Open maatregelen met urgentie direct.', voor: 'beide' },
   raming: { label: 'Raming open maatregelen', groep: 'Inspectie en areaal', uitleg: 'Opgetelde kostenraming van de open maatregelen.', voor: 'opdrachtnemer' },
-  inspectieVerlopen: { label: 'Inspectie verlopen', groep: 'Inspectie en areaal', uitleg: 'Objecten waarvan de volgende inspectie over tijd is.', voor: 'beide' },
   inspecties30: { label: 'Inspecties (30 dagen)', groep: 'Inspectie en areaal', uitleg: 'Afgeronde schouwen en inspecties de afgelopen 30 dagen.', voor: 'beide' },
   objecten: { label: 'Objecten in beheer', groep: 'Inspectie en areaal', uitleg: 'Objecten in het project (zonder objecten buiten scope).', voor: 'beide' },
   storingenOpen: { label: 'Open storingen en gebreken', groep: 'Storingen en gebreken', uitleg: 'Meldingen die open of in behandeling zijn.', voor: 'beide', functie: 'storingen' },
@@ -166,8 +165,8 @@ export const TEGELS = {
   zonderVrijgave: { label: 'Zonder geldige vrijgave', groep: 'Flora en fauna', uitleg: 'Objecten in werkpakketten met vrijgaveplicht zonder geldige vrijgave.', voor: 'opdrachtnemer', functie: 'ecologie' },
   doorzetbak: { label: 'In de doorzetbak', groep: 'Koppelschema', uitleg: 'Gebreken uit schouwen die wachten op een besluit.', voor: 'opdrachtnemer', functie: 'koppelschema' },
 };
-export const STANDAARD_TEGELS = ['lopendeRondes', 'achter', 'werkWeek', 'maatregelen', 'inspectieVerlopen', 'teBeoordelen'];
-export const STANDAARD_TEGELS_OPDRACHTGEVER = ['voortgang', 'achter', 'werk30', 'maatregelen', 'direct', 'inspectieVerlopen'];
+export const STANDAARD_TEGELS = ['lopendeRondes', 'achter', 'werkWeek', 'maatregelen', 'inspecties30', 'teBeoordelen'];
+export const STANDAARD_TEGELS_OPDRACHTGEVER = ['voortgang', 'achter', 'werk30', 'maatregelen', 'direct', 'inspecties30'];
 
 /** Mag deze tegel in deze weergave en dit project? niet = ids die hier sowieso niet kunnen (bijv. geen recht, uren uit). */
 export function tegelMag(id, { rol = 'opdrachtnemer', aan = () => true, niet = [] } = {}) {

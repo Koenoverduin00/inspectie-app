@@ -35,8 +35,13 @@ ook **offline in het veld**, synchroniseert tussen pc en telefoon, en is te inst
     nooit verwijderd maar los gemaakt;
   - een laag wordt pas opgeslagen als al zijn objecten er zijn (geen halve lagen bij een fout).
   Per laag op de kaart: **↻** = nieuwere versie van het bestand inladen, **🗑** = verwijderen.
-- **Taken** komen uit: zelf geplande taken (met prioriteit, deadline en toewijzing aan een projectlid), objecten in
-  actieve werkpakketrondes, en de inspectieplanning (verlopen / nooit / binnenkort).
+- **Taken** komen uit: zelf geplande taken (met prioriteit, deadline en toewijzing aan een projectlid, ook doorgezette
+  bevindingen) en objecten in actieve werkpakketrondes. **Geen inspectie-interval per object**: een object kan meerdere soorten
+  inspecties hebben (schouw, NEN 2767, BVC, …), elk met een eigen frequentie. Wanneer er geïnspecteerd wordt, volgt dus altijd uit de
+  werkpakketten en hun rondes. Het veld *Inspectie-interval*, de planning *verlopen / binnenkort / nooit*, de dashboardtegel *Inspectie
+  verlopen*, het blok *Inspectieplanning* en het planningfilter bij objecten zijn weg. De objectpagina toont onder *Conditie en
+  inspecties* in welke werkpakketten het object zit, met de actieve of eerstvolgende ronde. Alleen de BVC geeft per boom nog de
+  volgende controle volgens het protocol (ter info, geen taak). Een eerder ingevuld interval blijft in de gegevens staan, maar doet niets.
 - **Bevindingen worden niet vanzelf een taak.** Bij een inspectie staat per gebrek (en per BVC-maatregel en
   STOWA-waarneming) de knop **➜ Als taak**, plus **Alle open bevindingen als taak**; in het maatregelenoverzicht
   een kolom *Taak*, een filter *nog geen taak / doorgezet* en **Zichtbare als taak**. Bij doorzetten stelt de app
@@ -1240,8 +1245,7 @@ Op het dashboard (pc) kiest iedereen zelf wat hij ziet: **Dashboard aanpassen**.
 eigen indeling met **Als standaard voor dit project** instellen als startpunt voor iedereen in het project.
 
 Beschikbare blokken: Kerncijfers (tegels), Uitgevoerde werkzaamheden, Lopende rondes – op schema?, Voortgang per werkpakket, Open
-maatregelen, Vervolgacties, Te beoordelen (alleen voor beoordelaars), Staat van het areaal (verdeling conditie/oordeel; zie hieronder), Inspectieplanning
-(verlopen/binnenkort), Kaart, Recente inspecties en Recente werkzaamheden.
+maatregelen, Vervolgacties, Te beoordelen (alleen voor beoordelaars), Staat van het areaal (verdeling conditie/oordeel; zie hieronder), Kaart, Recente inspecties en Recente werkzaamheden.
 
 **Staat van het areaal** is gekoppeld aan de NEN 2767-decompositie: er wordt geteld per laagste onderdeel (meestal het bouwdeel), met de
 laatst gemeten bouwdeelscore. Heeft een bouwdeel geen eigen score, dan telt de zwaarste uitkomst van de GIS-objecten die eraan (of aan het
@@ -1256,7 +1260,7 @@ aan welke tegels je ziet (volgorde = volgorde van aanvinken). De keuze hoort bij
 | Planning | Lopende rondes · Achter op schema · Voortgang lopende rondes (%) · Start binnen 14 dagen · Rondes afgerond (60 dagen) | beide |
 | Uitvoering | Werk deze week · Werk (30 dagen) | beide |
 | Uitvoering | Uren deze week (als uren aan staan) · Vervolg nodig · Overgeslagen (30 dagen) · Afgekeurd – opnieuw doen · Te beoordelen (alleen beoordelaars) | alleen opdrachtnemer |
-| Inspectie en areaal | Open maatregelen · Directe maatregelen · Inspectie verlopen · Inspecties (30 dagen) · Objecten in beheer | beide |
+| Inspectie en areaal | Open maatregelen · Directe maatregelen · Inspecties (30 dagen) · Objecten in beheer | beide |
 | Inspectie en areaal | Raming open maatregelen (als kosten aan staan) | alleen opdrachtnemer |
 | Storingen en gebreken (functie *storingen*) | Open storingen en gebreken · Urgente storingen | beide |
 | Flora en fauna (functie *ecologie*) | Zonder geldige vrijgave | alleen opdrachtnemer |

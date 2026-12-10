@@ -124,7 +124,7 @@ test('taken: samenstellen en logisch sorteren', () => {
   ];
   const planning = new Map([['a', { planning: 'verlopen' }], ['c', { planning: 'nooit' }], ['b', { planning: 'gepland' }]]);
   const lijst = takenLijst({ objecten, inspecties, taken, planning, vandaag: '2026-01-01', ik: 'mij@x.nl', alleBevindingen: true });
-  assert.deepEqual(lijst.map((t) => t.id).sort(), ['maatregel:i1:g1', 'planning:c', 'taak:t1']);
+  assert.deepEqual(lijst.map((t) => t.id).sort(), ['maatregel:i1:g1', 'taak:t1'], 'geen taken meer uit een inspectie-interval per object');
 
   // Zonder locatie: urgentste eerst.
   assert.equal(sorteerTaken(lijst)[0].id, 'maatregel:i1:g1');

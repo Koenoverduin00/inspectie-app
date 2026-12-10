@@ -16,7 +16,7 @@ test('gisKolommen: volgorde van de laag eerst, lege en object-kolommen vallen we
 test('kolomkeuze: standaard, opgeschoond en GIS-kolommen met voorvoegsel', () => {
   const b = T.beschikbareKolommen(objecten, []);
   assert.ok(b.some((k) => k.id === 'k:OPP' && k.gis));
-  assert.deepEqual(T.gekozenKolommen(null, b), ['naam', 'type', 'bouwjaar', 'conditie', 'laatste', 'planning']);
+  assert.deepEqual(T.gekozenKolommen(null, b), ['naam', 'type', 'bouwjaar', 'conditie', 'laatste']);
   assert.deepEqual(T.gekozenKolommen(['naam', 'k:OPP', 'k:WEG'], b), ['naam', 'k:OPP']);
   assert.deepEqual(T.gekozenKolommen([], b), []);
 });

@@ -259,7 +259,6 @@ export function filterObjecten(objecten, f = {}, { status } = {}) {
       const c = status?.get(o.id)?.conditie;
       if (f.conditie === 'geen' ? c : String(c) !== f.conditie) return false;
     }
-    if (f.planning && status?.get(o.id)?.planning !== f.planning) return false;
     if (zoek && !`${o.code} ${o.naam} ${o.locatie ?? ''}`.toLowerCase().includes(zoek)) return false;
     return true;
   });

@@ -11,7 +11,6 @@ export const STANDAARD_KOLOMMEN = [
   { id: 'bouwjaar', label: 'Bouwjaar', aan: true, smal: true },
   { id: 'conditie', label: 'Conditie', aan: true },
   { id: 'laatste', label: 'Laatste inspectie', aan: true, smal: true },
-  { id: 'planning', label: 'Planning', aan: true },
   { id: 'laag', label: 'Laag', aan: false },
   { id: 'materiaal', label: 'Materiaal', aan: false },
   { id: 'beheerder', label: 'Beheerder', aan: false },

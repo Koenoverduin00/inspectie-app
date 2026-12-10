@@ -1,7 +1,7 @@
 // Resultaten van inspecties naar Excel: één regel per object (of inspectie), plus
 // bladen met gebreken, maatregelen en (optioneel) foto's. De regels worden puur
 // samengesteld (testbaar); maakWerkboek zet ze met opmaak in een ExcelJS-werkboek.
-import { CONDITIES, ERNST, INTENSITEIT, URGENTIES, gebrekScore, inspectieScore, volgendeInspectie } from './nen2767.js';
+import { CONDITIES, ERNST, INTENSITEIT, URGENTIES, gebrekScore, inspectieScore } from './nen2767.js';
 import * as BV from './bvc.js';
 import { middelpunt } from './gis.js';
 import * as ST from './stowa.js';
@@ -85,7 +85,7 @@ export function resultaatRijen({ lijst, laagNaam = new Map(), extra = () => [] }
     ['Objectcode', 14], ['Naam', 28], ['Type', 18], ['Laag', 18], ['Status', 16], ['Reden overslaan', 22],
     ['Datum', 12, 'datum'], ['Inspecteur', 20], ['Soort inspectie', 20],
     [isBvc && !isNen && !isStowa ? 'Boomveiligheidsklasse' : isStowa && !isNen && !isBvc ? 'Zwaarste urgentie' : 'Oordeel', 22, 'oordeel'], ['Omschrijving oordeel', 26],
-    ['Aantal gebreken', 10], ['Open maatregelen', 10], ['Urgentste maatregel', 22], ['Volgende inspectie', 13, 'datum'],
+    ['Aantal gebreken', 10], ['Open maatregelen', 10], ['Urgentste maatregel', 22], ['Volgende controle (BVC)', 13, 'datum'],
   ];
   if (isBvc) kol.push(['Boomsoort', 26], ['Plantjaar', 10], ['Stamdiameter (cm)', 12], ['ORK', 10], ['Controlefrequentie', 14], ['Gesloten beplanting', 12], ['Aantal bomen', 10], ['Methode', 10]);
   if (isNen) kol.push(['Weer', 12], ['Raming open maatregelen (€)', 14, 'euro']);
@@ -114,7 +114,7 @@ export function resultaatRijen({ lijst, laagNaam = new Map(), extra = () => [] }
       : b
       ? (openBvc.find((m) => m.termijn === 'acuut') ? 'Acuut (48 uur)' : openBvc.length ? BV.URGENTIE[openBvc[0].termijn]?.label ?? '' : '')
       : URGENTIES.find((u) => openNen.some((g) => g.urgentie === u.id))?.label ?? '';
-    const volgende = b ? b.volgendeControle : (i ? volgendeInspectie(i.datum, o.inspectieInterval) : '');
+    const volgende = b ? b.volgendeControle : ''; // alleen de BVC kent een volgende controle; verder plannen de werkpakketten
     const fotoIds = [...(i?.fotoIds ?? []), ...nenGebreken.flatMap((g) => g.fotoIds ?? []), ...(b?.gebreken ?? []).flatMap((g) => g.fotoIds ?? []),
       ...waarnemingen.flatMap((w) => w.fotoIds ?? [])];
     const rij = [

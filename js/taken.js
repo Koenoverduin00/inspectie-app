@@ -1,5 +1,7 @@
 // Taken: wat moet er gebeuren, en wat is op deze locatie het meest logisch?
-// Bronnen: zelf geplande taken, de inspectieplanning en openstaande maatregelen.
+// Bronnen: zelf geplande taken (ook doorgezette bevindingen), open objecten in actieve werkpakketrondes en
+// (alleen als de projectinstelling aan staat) openstaande maatregelen. Alles wat gepland wordt, loopt via werkpakketten:
+// er is geen inspectie-interval per object meer.
 import { afstandTot } from './gis.js';
 import { gebrekItems } from './stowa.js';
 
@@ -10,7 +12,6 @@ export const PRIORITEITEN = [
 ];
 
 const MAATREGEL_RANG = { direct: 1, '3maanden': 2, '1jaar': 2, '3jaar': 3, '5jaar': 4, monitoren: 5 };
-const PLANNING_RANG = { verlopen: 2, nooit: 3, binnenkort: 3 };
 
 // Eén urgentiestap "weegt" evenveel als zoveel meter extra lopen of rijden.
 export const METER_PER_RANG = 750;
@@ -29,7 +30,7 @@ export function objectGeometrie(o) {
  * @param {object[]} p.objecten
  * @param {object[]} p.inspecties
  * @param {object[]} p.taken        zelf geplande taken
- * @param {Map} p.planning          objectId → { planning, volgende }
+ * @param {Map} [p.planning]        niet meer gebruikt (vroeger: inspectie-interval per object)
  * @param {string} p.vandaag        YYYY-MM-DD
  * @param {string} [p.ik]           e-mailadres van de ingelogde gebruiker (filtert toegewezen taken)
  * @param {{ pakket: object, open: string[] }[]} [p.pakketten]  actieve werkpakketten met hun open objecten
@@ -93,17 +94,6 @@ export function takenLijst({ objecten, inspecties, taken, planning, vandaag, ik 
     }
   }
 
-  for (const object of objecten) {
-    if (handmatigeInspectie.has(object.id)) continue;
-    const s = planning.get(object.id);
-    const rang = PLANNING_RANG[s?.planning];
-    if (!rang) continue;
-    const titel = s.planning === 'verlopen' ? 'Inspectie verlopen' : s.planning === 'nooit' ? 'Eerste inspectie' : 'Inspectie binnenkort';
-    lijst.push({
-      id: `planning:${object.id}`, bron: 'planning', soort: 'inspectie', titel, omschrijving: '', object, rang,
-      deadline: s.volgende ?? '', telaat: s.planning === 'verlopen',
-    });
-  }
   return lijst;
 }
 

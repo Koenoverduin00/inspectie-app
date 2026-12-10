@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import {
   CONDITIES, ERNST, INTENSITEIT, URGENTIES, OMVANG_KLASSEN,
-  gebrekScore, inspectieScore, volgendeInspectie, planningStatus, omvangKlasse,
+  gebrekScore, inspectieScore, volgendeInspectie, omvangKlasse,
 } from './nen2767.js';
 import {
   OBJECTTYPEN, MATERIALEN, INSPECTIESOORTEN, BOUWDELEN, GEBREKEN, WEER, WERKSOORTEN,
@@ -599,21 +599,12 @@ function objectStatus(object, inspecties) {
     .filter((i) => dekt(i) && i.status === 'afgerond')
     .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
   const bvk = laatste?.bvc && !laatste.bvc.niet ? laatste.bvc.bvk : null;
-  if (laatste?.bvc) {
-    // Bomen: oordeel is de boomveiligheidsklasse; frequentie volgt uit het protocol.
-    const volgende = laatste.bvc.volgendeControle || volgendeInspectie(laatste.datum, object.inspectieInterval);
-    return { laatste, conditie: null, bvk, volgende, planning: laatste.bvc.niet ? 'geen' : planningStatus(volgende, vandaag()) };
-  }
-  const periodiek = Number(object.inspectieInterval) > 0;
-  if (laatste?.stowa) {
-    // Waterkering (STOWA): oordeel is de zwaarste urgentie, geen NEN-conditiescore.
-    const volgende = periodiek ? volgendeInspectie(laatste.datum, object.inspectieInterval) : null;
-    return { laatste, conditie: null, stowa: ST.zwaarste(laatste.stowa.waarnemingen), volgende, planning: periodiek ? planningStatus(volgende, vandaag()) : 'geen' };
-  }
-  if (!laatste) return { laatste: null, conditie: null, volgende: null, planning: periodiek ? 'nooit' : 'geen' };
-  if (!periodiek) return { laatste, conditie: conditieVan(laatste), oordeel: TY.oordeelVan(laatste), volgende: null, planning: 'geen' };
-  const volgende = volgendeInspectie(laatste.datum, object.inspectieInterval);
-  return { laatste, conditie: conditieVan(laatste), oordeel: TY.oordeelVan(laatste), volgende, planning: planningStatus(volgende, vandaag()) };
+  // Geen inspectie-interval per object meer: wanneer er geïnspecteerd wordt, volgt uit de werkpakketten (rondes).
+  // Alleen de BVC geeft zelf een volgende controle (protocol); die tonen we bij de boom, maar het wordt geen taak.
+  if (laatste?.bvc) return { laatste, conditie: null, bvk, volgende: laatste.bvc.niet ? null : laatste.bvc.volgendeControle || null };
+  if (laatste?.stowa) return { laatste, conditie: null, stowa: ST.zwaarste(laatste.stowa.waarnemingen), volgende: null };
+  if (!laatste) return { laatste: null, conditie: null, volgende: null };
+  return { laatste, conditie: conditieVan(laatste), oordeel: TY.oordeelVan(laatste), volgende: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -3356,7 +3347,6 @@ function toonEigenschappen(o, { laag = '', status = null, extra = '', knoppen = 
       <table class="eig-tabel">${rij('Code', o.code)}${rij('Naam', o.naam)}${rij('Type', o.type)}${rij('Laag', laag)}${rij('Materiaal', o.materiaal)}${rij('Bouwjaar', o.bouwjaar)}
         ${rij('Afmetingen', o.lengte || o.breedte ? `${o.lengte || '?'} × ${o.breedte || '?'} m` : '')}${rij('Beheerder', o.beheerder)}${rij('Locatie', o.locatie)}${rij('Status', o.status)}
         ${rij('Geometrie', o.geometrie ? geometrieInfo(o) : '')}${rij('Coördinaten', o.lat && o.lng ? `${o.lat}, ${o.lng}` : '')}
-        ${rij('Inspectie-interval', Number(o.inspectieInterval) > 0 ? `${o.inspectieInterval} jaar` : '')}
         ${status ? rij('Laatste oordeel', status.laatste ? `${oordeelLabel(status)} <small class="zacht">${datumNL(status.laatste.datum)}</small>` : 'Nog niet geïnspecteerd', true) : ''}
         ${knopen.length ? rij('Decompositie', knopen.map((id) => `${niveauChip(idx.perId.get(id).niveau)} ${esc(D.padTekst(idx, id))}`).join('<br>'), true) : ''}
         ${rij('Notities', o.notities)}</table>
@@ -3524,13 +3514,6 @@ function scoreLabel(score, groot = false) {
   return `<span class="score${groot ? ' groot' : ''}" style="background:${c.kleur}" title="${esc(c.omschrijving)}">${score} · ${esc(c.label)}</span>`;
 }
 
-const PLANNING_TEKST = {
-  nooit: 'Nog niet geïnspecteerd', verlopen: 'Verlopen', binnenkort: 'Binnenkort', gepland: 'Op schema', geen: 'Geen planning', onbekend: 'Onbekend',
-};
-function planningLabel(planning) {
-  const klasse = planning === 'nooit' ? 'verlopen' : planning;
-  return `<span class="label-status ${klasse}">${PLANNING_TEKST[planning] ?? planning}</span>`;
-}
 
 function urgentieLabel(id) {
   const u = URGENTIES.find((x) => x.id === id);
@@ -3980,7 +3963,6 @@ async function dashboard() {
     maatregelen: () => ({ n: maatregelenOpen.length, href: '#/maatregelen', k: maatregelenOpen.some((m) => m.gebrek.urgentie === 'direct') ? 'slecht' : '' }),
     direct: () => { const n = maatregelenOpen.filter((m) => m.gebrek.urgentie === 'direct').length; return { n, href: '#/maatregelen', k: kl(n, 'slecht') }; },
     raming: () => ({ n: euro(maatregelenOpen.reduce((t, m) => t + (Number(m.gebrek.kostenraming) || 0), 0)), href: '#/maatregelen' }),
-    inspectieVerlopen: () => { const n = objecten.filter((o) => status.get(o.id)?.planning === 'verlopen').length; return { n, href: '#/objecten', k: kl(n) }; },
     inspecties30: () => ({ n: inspecties.filter((i) => i.status === 'afgerond' && String(i.datum) >= grens30 && String(i.datum) <= nu).length, href: '#/inspecties' }),
     objecten: () => ({ n: objecten.length, href: '#/objecten' }),
     storingenOpen: () => { const n = SR.zaken({ meldingen: meldingenDash, werk: werkzaamheden }).filter((z) => z.status === 'open' || z.status === 'bezig').length; return { n, href: '#/storingen', k: kl(n) }; },
@@ -4115,20 +4097,6 @@ async function dashboard() {
     : `Per GIS-object (${objecten.length}) – er is geen decompositie`}</small></p>
           ${lijst.length ? `<div class="verdeling">${lijst.map(([k, x]) => `<div class="balk"><span>${esc(k)}</span>
             <div class="spoor"><div class="vulling" style="width:${(x.n / top) * 100}%;background:${x.kleur}"></div></div><strong>${x.n}</strong></div>`).join('')}</div>` : '<p class="leeg">Nog niets om te tonen.</p>'}</section>`;
-      },
-    },
-    planning: {
-      titel: 'Inspectieplanning', uitleg: 'Objecten waarvan de periodieke inspectie verlopen is of binnenkort komt.', breed: false,
-      html: () => {
-        const verlopen = objecten.filter((o) => status.get(o.id)?.planning === 'verlopen');
-        const binnen = objecten.filter((o) => status.get(o.id)?.planning === 'binnenkort');
-        const nooit = objecten.filter((o) => status.get(o.id)?.planning === 'nooit');
-        return `<section class="kaart">${kop2('Inspectieplanning', '#/objecten', 'Objecten')}
-          <div class="tegels klein"><span class="tegel ${verlopen.length ? 'slecht' : 'goed'}"><strong>${verlopen.length}</strong><span>Verlopen</span></span>
-            <span class="tegel ${binnen.length ? 'let' : ''}"><strong>${binnen.length}</strong><span>Binnenkort</span></span>
-            <span class="tegel"><strong>${nooit.length}</strong><span>Nog nooit</span></span></div>
-          ${verlopen.length ? `<ul class="dashlijst">${verlopen.slice(0, 5).map((o) => `<li><a href="#/objecten/${esc(o.id)}"><strong>${esc(o.code)} – ${esc(o.naam)}</strong>
-            <small>volgende inspectie was ${datumNL(status.get(o.id).volgende)}</small></a></li>`).join('')}</ul>` : ''}</section>`;
       },
     },
     kaart: {
@@ -4891,7 +4859,6 @@ async function objectenLijst() {
       case 'bouwjaar': return esc(o.bouwjaar || '–');
       case 'conditie': return oordeelLabel(s);
       case 'laatste': return datumNL(s.laatste?.datum);
-      case 'planning': return planningLabel(s.planning);
       case 'laag': return esc(laagNaam.get(o.laagId) ?? '');
       case 'materiaal': return esc(o.materiaal ?? '');
       case 'beheerder': return esc(o.beheerder ?? '');
@@ -4915,8 +4882,6 @@ async function objectenLijst() {
       <select id="type" aria-label="Type"><option value="">Alle typen</option>${typen.map((t) => optie(t, t)).join('')}</select>
       <select id="conditie" aria-label="Conditie"><option value="">Alle condities</option>
         ${[1, 2, 3, 4, 5, 6].map((s) => optie(s, `${s} · ${CONDITIES[s].label}`)).join('')}${optie('geen', 'Niet geïnspecteerd')}</select>
-      <select id="planning" aria-label="Planning"><option value="">Alle planningen</option>
-        ${Object.entries(PLANNING_TEKST).filter(([k]) => k !== 'onbekend').map(([k, v]) => optie(k, v)).join('')}</select>
       ${lagen.length > 1 ? `<select id="laag" aria-label="Laag"><option value="">Alle lagen</option>${lagen.map((l) => optie(l.id, l.naam)).join('')}${optie('-', 'Losse objecten (geen laag)')}</select>` : ''}
       <span id="kenmerkfilters" class="kfgroep"></span>
       ${nBuiten ? `<label class="vink"><input type="checkbox" id="metbuiten" ${metBuiten ? 'checked' : ''}><span>Ook buiten scope (${nBuiten})</span></label>` : ''}
@@ -4963,7 +4928,7 @@ async function objectenLijst() {
     </div>`;
 
   let gevonden = [];
-  const filters = ['zoek', 'type', 'conditie', 'planning'].map((id) => app.querySelector(`#${id}`));
+  const filters = ['zoek', 'type', 'conditie'].map((id) => app.querySelector(`#${id}`));
   const laagEl = app.querySelector('#laag');
   const basisVoorKenmerken = () => filterObjecten(objecten, { laag: laagEl?.value ?? '', type: filters[1].value });
   const kf = kenmerkFilters(app.querySelector('#kenmerkfilters'), { basis: basisVoorKenmerken, opWijzig: () => { paginaNr = 1; toon(); werkKaartBij(); } });
@@ -4982,7 +4947,7 @@ async function objectenLijst() {
     if (kop) { kop.checked = gevonden.length > 0 && !nieuw; kop.indeterminate = nieuw > 0 && nieuw < gevonden.length; }
   };
   const toon = () => {
-    const [zoek, type, conditie, planning] = filters.map((f) => f.value.toLowerCase());
+    const [zoek, type, conditie] = filters.map((f) => f.value.toLowerCase());
     const laag = laagEl?.value ?? '';
     const kfw = kf.waarden();
     const rijen = gevonden = objecten.filter((o) => {
@@ -4992,7 +4957,6 @@ async function objectenLijst() {
       if (!objectPast(o, zoekTermen(zoek))) return false;
       if (type && o.type?.toLowerCase() !== type) return false;
       if (conditie && (conditie === 'geen' ? s.conditie : String(s.conditie) !== conditie)) return false;
-      if (planning && s.planning !== planning) return false;
       return true;
     });
     tekenTabel();
@@ -5202,13 +5166,13 @@ async function objectenLijst() {
 
   app.querySelector('#export').onclick = () => {
     const rijen = [['Code', 'Naam', 'Type', 'Materiaal', 'Bouwjaar', 'Beheerder', 'Locatie', 'Breedtegraad', 'Lengtegraad',
-      'Lengte (m)', 'Breedte (m)', 'Status', 'Inspectie-interval (jaar)', 'Conditie', 'Laatste inspectie', 'Volgende inspectie', 'Planning',
+      'Lengte (m)', 'Breedte (m)', 'Status', 'Conditie', 'Laatste inspectie',
       ...OT.gisKolommen(objecten, lagen)]];
     const gisK = OT.gisKolommen(objecten, lagen);
     for (const o of objecten) {
       const s = status.get(o.id);
       rijen.push([o.code, o.naam, o.type, o.materiaal, o.bouwjaar, o.beheerder, o.locatie, o.lat, o.lng, o.lengte, o.breedte,
-        o.status, o.inspectieInterval, s.conditie ?? '', s.laatste?.datum ?? '', s.volgende ?? '', PLANNING_TEKST[s.planning],
+        o.status, s.conditie ?? '', s.laatste?.datum ?? '',
         ...gisK.map((k) => OT.kenmerkTekst(o, k))]);
     }
     download(`objecten-${vandaag()}.csv`, csv(rijen), 'text/csv;charset=utf-8');
@@ -5462,8 +5426,7 @@ async function rapportGegevens(soort, id) {
   const o = await db.haal('objecten', i.objectId);
   const extra = await pdfExtra(i, 'inspectie');
   const registratie = [['Datum', datumNL(i.datum)], ['Soort', i.bvc ? 'Boomveiligheidscontrole' : i.stowa ? 'Inspectie waterkering' : i.soort], [i.bvc ? 'Controleur' : 'Inspecteur', i.inspecteur],
-    ['Weer', i.weer], ['Werkpakket', pakketTekst(i)], ['Status', i.status === 'afgerond' ? 'Afgerond' : 'Concept'],
-    ...(!i.bvc && !i.stowa && o ? [['Volgende inspectie', datumNL(volgendeInspectie(i.datum, o.inspectieInterval))]] : [])].filter(([, v]) => v !== '' && v != null);
+    ['Weer', i.weer], ['Werkpakket', pakketTekst(i)], ['Status', i.status === 'afgerond' ? 'Afgerond' : 'Concept']].filter(([, v]) => v !== '' && v != null);
   const gemeen = { ...basis, uitvoerder: i.inspecteur, object: pdfObject(o, lagen), status: i.status === 'afgerond' ? 'Afgerond' : 'Concept', registratie,
     velden: extra.velden, handtekeningen: extra.handtekeningen, locatie: pdfLocatie(o), beoordeling: pdfBeoordeling(i), systeem: systeem(i, o) };
   const naam = (titel) => ({ project: project.code || project.naam, object: o?.code ?? '', soort: titel, datum: i.datum, id: String(i.id).slice(0, 8), uitvoerder: i.inspecteur });
@@ -6668,6 +6631,24 @@ async function toonLogboek(el, objectId, { kop = true, terug = null } = {}) {
   teken();
 }
 
+/** Objectpagina: in welke werkpakketten (en rondes) zit dit object, met de periode van de eerstvolgende of lopende ronde. */
+function objectInPakketten(pakketten) {
+  if (!pakketten.length) return '<span class="zacht">In geen enkel werkpakket</span>';
+  return pakketten.map(({ p, ronde }) => `<a href="#/werkpakketten/${esc(p.id)}${ronde ? `?ronde=${esc(ronde.id)}` : ''}">${wpNaam(p)}</a>${ronde
+    ? ` <small class="zacht">· ${esc(ronde.naam)}${ronde.start ? ` ${periodeTekst(ronde)}` : ' (niet ingepland)'}${ronde.status === 'actief' ? ' · actief' : ''}</small>` : ''}`).join('<br>');
+}
+/** Werkpakketten met dit object, elk met de ronde die er nu toe doet: de actieve, anders de eerstvolgende, anders de laatste. */
+function pakkettenVanObject(pakketten, objectId) {
+  const nu = vandaag();
+  return pakketten.filter((p) => (p.objecten ?? []).includes(objectId) && !p.verwijderd).map((p) => {
+    const rs = rondesVan(p).filter((r) => !r.objectIds || r.objectIds.includes(objectId));
+    const ronde = rs.find((r) => r.status === 'actief')
+      ?? rs.filter((r) => r.status !== 'afgerond' && (r.start ?? '') >= nu).sort((a, b) => String(a.start).localeCompare(String(b.start)))[0]
+      ?? rs.filter((r) => r.status !== 'afgerond')[0] ?? rs[rs.length - 1] ?? null;
+    return { p, ronde };
+  }).sort((a, b) => (a.ronde?.status === 'actief' ? 0 : 1) - (b.ronde?.status === 'actief' ? 0 : 1));
+}
+
 /** Bebouwde kom bij een object: binnen/buiten (uit de grens van het project) en bij bomen wat dat betekent voor vellen. */
 function komRegel(o) {
   const kg = huidigProject?.komgrens;
@@ -6769,7 +6750,7 @@ async function objectDetail(id) {
         ${o.notities ? `<h3 style="margin-top:1rem">Notities</h3><p style="white-space:pre-wrap">${esc(o.notities)}</p>` : ''}
       </section>
       <section class="kaart">
-        <h2>Conditie en planning</h2>
+        <h2>Conditie en inspecties</h2>
         ${dBouwdelen.length > 1 || (dBouwdelen.length === 1 && dKnoop?.niveau !== 'bouwdeel')
     ? `<p style="margin:.25rem 0"><small>Conditie per bouwdeel (laatst gemeten)</small></p>
       <ul class="bd-scores">${dBouwdelen.map((b) => {
@@ -6779,9 +6760,8 @@ async function objectDetail(id) {
     : `<p>${s.oordeel ? oordeelChip(s.oordeel) : scoreLabel(s.conditie, true)}</p>`}
         <dl class="gegevens">
           <dt>Laatste inspectie</dt><dd>${s.laatste ? `<a href="#/inspecties/${esc(s.laatste.id)}">${datumNL(s.laatste.datum)}</a>` : 'Nog niet uitgevoerd'}</dd>
-          <dt>Interval</dt><dd>${Number(o.inspectieInterval) > 0 ? `${esc(o.inspectieInterval)} jaar` : 'Geen periodieke inspectie'}</dd>
-          <dt>Volgende inspectie</dt><dd>${s.volgende ? datumNL(s.volgende) : s.planning === 'geen' ? '–' : 'Zo spoedig mogelijk'}</dd>
-          <dt>Planning</dt><dd>${planningLabel(s.planning)}</dd>
+          ${s.laatste?.bvc && s.volgende ? `<dt>Volgende boomcontrole</dt><dd>${datumNL(s.volgende)} <small class="zacht">(BVC-protocol)</small></dd>` : ''}
+          <dt>In werkpakketten</dt><dd>${objectInPakketten(pakkettenVanObject(await inProject('werkpakketten'), id))}</dd>
           <dt>Flora & fauna</dt><dd>${vrijgaveLabel(await vrijgaveVoor(id))} <a href="#/vrijgaven/nieuw?object=${esc(id)}">+ vrijgave</a></dd>
           <dt>Open maatregelen</dt><dd>${maatregelenOpen.length}${toonKosten() ? ` (${euro(maatregelenOpen.reduce((t, m) => t + (Number(m.gebrek.kostenraming) || 0), 0))})` : ''}</dd>
         </dl>
@@ -6850,7 +6830,7 @@ async function objectFormulier(id) {
     app.innerHTML = leegKaart('Object niet gevonden.', '<a class="knop" href="#/objecten">Terug</a>');
     return;
   }
-  const o = bestaand ?? { inspectieInterval: 6, status: 'In gebruik' };
+  const o = bestaand ?? { status: 'In gebruik' };
   const veld = (naam, label, attrs = '', type = 'text', hulp = '') => `
     <div class="veld"><label for="f-${naam}" ${attrs.includes('required') ? 'class="vereist"' : ''}>${label}</label>
     <input id="f-${naam}" name="${naam}" type="${type}" value="${esc(o[naam])}" ${attrs}>${hulp ? `<small>${hulp}</small>` : ''}</div>`;
@@ -6877,7 +6857,6 @@ async function objectFormulier(id) {
       <h2 style="margin-top:1.5rem">Beheer en locatie</h2>
       <div class="velden">
         ${veld('beheerder', 'Beheerder / eigenaar', 'maxlength="120"')}
-        ${veld('inspectieInterval', 'Inspectie-interval (jaren)', 'min="0.5" max="20" step="0.5"', 'number', 'Bijv. 6 jaar voor een NEN 2767-conditiemeting. Leeg = geen periodieke inspectie.')}
         <div class="veld breed"><label for="f-locatie">Locatieomschrijving</label>
           <input id="f-locatie" name="locatie" value="${esc(o.locatie)}" maxlength="200" placeholder="Straat, kilometrering, watergang…"></div>
         ${veld('lat', 'Breedtegraad (lat)', 'step="any" min="-90" max="90" inputmode="decimal"', 'number')}
@@ -6918,7 +6897,6 @@ async function objectFormulier(id) {
       breedte: data.breedte ? Number(data.breedte) : '',
       lat: data.lat ? Number(data.lat) : '',
       lng: data.lng ? Number(data.lng) : '',
-      inspectieInterval: Number(data.inspectieInterval) > 0 ? Number(data.inspectieInterval) : '',
       aangemaakt: o.aangemaakt ?? nu,
       gewijzigd: nu,
     };
@@ -8225,7 +8203,6 @@ async function inspectieDetail(id) {
           ${i.extern ? `<dt>Herkomst</dt><dd><span class="label-status externlabel">Extern</span> ${esc([i.extern.bedrijf, i.extern.systeem].filter(Boolean).join(' · ') || 'ingelezen')}<small class="subregel">Ingelezen ${datumNL(String(i.extern.ingelezenOp).slice(0, 10))} uit ${esc(i.extern.bestand || 'Excel')}${i.extern.rest ? ` · bouwdelen niet in het bestand: ${esc(EX.REST[i.extern.rest]?.toLowerCase() ?? '')}` : ''}</small></dd>` : ''}
           ${i.weer ? `<dt>Weer</dt><dd>${esc(i.weer)}</dd>` : ''}
           <dt>${kopTekst}</dt><dd>${gebreken.length}</dd>
-          ${o?.inspectieInterval ? `<dt>Volgende inspectie</dt><dd>${datumNL(volgendeInspectie(i.datum, o.inspectieInterval))}</dd>` : ''}
           ${pakket ? `<dt>Werkpakket</dt><dd><a href="${pakketPagina(pakket, false)}">${I.pakket} ${wpNaam(pakket)}</a></dd>` : ''}
         </dl>
       </section>
@@ -8293,8 +8270,7 @@ async function inspectieRapport(id) {
           <dt>Locatie</dt><dd>${esc(o.locatie || '–')}</dd><dt>Beheerder</dt><dd>${esc(o.beheerder || '–')}</dd></dl></div>
         <div><h2>Inspectie</h2><dl class="gegevens">
           <dt>Datum</dt><dd>${datumNL(i.datum)}</dd><dt>Inspecteur</dt><dd>${esc(i.inspecteur || '–')}</dd>
-          <dt>Weer</dt><dd>${esc(i.weer || '–')}</dd><dt>Status</dt><dd>${i.status === 'afgerond' ? 'Afgerond' : 'Concept'}</dd>
-          <dt>Volgende inspectie</dt><dd>${datumNL(volgendeInspectie(i.datum, o.inspectieInterval))}</dd></dl></div>
+          <dt>Weer</dt><dd>${esc(i.weer || '–')}</dd><dt>Status</dt><dd>${i.status === 'afgerond' ? 'Afgerond' : 'Concept'}</dd></dl></div>
       </div>
       <div class="rapport-kaart">${locatieBlok(o)}</div>
       ${i.samenvatting ? `<h2 style="margin-top:1rem">Samenvatting</h2><p style="white-space:pre-wrap">${esc(i.samenvatting)}</p>` : ''}
@@ -12970,7 +12946,6 @@ async function toonImportVoorstel(kandidaten, fouten, { doel = null } = {}) {
           <div class="veld"><label>Objectcode uit kolom</label><select data-veld="codeveld">${optie('', '— automatisch nummeren —', v.inst.codeveld)}${vs.map((x) => optie(x, x, v.inst.codeveld)).join('')}</select>
             <small>Alleen kolommen met unieke waarden zijn zinvol; dubbele codes krijgen -2, -3.</small></div>
           <div class="veld"><label>Voorvoegsel bij nummeren</label><input data-veld="voorvoegsel" maxlength="10" value="${esc(v.inst.voorvoegsel)}"></div>
-          <div class="veld"><label>Inspectie-interval (jaren)</label><input data-veld="interval" type="number" min="0.5" max="20" step="0.5" value="${esc(v.inst.interval)}" placeholder="leeg = geen planning"></div>
           <div class="veld"><label>Kleur</label><input data-veld="kleur" type="color" value="${esc(v.inst.kleur)}"></div>
         </div>
         ${vs.length ? `<div class="tabelhouder"><table class="klein"><thead><tr>${vs.slice(0, 8).map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead>
@@ -13102,7 +13077,6 @@ function nieuwObjectUitFeature(f, i, inst, { pid, laagId, nu, uniek, breedte }) 
     naam: naam || (type === 'Boom' ? `${gisBoomNaam(f.properties) || 'Boom'} ${code}` : `${inst.naam} ${nummer}`),
     status: 'In gebruik', geometrie: f.geometry, kenmerken: f.properties,
     lat: punt ? punt[1] : '', lng: punt ? punt[0] : '',
-    inspectieInterval: inst.interval ? Number(inst.interval) : '',
     aangemaakt: nu, gewijzigd: nu,
   };
 }
@@ -14462,7 +14436,7 @@ function oordeelKleur(i) {
 // Taken
 // ---------------------------------------------------------------------------
 const RANG_TEKST = { 1: 'Urgent', 2: 'Hoog', 3: 'Normaal', 4: 'Laag', 5: 'Monitoren' };
-const BRON_TEKST = { gepland: 'Gepland', maatregel: 'Maatregel', planning: 'Inspectieplanning', pakket: 'Werkpakket' };
+const BRON_TEKST = { gepland: 'Gepland', maatregel: 'Maatregel', pakket: 'Werkpakket' };
 
 function rangLabel(rang) {
   const k = rang <= 1 ? 'direct' : rang === 2 ? 'binnenkort' : '';
@@ -18031,8 +18005,6 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
           <span id="z-kenmerken" class="kfgroep"></span>
           <select id="z-conditie" aria-label="Conditie"><option value="">Alle condities</option>
             ${[1, 2, 3, 4, 5, 6].map((s) => optie(s, `${s} · ${CONDITIES[s].label}`)).join('')}${optie('geen', 'Niet geïnspecteerd')}</select>
-          <select id="z-planning" aria-label="Planning"><option value="">Alle planningen</option>
-            ${Object.entries(PLANNING_TEKST).filter(([k]) => k !== 'onbekend').map(([k, v]) => optie(k, v)).join('')}</select>
           <input type="search" id="z-zoek" placeholder="Zoek code of naam…" aria-label="Zoeken">
           <select id="z-toon" aria-label="Toon">${optie('', 'Toon alle gefilterde')}${optie('in', 'Alleen in pakket')}${optie('uit', 'Alleen niet in pakket')}</select>
         </div>
@@ -18253,7 +18225,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
 
   const filters = () => ({
     laag: $('#z-laag').value, type: $('#z-type').value, kenmerken: kf.waarden(),
-    conditie: $('#z-conditie').value, planning: $('#z-planning').value, zoek: $('#z-zoek').value,
+    conditie: $('#z-conditie').value, zoek: $('#z-zoek').value,
   });
   const kf = kenmerkFilters($('#z-kenmerken'), { basis: () => filterObjecten(objecten, { laag: $('#z-laag').value, type: $('#z-type').value }), opWijzig: () => toon() });
   let zichtbaar = [];
@@ -18511,7 +18483,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
   gebiedKnop('#gebied-erin', true);
   gebiedKnop('#gebied-eruit', false);
   ['#z-laag', '#z-type'].forEach((s) => $(s).addEventListener('change', () => { kf.ververs(); toon(); }));
-  ['#z-conditie', '#z-planning', '#z-toon'].forEach((s) => $(s).addEventListener('change', toon));
+  ['#z-conditie', '#z-toon'].forEach((s) => $(s).addEventListener('change', toon));
   $('#z-zoek').addEventListener('input', toon);
   // Klik op een code in de lijst: naar dat object op de kaart (inzoomen en markeren).
   $('#z-rijen').addEventListener('click', async (e) => {
@@ -20936,7 +20908,7 @@ async function bvcFormulier(id, objectId, { mobiel = false, taakId = null, pakke
       await db.bewaar('objecten', {
         ...o, type: o.type && o.type !== 'Overig' ? o.type : (b.gb ? 'Gesloten beplanting' : 'Boom'),
         boomsoort: b.soort, plantjaar: b.plantjaar, dbh: b.dbh, bijzonder: b.bijzonder, ork: b.ork, gb: b.gb, aantalBomen: b.aantalBomen,
-        beheerder: b.eigenaar || o.beheerder, inspectieInterval: b.niet ? o.inspectieInterval : jaren,
+        beheerder: b.eigenaar || o.beheerder,
         status: b.niet ? 'Niet aangetroffen' : (o.status === 'Niet aangetroffen' ? 'In gebruik' : o.status), gewijzigd: nu,
       });
       await rondTaakAf(taakId, inspectieId);
@@ -21087,7 +21059,7 @@ async function nieuweBoomHier(pakket = null) {
     const nu = new Date().toISOString();
     const o = {
       id: nieuwId(), projectId: projectId(), code, naam: `Boom ${code}`, type: 'Boom', status: 'In gebruik',
-      lat: Number(pos.coords.latitude.toFixed(7)), lng: Number(pos.coords.longitude.toFixed(7)), inspectieInterval: 1,
+      lat: Number(pos.coords.latitude.toFixed(7)), lng: Number(pos.coords.longitude.toFixed(7)),
       nauwkeurigheid: Math.round(pos.coords.accuracy), aangemaakt: nu, gewijzigd: nu,
     };
     await db.bewaar('objecten', o);
