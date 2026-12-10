@@ -78,3 +78,84 @@ test('Natuur en omgeving: kaartlagen, objectinformatie en controle per werkpakke
   if (FOTO) await (await P.$('#omgevingcontrole')).screenshot({ path: `${FOTO}/omgeving-pakket.png` });
   assert.deepEqual(fouten.filter((f) => !/service\.pdok\.nl|Failed to load resource|status of 5\d\d/.test(f)), []);
 });
+
+test('Bebouwde-komgrens: inladen, binnen/buiten bij bomen, op de kaart en per werkpakket', { timeout: 300_000 }, async (t) => {
+  const { writeFileSync, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const server = await startTestserver();
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); await server.stop(); });
+  const { pagina: P, fouten } = await toestel(browser, server);
+  await P.context().route('https://api.open-meteo.com/**', (route) => route.fulfill({ status: 503, body: '' }));
+  await P.context().route(/service\.pdok\.nl\/.*GetFeatureInfo/i, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"type":"FeatureCollection","features":[]}' }));
+  await projectMetVoorbeelddata(P, 'Bomenproject');
+  // Twee kunstwerken worden bomen: de brug aan de Oudegracht (binnen de kom) en de duiker aan de Polderweg (erbuiten).
+  const objecten = await lokaal(P, 'objecten');
+  const binnen = objecten.find((o) => /Oudegracht/.test(o.locatie ?? ''));
+  const buiten = objecten.find((o) => /Polderweg/.test(o.locatie ?? ''));
+  await P.evaluate((wijzig) => new Promise((r) => {
+    const q = indexedDB.open('inspectie-app');
+    q.onsuccess = () => { const st = q.result.transaction('objecten', 'readwrite').objectStore('objecten'); for (const o of wijzig) st.put(o); st.transaction.oncomplete = () => r(); };
+  }), [{ ...binnen, type: 'Boom', naam: 'Lindeboom Oudegracht' }, { ...buiten, type: 'Laanboom', naam: 'Eik Polderweg' }]);
+
+  // Zonder grens: bij een boom een verwijzing naar het inladen
+  await P.goto(`${server.url}/#/objecten/${binnen.id}`);
+  await P.waitForSelector('#omgeving-info .komregel');
+  assert.match(await P.textContent('#omgeving-info .komregel'), /Laad de bebouwde-komgrens van de gemeente in/);
+
+  // Grens inladen op Kaart & lagen (GeoJSON met een vlak rond de binnenstad)
+  const map = mkdtempSync(join(tmpdir(), 'komgrens-'));
+  const bestand = join(map, 'Bebouwde kom houtopstanden Proefstad.geojson');
+  writeFileSync(bestand, JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { naam: 'Kom' },
+    geometry: { type: 'Polygon', coordinates: [[[5.10, 52.08], [5.15, 52.08], [5.15, 52.12], [5.10, 52.12], [5.10, 52.08]]] } }] }));
+  await P.goto(`${server.url}/#/kaart`);
+  await P.waitForSelector('#komgrensblok');
+  await P.setInputFiles('[data-komgrens-bestand]', bestand);
+  await P.waitForSelector('.komgrensinfo');
+  assert.match(await P.textContent('#komgrensblok'), /Bebouwde kom houtopstanden Proefstad\s*1 vlak/);
+  assert.match(await P.textContent('[data-komgrens-telling]'), /1 boom binnen · 1 buiten/);
+  const project = (await lokaal(P, 'projecten')).find((p) => p.naam === 'Bomenproject');
+  assert.equal(project.komgrens.vlakken, 1);
+  assert.equal(project.komgrens.geometrie.type, 'MultiPolygon');
+
+  // Op de kaart: gestreepte lijn, aan/uit in het lagenpaneel
+  await P.waitForSelector('.kaartkeuze-knop');
+  await P.click('.kaartkeuze-knop');
+  assert.equal(await P.isChecked('[data-komgrens-aan]'), true, 'standaard aan');
+  const grensOpKaart = () => P.evaluate(() => { let n = 0; document.querySelector('#kaart').leafletKaart.eachLayer((l) => { if (l.options?.dashArray === '8 5' && l.options?.pane === 'omgeving' && l.getLatLngs) n++; }); return n; });
+  assert.ok(await grensOpKaart() > 0, 'grens getekend');
+  await P.uncheck('[data-komgrens-aan]');
+  await wachtTot(async () => (await grensOpKaart()) === 0, { wat: 'grens weg' });
+  await P.check('[data-komgrens-aan]');
+
+  // Objectpagina: binnen en buiten met de vergunningtekst
+  await P.goto(`${server.url}/#/objecten/${binnen.id}`);
+  await P.waitForSelector('#omgeving-info [data-komligging]');
+  assert.equal(await P.getAttribute('#omgeving-info [data-komligging]', 'data-komligging'), 'binnen');
+  assert.match(await P.textContent('#omgeving-info .komregel'), /Binnen de bebouwde kom\s*Vellen binnen de bebouwde kom: de regels van de gemeente/);
+  if (FOTO) await (await P.$('#omgeving-info')).screenshot({ path: `${FOTO}/komgrens-binnen.png` });
+  await P.goto(`${server.url}/#/objecten/${buiten.id}`);
+  await wachtTot(async () => /Eik Polderweg/.test(await P.textContent('h1').catch(() => '')), { wat: 'pagina van de tweede boom' });
+  await P.waitForSelector('#omgeving-info [data-komligging]');
+  assert.equal(await P.getAttribute('#omgeving-info [data-komligging]', 'data-komligging'), 'buiten');
+  assert.match(await P.textContent('#omgeving-info .komregel'), /provinciale regels voor houtopstanden/);
+  if (FOTO) await (await P.$('#omgeving-info')).screenshot({ path: `${FOTO}/komgrens-buiten.png` });
+
+  // Werkpakket met beide bomen: telling binnen/buiten
+  const pakket = (await lokaal(P, 'werkpakketten')).find((p) => [binnen.id, buiten.id].every((id) => (p.objecten ?? []).includes(id)));
+  await P.goto(`${server.url}/#/werkpakketten/${pakket.id}`);
+  await P.click('#omg-controleer');
+  await P.waitForSelector('[data-komtelling]');
+  const telling = await P.textContent('[data-komtelling]');
+  assert.match(telling, /Binnen de bebouwde kom – 1 boom/);
+  assert.match(telling, /Buiten de bebouwde kom – 1 boom/);
+  if (FOTO) await (await P.$('#omgevingcontrole')).screenshot({ path: `${FOTO}/komgrens-pakket.png` });
+
+  // Verwijderen
+  await P.goto(`${server.url}/#/kaart`);
+  await P.click('[data-komgrens-weg]');
+  await P.click('[data-av=ja]');
+  await wachtTot(async () => !(await lokaal(P, 'projecten')).find((p) => p.naam === 'Bomenproject').komgrens, { wat: 'grens verwijderd' });
+  assert.deepEqual(fouten.filter((f) => !/service\.pdok\.nl|Failed to load resource|status of 5\d\d/.test(f)), []);
+});

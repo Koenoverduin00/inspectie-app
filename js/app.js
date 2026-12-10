@@ -39,6 +39,7 @@ import * as RS from './rondestats.js';
 import * as HS from './herstel.js';
 import * as GH from './gebrekhistorie.js';
 import * as OMG from './omgevingslagen.js';
+import * as KG from './komgrens.js';
 import * as PV from './planningversie.js';
 import * as GR from './groepering.js';
 import * as OT from './objecttabel.js';
@@ -6667,14 +6668,28 @@ async function toonLogboek(el, objectId, { kop = true, terug = null } = {}) {
   teken();
 }
 
+/** Bebouwde kom bij een object: binnen/buiten (uit de grens van het project) en bij bomen wat dat betekent voor vellen. */
+function komRegel(o) {
+  const kg = huidigProject?.komgrens;
+  const boom = KG.isBoom(o);
+  if (!kg) return boom && magBeheren() ? `<p class="komregel zacht">${I.boom} Binnen of buiten de bebouwde kom? Laad de bebouwde-komgrens van de gemeente in bij <a href="#/kaart">Objecten &amp; GIS → Kaart &amp; lagen</a>.</p>` : '';
+  const l = KG.ligging(kg, o.lat, o.lng);
+  if (!l) return '';
+  return `<div class="komregel komregel-${l}" data-komligging="${l}"><strong>${I.boom} ${KG.LIGGING_TEKST[l]}</strong>
+    ${boom ? `<span>${esc(KG.vergunningTekst(l))}</span>` : ''}<small>Grens: ${esc(kg.naam)}</small></div>`;
+}
+
 /** Blok "Natuur en omgeving" bij een object: in welke beschermde gebieden en gemeente het ligt, en de maaiveldhoogte (PDOK). */
-async function toonOmgevingInfo(blok, lat, lng) {
+async function toonOmgevingInfo(blok, o) {
   if (!blok) return;
-  const r = await OMG.gebiedenOpPunt(lat, lng);
+  // Bebouwde kom: lokaal berekend uit de grens van het project (ook offline), dus meteen tonen.
+  const kom = komRegel(o);
+  if (kom) blok.querySelector('h3').insertAdjacentHTML('afterend', kom);
+  const r = await OMG.gebiedenOpPunt(o.lat, o.lng);
   if (!blok.isConnected) return;
   const ids = OMG.CONTROLE_LAGEN;
   if (ids.every((id) => r[id] == null)) {
-    blok.querySelector('p').textContent = navigator.onLine === false ? 'Niet op te vragen zonder internet.' : 'Kon PDOK nu niet bereiken.';
+    blok.querySelector('p.zacht').textContent = navigator.onLine === false ? 'Gebieden niet op te vragen zonder internet.' : 'Kon PDOK nu niet bereiken.';
     return;
   }
   const regel = (id) => {
@@ -6686,7 +6701,7 @@ async function toonOmgevingInfo(blok, lat, lng) {
     return `<dt title="${esc(l.uitleg)}">${esc(l.naam)}</dt><dd data-omgeving="${id}" class="${v?.length && OMG.NATUUR_LAGEN.includes(id) ? 'omg-in' : ''}">${waarde}</dd>`;
   };
   const beschermd = OMG.NATUUR_LAGEN.filter((id) => r[id]?.length);
-  blok.innerHTML = `<h3>Natuur en omgeving</h3>
+  blok.innerHTML = `<h3>Natuur en omgeving</h3>${komRegel(o)}
     ${beschermd.length ? `<p class="omg-let">${I.blad} Ligt in ${beschermd.map((id) => OMG.OMGEVINGSLAGEN[id].kort).join(', ')}. Controleer of het werk een vergunning, ecologische toets of extra maatregelen nodig heeft.</p>` : ''}
     <dl class="gegevens">${ids.map(regel).join('')}</dl>
     <p class="zacht klein">Bron: PDOK (${[...new Set(ids.map((id) => OMG.OMGEVINGSLAGEN[id].bron))].join(', ')}). Op de kaart aan te zetten via de lagenknop → Natuur en omgeving.</p>`;
@@ -6811,7 +6826,7 @@ async function objectDetail(id) {
         </tbody></table></div></section>` : ''}`;
 
   app.querySelector('#uitscope')?.addEventListener('click', async () => { if (await uitScopeDialoog([o])) router(); });
-  if (heeftLocatie) toonOmgevingInfo(app.querySelector('#omgeving-info'), o.lat, o.lng);
+  if (heeftLocatie) toonOmgevingInfo(app.querySelector('#omgeving-info'), o);
   app.querySelector('#inscope')?.addEventListener('click', async () => { if (await inScopeDialoog(o)) router(); });
   app.querySelector('#verwijder').onclick = async () => {
     const tekst = eigen.length || eigenWerk.length
@@ -13334,6 +13349,11 @@ function voegAchtergrondToe(L, map, { ingewonnen = false } = {}) {
     className: `omglaag omglaag-${id}`, attribution: `${PDOK_ATTR(l.naam)} / ${l.bron}` })]));
   const omgAan = (id) => instelling.lees(`omg:${id}`) === '1';
   for (const id of Object.keys(omgLagen)) if (omgAan(id)) omgLagen[id].addTo(map);
+  // Bebouwde-komgrens van het project (eigen bestand van de gemeente): gestreepte lijn, standaard aan als hij er is.
+  const kg = huidigProject?.komgrens?.geometrie ? huidigProject.komgrens : null;
+  const komLaag = kg ? L.geoJSON(kg.geometrie, { pane: 'omgeving', interactive: false, style: { color: '#7a3db8', weight: 2.5, dashArray: '8 5', fillColor: '#7a3db8', fillOpacity: 0.06 } }) : null;
+  const komAan = () => instelling.lees('omg:komgrens', '1') !== '0';
+  if (komLaag && komAan()) komLaag.addTo(map);
   let huidig = keuze;
   lagen[huidig].addTo(map);
   const KaartKeuze = L.Control.extend({
@@ -13345,7 +13365,8 @@ function voegAchtergrondToe(L, map, { ingewonnen = false } = {}) {
           <div class="kaartkeuze-opties" role="radiogroup" aria-label="Achtergrond">${Object.entries(ACHTERGRONDEN).map(([id, a]) => `<button type="button" role="radio" data-ak="${id}" aria-checked="${id === huidig}" class="${id === huidig ? 'actief' : ''}" title="${esc(a.naam)}"><i class="kk-voorbeeld kk-${id}" style="background-image:url('${esc(a.voorbeeld)}')"></i><span>${esc(a.kort ?? a.naam)}</span></button>`).join('')}</div>
           <label class="kaartkeuze-extra"><input type="checkbox" data-kadaster ${metKadaster ? 'checked' : ''}><span>Perceelgrenzen (Kadaster) <small>zichtbaar bij inzoomen</small></span></label>
           ${Object.entries(KILOMETRERING).map(([id, k]) => `<label class="kaartkeuze-extra"><input type="checkbox" data-km="${id}" ${kmAan(id) ? 'checked' : ''}><span>${esc(k.naam)} <small>Rijkswaterstaat · zichtbaar bij inzoomen</small></span></label>`).join('')}
-          <details class="kaartkeuze-omgeving" ${Object.keys(omgLagen).some(omgAan) ? 'open' : ''}><summary>Natuur en omgeving <small>PDOK</small></summary>
+          <details class="kaartkeuze-omgeving" ${Object.keys(omgLagen).some(omgAan) || (komLaag && komAan()) ? 'open' : ''}><summary>Natuur en omgeving <small>PDOK</small></summary>
+            ${komLaag ? `<label class="kaartkeuze-extra" title="Bebouwde-komgrens houtopstanden van de gemeente (ingeladen bij het project)"><input type="checkbox" data-komgrens-aan ${komAan() ? 'checked' : ''}><span>Bebouwde-komgrens <small>${esc(kg.naam)}</small></span></label>` : ''}
             ${Object.entries(OMG.OMGEVINGSLAGEN).map(([id, l]) => `<label class="kaartkeuze-extra" title="${esc(l.uitleg)}"><input type="checkbox" data-omg="${id}" ${omgAan(id) ? 'checked' : ''}><span>${esc(l.paneel ?? l.naam)} <small>${esc(l.bron)}</small></span></label>`).join('')}
           </details>
           <label class="kaartkeuze-sterkte"><span>Sterkte</span><input type="range" min="10" max="100" step="10" value="${helderheid}" aria-label="Sterkte achtergrond"><output>${helderheid}%</output></label>
@@ -13378,6 +13399,10 @@ function voegAchtergrondToe(L, map, { ingewonnen = false } = {}) {
         instelling.schrijf(`km:${id}`, x.checked ? '1' : '0');
         if (x.checked) kmLagen[id].addTo(map); else map.removeLayer(kmLagen[id]);
       }));
+      div.querySelector('[data-komgrens-aan]')?.addEventListener('change', (e) => {
+        instelling.schrijf('omg:komgrens', e.target.checked ? '1' : '0');
+        if (e.target.checked) komLaag.addTo(map); else map.removeLayer(komLaag);
+      });
       div.querySelectorAll('[data-omg]').forEach((x) => x.addEventListener('change', () => {
         const id = x.dataset.omg;
         instelling.schrijf(`omg:${id}`, x.checked ? '1' : '0');
@@ -13882,6 +13907,51 @@ function naamKolomDialoog(laag, objecten) {
   });
 }
 
+/** Kaart & GIS: de bebouwde-komgrens (houtopstanden) van het project inladen, vervangen of verwijderen. */
+function komgrensBlok(objecten) {
+  const kg = huidigProject?.komgrens;
+  const bomen = objecten.filter(KG.isBoom);
+  const v = kg ? KG.verdeel(kg, bomen) : null;
+  const invoer = '<input type="file" accept=".geojson,.json,.zip,.gpkg" hidden data-komgrens-bestand>';
+  return `<section class="komgrensblok" id="komgrensblok">
+    <h2 style="margin-top:1.25rem">Bebouwde-komgrens</h2>
+    <p class="zacht klein">Voor bomen: staat een boom binnen of buiten de bebouwde kom? Dat bepaalt welke regels gelden bij vellen
+      (gemeente of provincie). Laad de bebouwde-komgrens houtopstanden van de gemeente in (GeoJSON, Shapefile-zip of GeoPackage).</p>
+    ${kg ? `<div class="komgrensinfo"><span class="kleurvak komgrensvak"></span><span class="laagtekst"><strong title="${esc(kg.naam)}">${esc(kg.naam)}</strong>
+        <small>${kg.vlakken} vlak${kg.vlakken === 1 ? '' : 'ken'} · ingeladen ${datumNL(String(kg.geladen ?? '').slice(0, 10))}${kg.door ? ` door ${esc(kg.door)}` : ''}</small>
+        ${bomen.length ? `<small data-komgrens-telling>${v.binnen.length} ${v.binnen.length === 1 ? 'boom' : 'bomen'} binnen · ${v.buiten.length} buiten${v.onbekend.length ? ` · ${v.onbekend.length} zonder locatie` : ''}</small>` : ''}</span>
+      <div class="laagknoppen"><label class="knop klein" title="Nieuwere grens van de gemeente inladen">${I.vernieuw}${invoer}</label>
+        <button type="button" class="knop klein gevaar" data-komgrens-weg aria-label="Grens verwijderen" title="Grens verwijderen">${I.verwijder}</button></div></div>`
+    : `<label class="knop klein">${I.kaart} Grens inladen${invoer}</label>`}
+  </section>`;
+}
+
+function koppelKomgrensBlok(el) {
+  el.querySelector('[data-komgrens-bestand]')?.addEventListener('change', async (e) => {
+    const bestand = e.target.files?.[0];
+    if (!bestand) return;
+    let grens;
+    try { grens = KG.uitLagen(await gis.leesBestand(bestand)); } catch (fout) { melding(fout.message, 'fout'); e.target.value = ''; return; }
+    const p = await actiefProject();
+    const nieuw = { ...p, komgrens: { naam: bestand.name.replace(/\.[^.]+$/, ''), bestand: bestand.name, geladen: new Date().toISOString(),
+      door: accountNaam() || ikEmail(), vlakken: grens.vlakken, geometrie: grens.geometrie }, gewijzigd: new Date().toISOString() };
+    await db.bewaar('projecten', nieuw);
+    huidigProject = nieuw;
+    melding(`Bebouwde-komgrens ingeladen: ${grens.vlakken} vlak${grens.vlakken === 1 ? '' : 'ken'}${grens.overgeslagen ? ` (${grens.overgeslagen} andere vormen overgeslagen)` : ''}`);
+    router();
+  });
+  el.querySelector('[data-komgrens-weg]')?.addEventListener('click', async () => {
+    if (!await bevestig('De bebouwde-komgrens verwijderen? Bij bomen staat dan niet meer of ze binnen of buiten de bebouwde kom staan.')) return;
+    const p = await actiefProject();
+    const { komgrens, ...rest } = p;
+    const nieuw = { ...rest, komgrens: null, gewijzigd: new Date().toISOString() };
+    await db.bewaar('projecten', nieuw);
+    huidigProject = nieuw;
+    melding('Bebouwde-komgrens verwijderd');
+    router();
+  });
+}
+
 async function kaart() {
   if (!magBeheren()) {
     app.innerHTML = leegKaart('Kaart & GIS is alleen beschikbaar voor beheerders.', '<a class="knop" href="#/">Naar het dashboard</a>');
@@ -13924,9 +13994,11 @@ async function kaart() {
               <a class="knop klein" href="#/gis/importeren?laag=${esc(g.id)}" title="Nieuwere versie van het bestand inladen; koppelingen blijven">${I.vernieuw}</a>
               <button class="knop klein gevaar" data-laag-weg="${esc(g.id)}" aria-label="Laag verwijderen" title="Laag verwijderen">${I.verwijder}</button></div>` : ''}
           </div>`).join('') : '<p class="leeg">Nog geen lagen. Laad een GIS-bestand in.</p>'}
+        ${komgrensBlok(objecten)}
       </aside>
     </div>`;
 
+  koppelKomgrensBlok(app);
   app.querySelectorAll('[data-laag-naam]').forEach((k) => {
     k.onclick = () => {
       const laag = lagen.find((l) => l.id === k.dataset.laagNaam);
@@ -18869,16 +18941,22 @@ async function omgevingControle(knop, objecten) {
   knop.disabled = false;
   knop.innerHTML = `${I.vernieuw} Opnieuw`;
   const { perLaag, onbekend, mislukt } = OMG.samenvatPerGebied(r);
-  if (onbekend === punten.length) { status.textContent = navigator.onLine === false ? 'Niet te controleren zonder internet.' : 'Kon PDOK nu niet bereiken. Probeer het later opnieuw.'; uitkomst.innerHTML = ''; return; }
   const naam = new Map(objecten.map((o) => [o.id, o]));
   const binnen = new Set(Object.values(perLaag).flat().flatMap((gb) => gb.objecten));
   status.textContent = `${punten.length} objecten gecontroleerd${onbekend ? ` (${onbekend} niet te controleren)` : ''}${objecten.length > punten.length ? ` · ${objecten.length - punten.length} zonder locatie` : ''}.${mislukt.length ? ` Niet (volledig) op te vragen: ${mislukt.map((x) => OMG.OMGEVINGSLAGEN[x].naam).join(', ')}.` : ''}`;
   const objLinks = (ids) => ids.slice(0, 12).map((oid) => `<a href="#/objecten/${esc(oid)}">${esc(naam.get(oid)?.code || naam.get(oid)?.naam || oid)}</a>`).join(', ') + (ids.length > 12 ? ` en ${ids.length - 12} meer` : '');
-  uitkomst.innerHTML = binnen.size
+  const kg = huidigProject?.komgrens;
+  const bomen = objecten.filter(KG.isBoom);
+  const kv = kg && bomen.length ? KG.verdeel(kg, bomen) : null;
+  const komHtml = kv ? `<h3 style="margin:.8rem 0 .2rem">Bebouwde kom (bomen)</h3>
+    <ul class="omg-lijst" data-komtelling>${['binnen', 'buiten'].filter((k) => kv[k].length).map((k) => `<li><strong>${KG.LIGGING_TEKST[k]}</strong> – ${kv[k].length} ${kv[k].length === 1 ? 'boom' : 'bomen'}: ${objLinks(kv[k])}<br><small class="zacht">${esc(KG.vergunningTekst(k))}</small></li>`).join('')}
+      ${kv.onbekend.length ? `<li class="zacht">${kv.onbekend.length} zonder locatie</li>` : ''}</ul>` : '';
+  if (onbekend === punten.length) { status.textContent = navigator.onLine === false ? 'Niet te controleren zonder internet.' : 'Kon PDOK nu niet bereiken. Probeer het later opnieuw.'; uitkomst.innerHTML = komHtml; return; }
+  uitkomst.innerHTML = komHtml + (binnen.size
     ? `<p class="omg-let" style="margin-top:.6rem">${I.blad} ${binnen.size} van de ${punten.length} objecten liggen in een beschermd gebied. Controleer of het werk een vergunning, ecologische toets of extra maatregelen nodig heeft.</p>
       ${OMG.NATUUR_LAGEN.filter((id) => perLaag[id].length).map((id) => `<h3 style="margin:.8rem 0 .2rem">${esc(OMG.OMGEVINGSLAGEN[id].naam)}</h3>
         <ul class="omg-lijst">${perLaag[id].map((gb) => `<li><strong>${esc(gb.naam)}</strong>${gb.extra ? ` <small class="zacht">${esc(gb.extra)}</small>` : ''} – ${gb.objecten.length} object${gb.objecten.length === 1 ? '' : 'en'}: ${objLinks(gb.objecten)}</li>`).join('')}</ul>`).join('')}`
-    : '<p style="margin:.6rem 0 0">Geen van de objecten ligt in Natura 2000, het Natuurnetwerk, een wetland of een grondwaterbeschermingsgebied.</p>';
+    : '<p style="margin:.6rem 0 0">Geen van de objecten ligt in Natura 2000, het Natuurnetwerk, een wetland of een grondwaterbeschermingsgebied.</p>');
 }
 
 async function pakketDetail(id, q = new URLSearchParams()) {

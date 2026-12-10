@@ -911,6 +911,29 @@ Ze liggen tussen de achtergrond en de objecten, zodat klikken op objecten gewoon
 Getest in `tests/omgevingslagen.test.js` (adres, uitlezen, onthouden, per gebied) en `tests/e2e/omgeving.e2e.test.mjs` (met nagebootste
 PDOK-antwoorden; met `ECHTE_PDOK=1` tegen de echte diensten).
 
+## Bomen: binnen of buiten de bebouwde kom (vergunningcheck vellen)
+
+Of een boom binnen of buiten de **bebouwde-komgrens houtopstanden** staat, bepaalt welke regels gelden bij vellen: binnen de
+grens de regels van de gemeente (omgevingsplan, voorheen kapverordening/APV), buiten de grens de provinciale regels voor
+houtopstanden (omgevingsverordening: meestal melding vooraf en herplantplicht). Er is geen landelijke kaart van deze grens (niet bij
+PDOK, en het Nationaal Wegenbestand heeft geen kenmerk *bebouwde kom*): de gemeente stelt hem zelf vast. Let op: dit is een andere grens
+dan de bebouwde kom van de Wegenverkeerswet (de borden).
+
+- **Inladen** (beheerder): *Objecten & GIS → Kaart & lagen*, blok **Bebouwde-komgrens** → *Grens inladen* (GeoJSON, Shapefile-zip of
+  GeoPackage, elk coördinatenstelsel dat de GIS-import kent). Vlakken worden overgenomen, een gesloten lijn wordt een vlak, punten en
+  open lijnen worden overgeslagen. Gaten in een vlak tellen als buiten. De grens wordt bij het project bewaard (`project.komgrens`,
+  coördinaten afgerond op 6 decimalen) en synchroniseert mee. Vervangen en verwijderen kan in hetzelfde blok, met daar ook de telling
+  *N bomen binnen · N buiten*.
+- **Rekenen gebeurt in de app** (`js/komgrens.js`), dus ook zonder internet. Bomen herkent de app aan het objecttype (boom, bomen,
+  beplanting, houtopstand, houtwal, singel, bos).
+- **Objectpagina**, blok *Natuur en omgeving*: *Binnen de bebouwde kom* (paars) of *Buiten de bebouwde kom* (groen), met bij bomen
+  wat dat betekent voor vellen. Is er nog geen grens, dan staat bij een boom een verwijzing naar het inladen.
+- **Kaart**: in het lagenpaneel onder *Natuur en omgeving* staat *Bebouwde-komgrens* als paarse gestreepte lijn (standaard aan als de
+  grens er is, per apparaat te kiezen).
+- **Werkpakket**: *Controleren* in het blok *Natuur en omgeving* toont ook welke bomen binnen en welke buiten de kom staan (met links).
+
+Getest in `tests/komgrens.test.js` en `tests/e2e/omgeving.e2e.test.mjs` (inladen, kaart, binnen/buiten, werkpakket, verwijderen).
+
 ## Kilometrering vaarwegen en snelwegen op de kaarten
 
 Op alle kaarten staan bij inzoomen de **kilometerraaien van de vaarwegen** en de **hectometerpaaltjes langs de rijkswegen**. Bron: het
