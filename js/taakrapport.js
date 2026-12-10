@@ -10,7 +10,7 @@ import { mapCoords, middelpunt } from './gis.js';
 import { BVK, wgs84NaarRd } from './bvc.js';
 
 /** Grootste zijde in pixels per soort foto: klein genoeg voor een licht bestand, groot genoeg om te lezen. */
-export const FOTO_MAX = { foto: 800, detail: 600, handtekening: 500 };
+export const FOTO_MAX = { foto: 800, detail: 800, handtekening: 500 };
 export const FOTO_KWALITEIT = 0.55;
 
 export const STATUS = {
@@ -473,8 +473,9 @@ export function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 
     const d = r.bron === 'werk' ? werkGegevens(g, r, foto, kaarten) : inspectieGegevens(g, r, foto, kaarten);
     const sj = RP.sjabloon(g.project?.rapporten, d.soort);
     sj.blokken = sj.blokken.filter((b) => !REGISTRATIE_WEG.has(b.id)).map((b) => (b.id === 'handtekening' ? { ...b, opties: { ...b.opties, vakken: '' } }
-      : b.id === 'fotos' ? { ...b, opties: { ...b.opties, onderschrift: true } } : b));
-    for (const x of d.details ?? []) x.fotoOnderschrift = true; // ook onder de foto's bij een bevinding
+      // Foto's groot (2 naast elkaar, of 1 als het project dat kiest), altijd met datum, tijd en locatie eronder.
+      : b.id === 'fotos' ? { ...b, opties: { ...b.opties, grootte: b.opties?.grootte === 'heel' ? 'heel' : 'groot', onderschrift: true } } : b));
+    for (const x of d.details ?? []) Object.assign(x, { fotoOnderschrift: true, fotosPerRij: 2 }); // ook bij een bevinding
     d.registratie = (d.registratie ?? []).filter(([k]) => !REGISTRATIE_VELD_WEG.has(k));
     d.omschrijving = (d.omschrijving ?? []).filter((x) => x.tekst && x.tekst !== '–');
     if (!/NEN 2767/.test(d.voetnoot ?? '')) d.voetnoot = ''; // het formulier staat al bij de taak (Soort werk)

@@ -24,6 +24,14 @@ test('fotoVerzoeken: elke foto één keer, in de grootste maat', () => {
   assert.deepEqual(v, { a: TR.FOTO_MAX.foto, b: TR.FOTO_MAX.foto, c: TR.FOTO_MAX.detail, hs: TR.FOTO_MAX.handtekening });
 });
 
+test('foto\'s groot: 2 naast elkaar, ook bij een bevinding', () => {
+  const fotos = new Map(['a', 'b', 'c', 'hs'].map((id) => [id, `data:image/jpeg;base64,${id}`]));
+  const json = JSON.stringify(TR.taakDocument(g, fotos).content);
+  const breedte = (515 - 8) / 2;
+  assert.ok(json.includes(`"fit":[${breedte},${breedte * 0.75}]`));
+  assert.ok(!json.includes(`"fit":[${(515 - 24) / 4},`) && !json.includes(`"fit":[${(515 - 16) / 3},`));
+});
+
 test('taakDocument: taakblad, dan elke registratie op een nieuwe pagina; foto\'s één keer in het bestand', () => {
   const fotos = new Map(['a', 'b', 'c', 'hs'].map((id) => [id, `data:image/jpeg;base64,${id}`]));
   const def = TR.taakDocument(g, fotos, { vandaag: '2026-12-10' });

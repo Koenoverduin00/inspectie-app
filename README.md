@@ -2424,7 +2424,8 @@ curl -o taak.pdf -H "x-api-key: $BOB_API_SLEUTEL" \
 # 202 {"bezig": true}: foto's worden nog verkleind, vraag het over een seconde opnieuw op.
 ```
 
-- **Klein bestand:** foto's worden verkleind tot hoogstens 800 pixels (bij gebreken 600, handtekeningen 500) en opnieuw
+- **Foto's groot:** standaard 2 naast elkaar (ook bij bevindingen; kiest het project *heel groot*, dan 1 per rij).
+- **Klein bestand:** foto's worden verkleind tot hoogstens 800 pixels (handtekeningen 500) en opnieuw
   gecomprimeerd (JPEG-kwaliteit 55); elke foto staat één keer in het bestand. 24 foto's: ca. 1,8 MB; zonder foto's ca. 30 kB.
 - **Binnen de grenzen van Supabase:** verkleinen kost ca. 0,15 s rekentijd per foto en een functie krijgt maar ca. 2 s
   (en beperkt geheugen); een taak met veel foto's liep daardoor vast (lege 503). Nu verkleint de functie per aanroep
