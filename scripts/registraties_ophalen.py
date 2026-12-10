@@ -5,6 +5,8 @@ Registraties ophalen uit BaasOverBuiten via de API en opslaan als CSV (opent dir
 Alleen standaard-Python (3.8 of nieuwer), geen extra pakketten nodig.
 
 Wat je krijgt (per project of voor alle projecten die de sleutel mag zien):
+  objecten.csv        alle objecten met hun tekstgegevens (geen geometrie): vaste velden, laag en elk kenmerk uit het
+                      GIS-bestand als eigen kolom (vereist supabase/019_api_objectgegevens.sql in Supabase)
   inspecties.csv      afgeronde inspecties (concepten niet), met objectcode, werkpakket en ronde
   gebreken.csv        de gebreken/bevindingen van die inspecties, één regel per gebrek
   werkzaamheden.csv   uitgevoerde werkzaamheden
@@ -23,6 +25,7 @@ INSTELLEN: vul hieronder de drie sleutels in (blok "SLEUTELS"). Daarna:
     python registraties_ophalen.py                       alles, alle projecten
     python registraties_ophalen.py --project <id>        één project (id: zie --projecten)
     python registraties_ophalen.py --projecten           laat zien welke projecten de sleutel mag zien
+    python registraties_ophalen.py --soort objecten --project <id>   alleen de objecten met al hun gegevens
     python registraties_ophalen.py --soort inspecties --soort meldingen --sinds 2026-01-01 --map uitvoer
 
 Let op: met de API-sleutel in dit bestand is het bestand zelf geheim. Zet het niet in Git, mail of chat het niet,
@@ -52,7 +55,7 @@ try:  # nette tekens ook in de Windows-console
 except Exception:
     pass
 
-SOORTEN = ("inspecties", "werkzaamheden", "meldingen", "overgeslagen")
+SOORTEN = ("objecten", "inspecties", "werkzaamheden", "meldingen", "overgeslagen")
 STATUS_WERK = {"gereed": "Gereed", "vervolg": "Vervolg nodig"}
 
 
@@ -124,8 +127,18 @@ def alles(cfg, functie, project, sinds=None, limiet=1000):
     return regels
 
 
-def objectenlijst(cfg, project):
-    """Objecten voor codes en namen. Liefst zonder geometrie (api_objectcodes, update 017): veel sneller."""
+def objectenlijst(cfg, project, met_gegevens=False):
+    """Objecten voor codes en namen. Liefst zonder geometrie (api_objectcodes, update 017): veel sneller.
+    Met met_gegevens: alle tekstgegevens en kenmerken (api_objectgegevens, update 019)."""
+    if met_gegevens:
+        try:
+            return alles(cfg, "api_objectgegevens", project, limiet=2000), True
+        except Onbekend:
+            print("  (api_objectgegevens nog niet beschikbaar: voer supabase/019_api_objectgegevens.sql uit voor objecten.csv)")
+    return objectcodes(cfg, project), False
+
+
+def objectcodes(cfg, project):
     try:
         return alles(cfg, "api_objectcodes", project, limiet=5000)
     except Onbekend:
@@ -169,7 +182,8 @@ def main():
     projectnaam = {p["id"]: p.get("naam") or "" for p in projecten}
 
     print("Objecten en werkpakketten ophalen (voor codes en namen)…")
-    objecten = {o["id"]: o for o in objectenlijst(cfg, args.project)}
+    lijst, met_gegevens = objectenlijst(cfg, args.project, "objecten" in soorten)
+    objecten = {o["id"]: o for o in lijst}
     pakketten = {w["id"]: w for w in alles(cfg, "api_werkpakketten", args.project)}
 
     def context(r):
@@ -181,6 +195,23 @@ def main():
             "object_code": o.get("code") or "", "object_naam": o.get("naam") or "", "object_type": o.get("type") or "",
             "werkpakket": " ".join(x for x in (w.get("code"), w.get("naam")) if x), "ronde": ronde.get("naam") or "",
         }
+
+    if "objecten" in soorten and met_gegevens:
+        # Vaste velden, dan elk kenmerk uit het GIS-bestand als eigen kolom (in volgorde van eerste voorkomen).
+        kenmerken = list(dict.fromkeys(k for o in lijst for k in (o.get("kenmerken") or {})))
+        vast = ["id", "project", "code", "naam", "type", "status", "laag", "materiaal", "bouwjaar", "lengte", "breedte",
+                "beheerder", "locatie", "notities"]
+        rijen = []
+        for o in lijst:
+            if o.get("verwijderd"):
+                continue
+            k = o.get("kenmerken") or {}
+            rijen.append({**o, "project": projectnaam.get(o.get("project_id"), ""),
+                          "lengte": getal(o.get("lengte")), "breedte": getal(o.get("breedte")),
+                          **{f"kenmerk: {n}": k.get(n) for n in kenmerken},
+                          "overig": o.get("overig") or None, "gewijzigd": o.get("gewijzigd")})
+        rijen.sort(key=lambda r: (r.get("project") or "", str(r.get("code") or "")))
+        schrijf(os.path.join(args.map, "objecten.csv"), vast + [f"kenmerk: {n}" for n in kenmerken] + ["overig", "gewijzigd"], rijen)
 
     samen = []  # registraties.csv: alles wat per object en ronde is vastgelegd, in één lijst
 

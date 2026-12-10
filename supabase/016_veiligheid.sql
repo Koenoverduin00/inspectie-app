@@ -14,7 +14,7 @@ begin
     select p.oid::regprocedure as sig, p.proname
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef
-      and p.proname not in ('api_projecten', 'api_objecten', 'api_objectcodes', 'api_overgeslagen', 'api_werkpakketten', 'api_werkzaamheden', 'api_inspecties', 'api_meldingen')
+      and p.proname not in ('api_projecten', 'api_objecten', 'api_objectcodes', 'api_objectgegevens', 'api_overgeslagen', 'api_werkpakketten', 'api_werkzaamheden', 'api_inspecties', 'api_meldingen')
   loop
     execute format('revoke execute on function %s from public, anon', f.sig);
     -- Interne hulpfuncties van de API blijven ook voor ingelogden dicht (update 015).

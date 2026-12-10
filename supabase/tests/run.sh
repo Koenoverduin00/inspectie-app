@@ -30,6 +30,7 @@ $P -d test -f tests/015_api_test.sql 2>&1 | grep -E "MISLUKT|ERROR|GESLAAGD|ok "
 $P -d test -f 017_api_sneller.sql >/dev/null 2>&1 || { echo "FOUT in 017 (1e keer)"; exit 1; }
 $P -d test -f 017_api_sneller.sql >/dev/null 2>&1 || { echo "FOUT in 017 (2e keer)"; exit 1; }
 for n in 1 2; do $P -d test -f 018_api_overgeslagen.sql >/dev/null 2>&1 || { echo "FOUT in 018 (${n}e keer)"; exit 1; }; done
+for n in 1 2; do $P -d test -f 019_api_objectgegevens.sql >/dev/null 2>&1 || { echo "FOUT in 019 (${n}e keer)"; exit 1; }; done
 
 # Tweede ronde: verse database met alle updates én 016 (na het nabootsen van de Supabase-standaard: functies voor anon),
 # daarna alle beveiligingstests: ingelogde gebruikers en de API moeten precies zo blijven werken.
@@ -53,5 +54,6 @@ $P -d test -f 016_veiligheid.sql >/dev/null 2>&1 || { echo "FOUT in 016 (1e keer
 $P -d test -f 016_veiligheid.sql >/dev/null 2>&1 || { echo "FOUT in 016 (2e keer)"; exit 1; }
 for n in 1 2; do $P -d test -f 017_api_sneller.sql >/dev/null 2>&1 || { echo "FOUT in 017 na 016 (${n}e keer)"; exit 1; }; done
 for n in 1 2; do $P -d test -f 018_api_overgeslagen.sql >/dev/null 2>&1 || { echo "FOUT in 018 na 016 (${n}e keer)"; exit 1; }; done
+for n in 1 2; do $P -d test -f 019_api_objectgegevens.sql >/dev/null 2>&1 || { echo "FOUT in 019 na 016 (${n}e keer)"; exit 1; }; done
 if $P -d test -f veiligheidscontrole.sql | grep "LET OP"; then echo "VEILIGHEIDSCONTROLE MISLUKT"; else echo " VEILIGHEIDSCONTROLE 016: ALLES OK"; fi
-for t in 013_bedrijven 014_werkpunten 015_api 017_api 018_api; do $P -d test -f tests/${t}_test.sql 2>&1 | grep -E "MISLUKT|ERROR|GESLAAGD" | sed "s/^/ met 016-018:/;s/psql:[^:]*:[0-9]*: //"; done
+for t in 013_bedrijven 014_werkpunten 015_api 017_api 018_api 019_api; do $P -d test -f tests/${t}_test.sql 2>&1 | grep -E "MISLUKT|ERROR|GESLAAGD" | sed "s/^/ met 016-019:/;s/psql:[^:]*:[0-9]*: //"; done
