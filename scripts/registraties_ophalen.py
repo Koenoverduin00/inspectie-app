@@ -11,6 +11,10 @@ Wat je krijgt (per project of voor alle projecten die de sleutel mag zien):
   meldingen.csv       meldingen
 Verwijderde registraties worden overgeslagen.
 
+Grote projecten: voer in Supabase ook supabase/017_api_sneller.sql uit. Dan haalt het script de objecten op zonder
+geometrie (veel sneller). Breekt de database een deel toch af (tijdslimiet), dan gaat het script vanzelf verder in
+kleinere delen.
+
 INSTELLEN: vul hieronder de drie sleutels in (blok "SLEUTELS"). Daarna:
     python registraties_ophalen.py                       alles, alle projecten
     python registraties_ophalen.py --project <id>        één project (id: zie --projecten)
@@ -59,6 +63,14 @@ def instellingen():
     return basis.rstrip("/"), anon.strip(), sleutel.strip()
 
 
+class TeTraag(Exception):
+    """De database brak het verzoek af (tijdslimiet): opnieuw proberen met een kleiner deel."""
+
+
+class Onbekend(Exception):
+    """De functie bestaat (nog) niet in de database."""
+
+
 def roep(cfg, functie, parameters):
     """Eén API-functie aanroepen; geeft de lijst met regels terug."""
     basis, anon, sleutel = cfg
@@ -76,19 +88,29 @@ def roep(cfg, functie, parameters):
         if fout.code in (401, 403):
             sys.exit(f"Geweigerd ({fout.code}): controleer API_SLEUTEL en ANON_KEY (ingetrokken of verlopen?). {tekst}")
         if fout.code == 404:
-            sys.exit(f"Functie {functie} niet gevonden: is supabase/015_api.sql al uitgevoerd? {tekst}")
+            raise Onbekend(f"Functie {functie} niet gevonden: is supabase/015_api.sql al uitgevoerd? {tekst}")
+        if "57014" in tekst or "statement timeout" in tekst:
+            raise TeTraag(tekst)
         sys.exit(f"Fout {fout.code} bij {functie}: {tekst}")
     except urllib.error.URLError as fout:
         sys.exit(f"Geen verbinding met {basis}: {fout.reason}")
 
 
-def alles(cfg, functie, project, sinds=None):
-    """Alle regels ophalen in delen van 1000 (doorbladeren op sync_tijd + id)."""
+def alles(cfg, functie, project, sinds=None, limiet=1000):
+    """Alle regels ophalen in delen (doorbladeren op sync_tijd + id). Is een deel te zwaar (tijdslimiet van de
+    database), dan wordt het deel steeds kleiner gemaakt en opnieuw geprobeerd."""
     regels, na_tijd, na_id = [], None, None
     while True:
-        deel = roep(cfg, functie, {"p_project": project, "p_sinds": na_tijd, "p_na_id": na_id, "p_limiet": 1000})
+        try:
+            deel = roep(cfg, functie, {"p_project": project, "p_sinds": na_tijd, "p_na_id": na_id, "p_limiet": limiet})
+        except TeTraag:
+            if limiet <= 25:
+                sys.exit(f"{functie} blijft te traag, ook in delen van {limiet}. Voer supabase/017_api_sneller.sql uit in Supabase.")
+            limiet = max(limiet // 2, 25)
+            print(f"  {functie}: deel te zwaar, verder in delen van {limiet}…")
+            continue
         regels.extend(deel)
-        if len(deel) < 1000:
+        if len(deel) < limiet:
             break
         na_tijd, na_id = deel[-1]["sync_tijd"], deel[-1]["id"]
         print(f"  {functie}: {len(regels)} opgehaald…")
@@ -96,6 +118,15 @@ def alles(cfg, functie, project, sinds=None):
     if sinds:  # filter op de datum van de registratie zelf (JJJJ-MM-DD)
         regels = [r for r in regels if str(r.get("datum") or r.get("gemeld_op") or "")[:10] >= sinds]
     return regels
+
+
+def objectenlijst(cfg, project):
+    """Objecten voor codes en namen. Liefst zonder geometrie (api_objectcodes, update 017): veel sneller."""
+    try:
+        return alles(cfg, "api_objectcodes", project, limiet=5000)
+    except Onbekend:
+        print("  (api_objectcodes nog niet beschikbaar: voer supabase/017_api_sneller.sql uit voor snel ophalen)")
+        return alles(cfg, "api_objecten", project)
 
 
 def schrijf(pad, kolommen, regels):
@@ -134,7 +165,7 @@ def main():
     projectnaam = {p["id"]: p.get("naam") or "" for p in projecten}
 
     print("Objecten en werkpakketten ophalen (voor codes en namen)…")
-    objecten = {o["id"]: o for o in alles(cfg, "api_objecten", args.project)}
+    objecten = {o["id"]: o for o in objectenlijst(cfg, args.project)}
     pakketten = {w["id"]: w for w in alles(cfg, "api_werkpakketten", args.project)}
 
     def context(r):
@@ -183,4 +214,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Onbekend as fout:
+        sys.exit(str(fout))

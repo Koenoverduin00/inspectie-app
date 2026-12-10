@@ -24,7 +24,7 @@ anon_functies as (
   select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as naam
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')
-    and p.proname not in ('api_projecten', 'api_objecten', 'api_werkpakketten', 'api_werkzaamheden', 'api_inspecties', 'api_meldingen')
+    and p.proname not in ('api_projecten', 'api_objecten', 'api_objectcodes', 'api_werkpakketten', 'api_werkzaamheden', 'api_inspecties', 'api_meldingen')
 ),
 -- 5. Functies met verhoogde rechten zonder vaste search_path (kunnen worden misleid).
 zonder_pad as (

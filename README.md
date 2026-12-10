@@ -876,6 +876,11 @@ De app heeft meerdere lagen beveiliging; elke laag wordt automatisch getest.
   fotomap is privé; API-sleutels worden alleen als vingerafdruk (SHA-256) bewaard. **Update 016** (`supabase/016_veiligheid.sql`) zet alle
   functies met verhoogde rechten dicht voor niet-ingelogde bezoekers (Supabase geeft die standaard aan iedereen); alleen de API-functies
   blijven open, daar beslist de API-sleutel. Ook nieuwe functies zijn daarna standaard dicht.
+- **Update 017** (`supabase/017_api_sneller.sql`): snellere API bij grote projecten. Indexen in de bladervolgorde en de
+  toegestane projecten één keer per aanroep, zodat elk deel alleen de volgende regels leest. Nieuw is `api_objectcodes`:
+  objecten zonder geometrie en kenmerken (tot 5000 per keer), voor koppelingen die alleen codes en namen nodig hebben.
+  Zonder 017 kon het ophalen bij ruim 10.000 objecten met zware geometrie stoppen met *canceling statement due to statement
+  timeout*. Wat een sleutel mag zien verandert niet (getest in `supabase/tests/017_api_test.sql`).
 - **Zelf controleren**: plak `supabase/veiligheidscontrole.sql` in Supabase → SQL Editor → Run (alleen lezen). Elke regel hoort *OK*
   te zijn: RLS op alle tabellen, geen regels voor niet-ingelogden of "iedereen alles", geen open functies, vaste search_path,
   fotomap privé, API-sleutels afgeschermd.
@@ -2337,7 +2342,9 @@ Bovenin staat een blok *SLEUTELS*: het adres en de publieke anon key van de app 
 verwijderde registraties vallen weg. Opties: `--projecten` (welke projecten mag de sleutel zien), `--project <id>`,
 `--soort inspecties|werkzaamheden|meldingen` (meerdere keren), `--sinds JJJJ-MM-DD` en `--map <map>`. Een
 omgevingsvariabele (`BOB_API_SLEUTEL` enz.) gaat voor op de waarde in het script. Met de sleutel erin is het bestand
-geheim: niet in Git zetten of rondsturen.
+geheim: niet in Git zetten of rondsturen. Bij grote projecten: voer eerst `supabase/017_api_sneller.sql` uit; het script
+haalt de objecten dan zonder geometrie op via `api_objectcodes`. Breekt de database een deel af (tijdslimiet), dan gaat het
+script vanzelf verder in kleinere delen (1000 → 500 → 250 …).
 
 ```bash
 python scripts/registraties_ophalen.py --projecten
