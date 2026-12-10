@@ -61,3 +61,11 @@ test('taakDocument: melding als foto\'s zijn weggelaten', () => {
   const json = JSON.stringify(TR.taakDocument(g, new Map(), { weggelaten: 3 }).content);
   assert.match(json, /3 foto\('s\) zijn niet in dit rapport opgenomen/);
 });
+
+test('bevinding zonder urgentie, maatregel of plaats: geen lege tabel (pdfmake loopt daarop vast)', () => {
+  const schouw = { ...g, registraties: [{ id: 'i2', bron: 'inspectie', status: 'afgerond', type: { methodiek: 'checklist' }, gebreken: [{ bouwdeel: 'Hekwerk' }] }] };
+  const leeg = [];
+  const zoek = (n) => { if (n && typeof n === 'object') { if (n.table && !n.table.body?.length) leeg.push(n); Object.values(n).forEach(zoek); } };
+  zoek(TR.taakDocument(schouw, new Map()).content);
+  assert.equal(leeg.length, 0);
+});

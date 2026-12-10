@@ -120,7 +120,9 @@ const contrast = (hex) => {
   return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 160 ? '#1d2a36' : '#ffffff';
 };
 const kop = (t, kleur) => ({ text: t, style: 'h2', color: kleur, margin: [0, 14, 0, 6] });
-const sleutelwaarde = (rijen, { klein = false } = {}) => ({
+// Een lege tabel laat pdfmake vastlopen ("reading 'length'"), bijv. een bevinding zonder urgentie, maatregel en plaats.
+const sleutelwaarde = (rijen, opties) => (rijen?.length ? sleutelwaardeTabel(rijen, opties) : { text: '' });
+const sleutelwaardeTabel = (rijen, { klein = false } = {}) => ({
   table: { widths: [rijen.some(([k]) => String(k ?? '').length > 34) ? 230 : klein ? 130 : 150, '*'], body: rijen.map(([k, v]) => [{ text: k, style: 'label' }, { text: tekst(v), style: klein ? 'klein' : 'waarde' }]) },
   layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => LIJN, paddingTop: () => 3, paddingBottom: () => 3, paddingLeft: () => 0 },
 });
