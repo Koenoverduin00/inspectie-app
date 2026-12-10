@@ -2442,7 +2442,7 @@ function taakBestandsnaam(g, vandaag = '') {
  * @param g      antwoord van api_taak
  * @param fotos  Map foto-id → data-URL (JPEG/PNG, al verkleind); ontbrekende foto's worden overgeslagen
  */
-function taakDocument(g, fotos = new Map(), { vandaag = '' } = {}) {
+function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 0 } = {}) {
   const algemeen = { ...RP.ALGEMEEN_STANDAARD, ...(g.project?.rapporten?.algemeen ?? {}) };
   // Elke foto één keer in het bestand, ook als hij vaker voorkomt.
   const images = {};
@@ -2456,6 +2456,7 @@ function taakDocument(g, fotos = new Map(), { vandaag = '' } = {}) {
   if (algemeen.logo) { images.logo = algemeen.logo; algemeen.logo = 'logo'; }
 
   const blad = taakblad(g);
+  if (weggelaten > 0) blad.inhoud.push({ titel: "Foto's", tekst: `${weggelaten} foto('s) zijn niet in dit rapport opgenomen, omdat het bestand anders te groot wordt. Ze staan in de app.` });
   const def = RP.documentDefinitie(blad, TAAK_SJABLOON(algemeen), { vandaag, datumNL });
   for (const r of g.registraties ?? []) {
     const d = r.bron === 'werk' ? werkGegevens(g, r, foto) : inspectieGegevens(g, r, foto);
@@ -2488,8 +2489,13 @@ const URL_ = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'x-api-key, apikey, authorization, content-type', 'Access-Control-Expose-Headers': 'content-disposition' };
-// Verkleinen kost rekentijd; Supabase geeft een functie maar beperkt rekentijd. Daarna de foto's zoals ze zijn.
-const VERKLEIN_BUDGET_MS = Number(Deno.env.get('TAAK_PDF_VERKLEIN_MS') ?? 900);
+// Verkleinen kost rekentijd (ca. 0,15 s per foto) en Supabase geeft een functie maar ca. 2 s. Daarom: een verkleinde foto
+// wordt één keer gemaakt en bewaard (fotos/<project>/rapport/<id>_<maat>.jpg); lukt het niet om alle foto's binnen de
+// rekentijd klaar te zetten, dan antwoordt de functie 202 ("bezig, vraag opnieuw") en gaat een volgende aanroep verder.
+// Zo blijft elke aanroep binnen de grenzen en komt de PDF met kleine foto's.
+const VERKLEIN_BUDGET_MS = Number(Deno.env.get('TAAK_PDF_VERKLEIN_MS') ?? 700);
+const MAX_BYTES = Number(Deno.env.get('TAAK_PDF_MAX_MB') ?? 12) * 1e6;
+globalThis.addEventListener('unhandledrejection', (e) => { console.error('taak-pdf:', e.reason); e.preventDefault(); });
 
 const fout = (status, bericht) => new Response(JSON.stringify({ fout: bericht }), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
 
@@ -2545,38 +2551,94 @@ function verklein(bytes, max, kwaliteit = TR.FOTO_KWALITEIT) {
   return klein.length < bytes.length ? klein : bytes;
 }
 
+const paden = (projectId, id) => [`${encodeURIComponent(projectId)}/${encodeURIComponent(id)}.jpg`, `${encodeURIComponent(id)}.jpg`];
+const koppen = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
+
 async function haalFoto(projectId, id) {
-  for (const pad of [`${encodeURIComponent(projectId)}/${encodeURIComponent(id)}.jpg`, `${encodeURIComponent(id)}.jpg`]) {
-    const res = await fetch(`${URL_}/storage/v1/object/authenticated/fotos/${pad}`, { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
+  for (const pad of paden(projectId, id)) {
+    const res = await fetch(`${URL_}/storage/v1/object/authenticated/fotos/${pad}`, { headers: koppen });
     if (res.ok) return new Uint8Array(await res.arrayBuffer());
     await res.body?.cancel();
   }
   return null;
 }
 
-/** Alle foto's ophalen (6 tegelijk) en verkleinen zolang er rekentijd over is. */
-async function fotosVoor(g, verzoeken) {
+// Beeldbewerking van Supabase Storage (bij een betaald abonnement): verkleint zonder rekentijd van de functie.
+let transformeren = !/^(nee|0|false|uit)$/i.test(Deno.env.get('TAAK_PDF_TRANSFORM') ?? 'ja');
+async function haalKlein(projectId, id, max) {
+  if (!transformeren) return null;
+  const q = `width=${max}&height=${max}&resize=contain&quality=${Math.round(TR.FOTO_KWALITEIT * 100)}`;
+  for (const pad of paden(projectId, id)) {
+    const res = await fetch(`${URL_}/storage/v1/render/image/authenticated/fotos/${pad}?${q}`, { headers: { ...koppen, Accept: 'image/jpeg,image/png' } });
+    if (res.ok) {
+      const b = new Uint8Array(await res.arrayBuffer());
+      if (isJpeg(b) || isPng(b)) return b;
+    } else await res.body?.cancel();
+  }
+  return null;
+}
+
+const cachePad = (projectId, id, max) => `${encodeURIComponent(projectId)}/rapport/${encodeURIComponent(id)}_${max}.jpg`;
+
+async function haalCache(projectId, id, max) {
+  const res = await fetch(`${URL_}/storage/v1/object/authenticated/fotos/${cachePad(projectId, id, max)}`, { headers: koppen });
+  if (!res.ok) { await res.body?.cancel(); return null; }
+  const b = new Uint8Array(await res.arrayBuffer());
+  return isJpeg(b) ? b : null;
+}
+
+async function bewaarCache(projectId, id, max, bytes) {
+  const res = await fetch(`${URL_}/storage/v1/object/fotos/${cachePad(projectId, id, max)}`, {
+    method: 'POST', headers: { ...koppen, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }, body: bytes,
+  });
+  await res.body?.cancel();
+}
+
+/** Alle foto's zo klein mogelijk ophalen (6 tegelijk); geeft { fotos, nog, weggelaten }. nog: nog niet verkleind. */
+async function fotosVoor(g, verzoeken, { alles = false } = {}) {
+  const pid = g.project.id;
   const uit = new Map();
-  const start = performance.now();
+  let rekentijd = 0;
+  let totaal = 0;
+  let weggelaten = 0;
+  let nog = 0;
   let n = 0;
+  const neem = (id, bytes) => {
+    if (totaal + bytes.length > MAX_BYTES) { weggelaten += 1; return; }
+    totaal += bytes.length;
+    uit.set(id, `data:image/${isPng(bytes) ? 'png' : 'jpeg'};base64,${base64(bytes)}`);
+  };
   const werker = async () => {
     while (n < verzoeken.length) {
       const { id, max } = verzoeken[n++];
-      let bytes = null;
-      try { bytes = await haalFoto(g.project.id, id); } catch { bytes = null; }
-      if (!bytes) continue;
-      if (isJpeg(bytes)) {
-        if (performance.now() - start < VERKLEIN_BUDGET_MS) { try { bytes = verklein(bytes, max); } catch { /* origineel houden */ } }
-        uit.set(id, `data:image/jpeg;base64,${base64(bytes)}`);
-      } else if (isPng(bytes)) uit.set(id, `data:image/png;base64,${base64(bytes)}`);
+      try {
+        let bytes = await haalCache(pid, id, max) ?? await haalKlein(pid, id, max);
+        if (bytes) { neem(id, bytes); continue; }
+        bytes = await haalFoto(pid, id);
+        if (!bytes) continue;
+        transformeren = false; // de foto bestaat, dus de beeldbewerking van Storage is er niet: niet meer proberen
+        if (isPng(bytes) || (isJpeg(bytes) && bytes.length <= 120_000)) { neem(id, bytes); continue; }
+        if (!isJpeg(bytes)) continue;
+        if (rekentijd >= VERKLEIN_BUDGET_MS) {
+          if (alles) neem(id, bytes); else nog += 1;
+          continue;
+        }
+        const t = performance.now();
+        let klein = bytes;
+        try { klein = verklein(bytes, max); } catch { /* origineel houden */ }
+        rekentijd += performance.now() - t;
+        if (klein !== bytes) await bewaarCache(pid, id, max, klein).catch(() => {});
+        neem(id, klein);
+      } catch { /* foto overslaan */ }
     }
   };
   await Promise.all(Array.from({ length: Math.min(6, verzoeken.length) }, werker));
-  return uit;
+  return { fotos: uit, nog, weggelaten };
 }
 
 const pdfBuffer = (def) => new Promise((ok, mis) => {
-  try { pdfMake.createPdf(def, null, null, vfs).getBuffer((b) => ok(b)); } catch (e) { mis(e); }
+  const klok = setTimeout(() => mis(new Error('De PDF kon niet worden opgemaakt (fout in de gegevens of te groot).')), 60_000);
+  try { pdfMake.createPdf(def, null, null, vfs).getBuffer((b) => { clearTimeout(klok); ok(b); }); } catch (e) { clearTimeout(klok); mis(e); }
 });
 
 async function verwerk(req) {
@@ -2592,16 +2654,23 @@ async function verwerk(req) {
   try {
     const g = await taakGegevens(String(params.taak), sleutel);
     const metFotos = !/^(nee|0|false|uit)$/i.test(String(params.fotos ?? 'ja'));
-    const fotos = metFotos && SERVICE ? await fotosVoor(g, TR.fotoVerzoeken(g)) : new Map();
+    // &direct=ja: niet wachten op het verkleinen (de rest van de foto's dan in de oorspronkelijke grootte).
+    const direct = /^(ja|1|true)$/i.test(String(params.direct ?? ''));
+    const { fotos, nog, weggelaten } = metFotos && SERVICE ? await fotosVoor(g, TR.fotoVerzoeken(g), { alles: direct }) : { fotos: new Map(), nog: 0, weggelaten: 0 };
+    if (nog > 0) {
+      return new Response(JSON.stringify({ bezig: true, klaar: fotos.size, nog, bericht: `Foto's worden verkleind (nog ${nog}). Vraag dezelfde PDF over een paar seconden opnieuw op.` }),
+        { status: 202, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '1' } });
+    }
     const vandaag = new Date().toISOString().slice(0, 10);
-    const def = TR.taakDocument(g, fotos, { vandaag });
+    const def = TR.taakDocument(g, fotos, { vandaag, weggelaten });
     const pdf = await pdfBuffer(def);
     const naam = TR.taakBestandsnaam(g, vandaag);
     return new Response(pdf, {
       headers: { ...CORS, 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${naam}"`, 'Cache-Control': 'no-store',
-        'X-Taak-Status': String(g.taak?.status ?? ''), 'X-Fotos': `${fotos.size}` },
+        'X-Taak-Status': String(g.taak?.status ?? ''), 'X-Fotos': `${fotos.size}`, 'X-Fotos-Weggelaten': `${weggelaten}` },
     });
   } catch (e) {
+    console.error('taak-pdf:', e);
     return fout(e.status ?? 500, e.message ?? String(e));
   }
 }

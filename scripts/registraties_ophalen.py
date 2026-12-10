@@ -51,6 +51,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -211,23 +212,35 @@ def taak_pdf(cfg, sleutel_taak, map_, fotos=True):
     basis, anon, sleutel = cfg
     query = urllib.parse.urlencode({"taak": sleutel_taak, **({} if fotos else {"fotos": "nee"})})
     verzoek = urllib.request.Request(f"{basis}/functions/v1/taak-pdf?{query}", headers={"apikey": anon, "x-api-key": sleutel})
-    try:
-        with urllib.request.urlopen(verzoek, timeout=150) as antwoord:
-            inhoud = antwoord.read()
-            kop = antwoord.headers.get("Content-Disposition") or ""
-    except urllib.error.HTTPError as fout:
-        tekst = fout.read().decode("utf-8", "replace")[:300]
+    storingen = 0
+    for _ in range(60):
         try:
-            tekst = json.loads(tekst).get("fout") or tekst
-        except ValueError:
-            pass
-        if fout.code == 404 and "Taak niet gevonden" not in tekst:
-            raise Onbekend(f"De functie taak-pdf staat (nog) niet in Supabase, of update 021 ontbreekt: {tekst}")
-        if fout.code == 401:
-            sys.exit(f"Geweigerd: {tekst}")
-        raise RuntimeError(f"{fout.code}: {tekst}")
-    except urllib.error.URLError as fout:
-        raise RuntimeError(f"geen verbinding: {fout.reason}")
+            with urllib.request.urlopen(urllib.request.Request(verzoek.full_url, headers=dict(verzoek.header_items())), timeout=150) as antwoord:
+                inhoud = antwoord.read()
+                kop = antwoord.headers.get("Content-Disposition") or ""
+                if antwoord.status == 202:  # foto's worden nog verkleind: opnieuw vragen
+                    time.sleep(1)
+                    continue
+                break
+        except urllib.error.HTTPError as fout:
+            tekst = fout.read().decode("utf-8", "replace")[:300]
+            if fout.code in (502, 503, 504, 546) and storingen < 3:
+                storingen += 1
+                time.sleep(3 * storingen)
+                continue
+            try:
+                tekst = json.loads(tekst).get("fout") or tekst
+            except ValueError:
+                pass
+            if fout.code == 404 and "Taak niet gevonden" not in tekst:
+                raise Onbekend(f"De functie taak-pdf staat (nog) niet in Supabase, of update 021 ontbreekt: {tekst}")
+            if fout.code == 401:
+                sys.exit(f"Geweigerd: {tekst}")
+            raise RuntimeError(f"{fout.code}: {tekst or 'de functie liep vast (zie Supabase -> Edge Functions -> taak-pdf -> Logs)'}")
+        except urllib.error.URLError as fout:
+            raise RuntimeError(f"geen verbinding: {fout.reason}")
+    else:
+        raise RuntimeError("de foto's werden niet op tijd verkleind; probeer het later opnieuw")
     m = re.search(r'filename="([^"]+)"', kop)
     naam = re.sub(r"[^\w.-]+", "_", m.group(1) if m else sleutel_taak) or "taak"
     if not naam.lower().endswith(".pdf"):

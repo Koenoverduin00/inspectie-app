@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -65,21 +66,35 @@ def laatste(functie, aantal, project):
 
 
 def taak_pdf(taak, map_):
-    """Het taakrapport ophalen bij de Edge Function taak-pdf en opslaan; geeft het pad (of een foutmelding) terug."""
+    """Het taakrapport ophalen bij de Edge Function taak-pdf en opslaan; geeft het pad (of een foutmelding) terug.
+    Antwoordt de functie 202 (foto's worden nog verkleind), dan vraagt het script het vanzelf opnieuw."""
     sleutel = (os.environ.get("BOB_API_SLEUTEL") or API_SLEUTEL).strip()
-    verzoek = urllib.request.Request(f"{SUPABASE_URL}/functions/v1/taak-pdf?{urllib.parse.urlencode({'taak': taak})}",
-                                     headers={"apikey": ANON_KEY, "x-api-key": sleutel})
-    try:
-        with urllib.request.urlopen(verzoek, timeout=150) as antwoord:
-            inhoud = antwoord.read()
-            m = re.search(r'filename="([^"]+)"', antwoord.headers.get("Content-Disposition") or "")
-    except urllib.error.HTTPError as fout:
-        tekst = fout.read().decode("utf-8", "replace")[:300]
-        if fout.code == 404 and "Taak niet gevonden" not in tekst:
-            tekst = "de functie taak-pdf staat nog niet in Supabase (zie README) of update 021 ontbreekt"
-        return None, f"fout {fout.code}: {tekst}"
-    except urllib.error.URLError as fout:
-        return None, f"geen verbinding: {fout.reason}"
+    url = f"{SUPABASE_URL}/functions/v1/taak-pdf?{urllib.parse.urlencode({'taak': taak})}"
+    storingen = 0
+    for _ in range(60):
+        verzoek = urllib.request.Request(url, headers={"apikey": ANON_KEY, "x-api-key": sleutel})
+        try:
+            with urllib.request.urlopen(verzoek, timeout=150) as antwoord:
+                inhoud = antwoord.read()
+                if antwoord.status == 202:
+                    print(f"    {json.loads(inhoud).get('bericht', 'bezig…')}")
+                    time.sleep(1)
+                    continue
+                m = re.search(r'filename="([^"]+)"', antwoord.headers.get("Content-Disposition") or "")
+                break
+        except urllib.error.HTTPError as fout:
+            tekst = fout.read().decode("utf-8", "replace")[:300]
+            if fout.code in (502, 503, 504, 546) and storingen < 3:
+                storingen += 1
+                time.sleep(3 * storingen)
+                continue
+            if fout.code == 404 and "Taak niet gevonden" not in tekst:
+                tekst = "de functie taak-pdf staat nog niet in Supabase (zie README) of update 021 ontbreekt"
+            return None, f"fout {fout.code}: {tekst or 'de functie liep vast (zie Supabase -> Edge Functions -> taak-pdf -> Logs)'}"
+        except urllib.error.URLError as fout:
+            return None, f"geen verbinding: {fout.reason}"
+    else:
+        return None, "de foto's werden niet op tijd verkleind; probeer het later opnieuw"
     naam = re.sub(r"[^\w.-]+", "_", m.group(1) if m else taak)
     os.makedirs(map_, exist_ok=True)
     pad = os.path.join(map_, naam if naam.lower().endswith(".pdf") else naam + ".pdf")

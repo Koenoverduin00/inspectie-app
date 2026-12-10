@@ -283,7 +283,7 @@ export function taakBestandsnaam(g, vandaag = '') {
  * @param g      antwoord van api_taak
  * @param fotos  Map foto-id → data-URL (JPEG/PNG, al verkleind); ontbrekende foto's worden overgeslagen
  */
-export function taakDocument(g, fotos = new Map(), { vandaag = '' } = {}) {
+export function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 0 } = {}) {
   const algemeen = { ...RP.ALGEMEEN_STANDAARD, ...(g.project?.rapporten?.algemeen ?? {}) };
   // Elke foto één keer in het bestand, ook als hij vaker voorkomt.
   const images = {};
@@ -297,6 +297,7 @@ export function taakDocument(g, fotos = new Map(), { vandaag = '' } = {}) {
   if (algemeen.logo) { images.logo = algemeen.logo; algemeen.logo = 'logo'; }
 
   const blad = taakblad(g);
+  if (weggelaten > 0) blad.inhoud.push({ titel: "Foto's", tekst: `${weggelaten} foto('s) zijn niet in dit rapport opgenomen, omdat het bestand anders te groot wordt. Ze staan in de app.` });
   const def = RP.documentDefinitie(blad, TAAK_SJABLOON(algemeen), { vandaag, datumNL });
   for (const r of g.registraties ?? []) {
     const d = r.bron === 'werk' ? werkGegevens(g, r, foto) : inspectieGegevens(g, r, foto);

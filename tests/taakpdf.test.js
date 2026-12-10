@@ -56,3 +56,8 @@ test('taakBestandsnaam', () => {
 test('supabase/functions/taak-pdf/index.ts is bij (anders: node scripts/bouw-taak-pdf.mjs)', () => {
   assert.equal(fs.readFileSync(DOEL, 'utf8'), bouw());
 });
+
+test('taakDocument: melding als foto\'s zijn weggelaten', () => {
+  const json = JSON.stringify(TR.taakDocument(g, new Map(), { weggelaten: 3 }).content);
+  assert.match(json, /3 foto\('s\) zijn niet in dit rapport opgenomen/);
+});

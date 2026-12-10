@@ -2417,13 +2417,19 @@ curl -o taak.pdf -H "x-api-key: $BOB_API_SLEUTEL" \
   "$BOB_SUPABASE_URL/functions/v1/taak-pdf?taak=<sleutel uit api_taken, bijv. wp1|r1|o1>"
 # &fotos=nee: zonder foto's. Antwoord: de PDF (bestandsnaam in Content-Disposition), of JSON {"fout": …} met
 # 400 (ongeldige taak), 401 (sleutel ontbreekt of ongeldig) of 404 (taak niet gevonden of niet toegestaan).
+# 202 {"bezig": true}: foto's worden nog verkleind, vraag het over een seconde opnieuw op.
 ```
 
 - **Klein bestand:** foto's worden verkleind tot hoogstens 800 pixels (bij gebreken 600, handtekeningen 500) en opnieuw
-  gecomprimeerd (JPEG-kwaliteit 55); elke foto staat één keer in het bestand, ook als hij op meer plaatsen voorkomt. Een
-  rapport met drie foto's is zo ca. 0,2–0,3 MB, zonder foto's ca. 30 kB. Verkleinen kost rekentijd; bij heel veel foto's
-  worden de laatste in de oorspronkelijke grootte (al verkleind door de app, 1600 px) opgenomen om binnen de rekentijd
-  van Supabase te blijven.
+  gecomprimeerd (JPEG-kwaliteit 55); elke foto staat één keer in het bestand. 24 foto's: ca. 1,8 MB; zonder foto's ca. 30 kB.
+- **Binnen de grenzen van Supabase:** verkleinen kost ca. 0,15 s rekentijd per foto en een functie krijgt maar ca. 2 s
+  (en beperkt geheugen); een taak met veel foto's liep daardoor vast (lege 503). Nu verkleint de functie per aanroep
+  hoogstens ca. 0,7 s aan foto's en bewaart die verkleinde foto's (`fotos/<project>/rapport/<foto-id>_<maat>.jpg`). Zijn
+  nog niet alle foto's klaar, dan antwoordt hij **202** met `{"bezig": true, "nog": …}`: vraag dezelfde PDF na een
+  seconde opnieuw op (de scripts doen dat vanzelf). Een volgende keer zijn de foto's al klein en komt de PDF meteen
+  (ca. 0,2 s). Bij een betaald abonnement met beeldbewerking in Storage verkleint Supabase de foto's zelf.
+  `&direct=ja`: niet wachten (wat nog niet verkleind is gaat mee in de grootte van de app). Boven 12 MB aan foto's
+  worden de rest weggelaten, met een melding in de PDF.
 - **Rechten:** de functie vraagt de gegevens op met `api_taak` en de meegestuurde API-sleutel; de database controleert
   bedrijf, toegestane projecten en *alleen goedgekeurd*. Alleen foto's van die registraties, en alleen uit de map van het
   project, worden uit de afgeschermde fotomap gelezen, met de service-sleutel die Supabase alleen binnen de functie
