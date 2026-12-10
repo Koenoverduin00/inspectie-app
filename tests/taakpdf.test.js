@@ -36,7 +36,32 @@ test('taakDocument: taakblad, dan elke registratie op een nieuwe pagina; foto\'s
   assert.equal(Object.keys(def.images).length, 5); // 4 foto's + logo
   assert.equal(def.images.logo, 'data:image/png;base64,AAAA');
   assert.ok(!json.includes('data:image'), 'foto\'s staan alleen in images');
-  assert.match(json, /52\.000000, 5\.000000/);
+  // Geen coördinaten en geen 'Gegevens voor systemen' (id's) in het rapport; zonder kaartbeeld een korte melding.
+  assert.doesNotMatch(json, /WGS84|RD \(EPSG|Gegevens voor systemen|Registratie-id/);
+  assert.match(json, /De kaart kon nu niet worden geladen/);
+});
+
+test('kaartjes: PDOK-verzoeken rond het object en de bevindingen, vormen en genummerde bevinding op de kaart', () => {
+  const metPlek = { ...g, registraties: g.registraties.map((r) => (r.id === 'i1' ? { ...r, gebreken: [{ ...r.gebreken[0], locatie: { lat: 52.0002, lng: 5.0003 } }] } : r)) };
+  const verzoeken = TR.kaartVerzoeken(metPlek);
+  assert.deepEqual(verzoeken.map((v) => v.id), ['detail', 'overzicht']);
+  assert.match(verzoeken[0].url, /^https:\/\/service\.pdok\.nl\/hwh\/luchtfotorgb\/wms.*CRS=EPSG:28992&BBOX=[\d.]+,[\d.]+,[\d.]+,[\d.]+&WIDTH=640&HEIGHT=400&FORMAT=image\/jpeg$/);
+  assert.match(verzoeken[1].url, /top10nl/);
+  const gebied = TR.kaartGebied(metPlek);
+  assert.ok(gebied.detail[2] - gebied.detail[0] >= 80 && gebied.overzicht[2] - gebied.overzicht[0] >= 1500);
+  assert.ok(Math.abs((gebied.detail[2] - gebied.detail[0]) / (gebied.detail[3] - gebied.detail[1]) - 1.6) < 0.01);
+  assert.equal(TR.kaartGebied({ ...g, object: { id: 'o1' }, registraties: [] }), null);
+  const kaarten = new Map([['detail', 'data:image/jpeg;base64,D'], ['overzicht', 'data:image/jpeg;base64,O']]);
+  const def = TR.taakDocument(metPlek, new Map(), { kaarten });
+  const json = JSON.stringify(def.content);
+  assert.equal(def.images['kaart-detail'], 'data:image/jpeg;base64,D');
+  assert.match(json, /"image":"kaart-detail"/);
+  assert.match(json, /"image":"kaart-overzicht"/);
+  assert.match(json, /"type":"ellipse"/);
+  assert.match(json, /"relativePosition"/);
+  assert.match(json, /Luchtfoto · ca\. \d+ m breed/);
+  assert.match(json, /punt 1 op de kaart/);
+  assert.doesNotMatch(json, /52\.000200|5\.000300|De kaart kon nu niet/);
 });
 
 test('taakDocument: ontbrekende foto\'s en overgeslagen taak', () => {

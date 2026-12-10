@@ -111,6 +111,40 @@ const contrast = (hex) => {
   return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 160 ? '#1d2a36' : '#ffffff';
 };
 const kop = (t, kleur) => ({ text: t, style: 'h2', color: kleur, margin: [0, 14, 0, 6] });
+/** Breedte van de inhoud op A4 met marges van 40 pt. */
+const INHOUD_BREEDTE = 595.28 - 80;
+/**
+ * Een kaartbeeld met daarover de vormen (fracties 0–1 van het beeld, y naar beneden): het object, de bevindingen
+ * (genummerd) of het kader van de detailkaart. De tekening ligt los over het beeld (relativePosition).
+ */
+function kaartBeeld(k, breedte) {
+  const h = breedte / (k.verhouding || 1.6);
+  const P = ([fx, fy]) => ({ x: Math.max(0, Math.min(breedte, fx * breedte)), y: Math.max(0, Math.min(h, fy * h)) });
+  const lijnen = [];
+  const punten = [];
+  for (const v of k.vormen ?? []) {
+    if (!v.punten?.length) continue;
+    if (v.soort === 'vlak' && v.punten.length > 2) lijnen.push({ type: 'polyline', points: v.punten.map(P), closePath: true, lineWidth: 2, lineColor: v.kleur, color: v.kleur, fillOpacity: 0.18 });
+    else if (v.soort === 'lijn' && v.punten.length > 1) lijnen.push({ type: 'polyline', points: v.punten.map(P), lineWidth: 3, lineColor: v.kleur, lineCap: 'round' });
+    else if (v.soort === 'kader') {
+      const [a, b] = v.punten.map(P);
+      lijnen.push({ type: 'rect', x: a.x, y: a.y, w: Math.max(3, b.x - a.x), h: Math.max(3, b.y - a.y), lineWidth: 1.5, lineColor: v.kleur });
+    } else punten.push({ ...P(v.punten[0]), kleur: v.kleur, label: v.label });
+  }
+  // Een punt zonder nummer (het object) krijgt een witte en een donkere rand: zichtbaar op luchtfoto en kaart.
+  const tekening = [...lijnen, ...punten.flatMap((p) => (p.label
+    ? [{ type: 'ellipse', x: p.x, y: p.y, r1: 6.5, r2: 6.5, color: p.kleur, lineColor: '#ffffff', lineWidth: 1.2 }]
+    : [{ type: 'ellipse', x: p.x, y: p.y, r1: 7, r2: 7, lineColor: '#ffffff', lineWidth: 2 }, { type: 'ellipse', x: p.x, y: p.y, r1: 5, r2: 5, color: p.kleur, lineColor: '#1d2a36', lineWidth: 1 }]))];
+  return [
+    { image: k.data, width: breedte, height: h },
+    ...(tekening.length ? [{ canvas: tekening, relativePosition: { x: 0, y: -h } }] : []),
+    ...punten.filter((p) => p.label).map((p) => {
+      const grootte = p.label.length > 2 ? 5.5 : 7;
+      return { text: p.label, fontSize: grootte, bold: true, color: '#ffffff', relativePosition: { x: p.x - p.label.length * grootte * 0.29, y: p.y - h - grootte * 0.62 } };
+    }),
+    { text: k.onderschrift, style: 'klein', color: GRIJS, margin: [0, 2, 0, 0] },
+  ];
+}
 // Een lege tabel laat pdfmake vastlopen ("reading 'length'"), bijv. een bevinding zonder urgentie, maatregel en plaats.
 const sleutelwaarde = (rijen, opties) => (rijen?.length ? sleutelwaardeTabel(rijen, opties) : { text: '' });
 const sleutelwaardeTabel = (rijen, { klein = false } = {}) => ({
@@ -251,7 +285,19 @@ export function documentDefinitie(d, sj, { vandaag = '', datumNL = (x) => x } = 
         break;
       }
       case 'locatie':
-        if (d.locatie) inhoud.push({ stack: [kop(titel, kleur), sleutelwaarde([['WGS84', d.locatie.wgs], ['RD (EPSG:28992)', d.locatie.rd], ['Omschrijving', d.locatie.omschrijving]].filter(([, v]) => v)), ...(d.locatie.link ? [{ text: 'Bekijk op de kaart', link: d.locatie.link, color: kleur, decoration: 'underline', fontSize: 9, margin: [0, 4, 0, 0] }] : [])], unbreakable: true });
+        if (!d.locatie) break;
+        if (d.locatie.kaarten) {
+          // Kaartjes in plaats van coördinaten (taakrapport): naast elkaar, met het object en de bevindingen erop.
+          const n = d.locatie.kaarten.length;
+          const breedte = n > 1 ? (INHOUD_BREEDTE - 12) / 2 : INHOUD_BREEDTE;
+          inhoud.push({ stack: [kop(titel, kleur),
+            ...(n ? [{ columns: d.locatie.kaarten.map((k) => ({ width: breedte, stack: kaartBeeld(k, breedte) })), columnGap: 12 }] : []),
+            ...(d.locatie.geenKaart ? [{ text: d.locatie.geenKaart, style: 'klein', color: GRIJS }] : []),
+            ...(d.locatie.omschrijving ? [sleutelwaarde([['Omschrijving', d.locatie.omschrijving]])] : []),
+            ...(d.locatie.link ? [{ text: 'Bekijk op de kaart', link: d.locatie.link, color: kleur, decoration: 'underline', fontSize: 9, margin: [0, 4, 0, 0] }] : [])], unbreakable: true });
+          break;
+        }
+        inhoud.push({ stack: [kop(titel, kleur), sleutelwaarde([['WGS84', d.locatie.wgs], ['RD (EPSG:28992)', d.locatie.rd], ['Omschrijving', d.locatie.omschrijving]].filter(([, v]) => v)), ...(d.locatie.link ? [{ text: 'Bekijk op de kaart', link: d.locatie.link, color: kleur, decoration: 'underline', fontSize: 9, margin: [0, 4, 0, 0] }] : [])], unbreakable: true });
         break;
       case 'beoordeling':
         if (d.beoordeling) inhoud.push({ stack: [kop(titel, kleur), sleutelwaarde([['Status', d.beoordeling.status], ['Door', d.beoordeling.door], ['Datum', d.beoordeling.op], ['Toelichting', d.beoordeling.reden]].filter(([, v]) => v))], unbreakable: true });

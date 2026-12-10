@@ -2430,6 +2430,15 @@ curl -o taak.pdf -H "x-api-key: $BOB_API_SLEUTEL" \
   (ca. 0,2 s). Bij een betaald abonnement met beeldbewerking in Storage verkleint Supabase de foto's zelf.
   `&direct=ja`: niet wachten (wat nog niet verkleind is gaat mee in de grootte van de app). Boven 12 MB aan foto's
   worden de rest weggelaten, met een melding in de PDF.
+- **Locatie als kaartje, geen coördinaten:** onder *Locatie* staan twee kaartjes van PDOK: een luchtfoto
+  (Beeldmateriaal Nederland, minstens ca. 80 m breed) met het object in geel (punt, lijn of vlak) en de bevindingen met
+  een eigen plek als genummerde rode punten, en een topografische kaart (BRT TOP10NL, ca. 1,5 km) met een rood kader
+  om het gebied van de luchtfoto. Bij een bevinding staat *Plaats: punt 2 op de kaart* (bij meer registraties met
+  plekken: `1.2` = registratie 1, bevinding 2). Lukt het ophalen niet binnen 6 s, dan staat er *De kaart kon nu niet
+  worden geladen* en de link *Bekijk op de kaart*. Kop `X-Kaarten`: aantal opgenomen kaartjes. Zet
+  `TAAK_PDF_KAART=nee` als secret om de kaartjes uit te zetten. De kaartjes maken de PDF ca. 80 kB groter.
+- **Geen gegevens voor systemen:** id's (taak, project, werkpakket, ronde, object, registraties) staan niet in de PDF,
+  ook niet als het rapportsjabloon van het project ze aan heeft; ze zijn er via de API (`api_taken`, `api_taak`).
 - **Bevinding zonder details:** een bevinding zonder urgentie, maatregel en plaats (bijv. bij een ja/nee-formulier) gaf
   een lege tabel, waarop pdfmake vastliep (in de functie én bij een PDF uit de app). Opgelost in `js/rapport.js` (v253).
 - **Beschadigde foto's:** een foto die pdfmake niet kan lezen (beschadigd of onvolledig opgeslagen) liet het maken van de

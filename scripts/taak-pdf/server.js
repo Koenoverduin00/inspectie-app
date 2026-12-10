@@ -185,6 +185,21 @@ async function fotosVoor(g, verzoeken, { alles = false } = {}) {
   return { fotos: uit, nog, weggelaten, onleesbaar };
 }
 
+/** Kaartjes van PDOK (luchtfoto en topografische kaart, JPEG, ca. 30–80 kB). Lukt het niet binnen 6 s, dan geen kaart. */
+async function kaartenVoor(g) {
+  const uit = new Map();
+  if (/^(nee|0|false|uit)$/i.test(Deno.env.get('TAAK_PDF_KAART') ?? 'ja')) return uit;
+  await Promise.all(TR.kaartVerzoeken(g).map(async ({ id, url }) => {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      const b = new Uint8Array(await res.arrayBuffer());
+      if (res.ok && isJpeg(b) && leesbaar(b)) uit.set(id, `data:image/jpeg;base64,${base64(b)}`);
+      else console.error(`taak-pdf: kaart ${id} niet geladen (${res.status})`);
+    } catch (e) { console.error(`taak-pdf: kaart ${id} niet geladen:`, String(e?.message ?? e)); }
+  }));
+  return uit;
+}
+
 const pdfBuffer = (def) => new Promise((ok, mis) => {
   let klok = 0;
   const klaar = (fn) => (x) => { clearTimeout(klok); wachtend.delete(stop); fn(x); };
@@ -209,7 +224,9 @@ export async function verwerk(req) {
     const metFotos = !/^(nee|0|false|uit)$/i.test(String(params.fotos ?? 'ja'));
     // &direct=ja: niet wachten op het verkleinen (de rest van de foto's dan in de oorspronkelijke grootte).
     const direct = /^(ja|1|true)$/i.test(String(params.direct ?? ''));
+    const kaartenKlaar = kaartenVoor(g);
     const { fotos, nog, weggelaten, onleesbaar } = metFotos && SERVICE ? await fotosVoor(g, TR.fotoVerzoeken(g), { alles: direct }) : { fotos: new Map(), nog: 0, weggelaten: 0, onleesbaar: 0 };
+    const kaarten = nog > 0 ? new Map() : await kaartenKlaar;
     if (nog > 0) {
       return new Response(JSON.stringify({ bezig: true, klaar: fotos.size, nog, bericht: `Foto's worden verkleind (nog ${nog}). Vraag dezelfde PDF over een paar seconden opnieuw op.` }),
         { status: 202, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '1' } });
@@ -218,18 +235,18 @@ export async function verwerk(req) {
     let pdf;
     let fotoFout = '';
     try {
-      pdf = await pdfBuffer(TR.taakDocument(g, fotos, { vandaag, weggelaten, onleesbaar }));
+      pdf = await pdfBuffer(TR.taakDocument(g, fotos, { vandaag, weggelaten, onleesbaar, kaarten }));
     } catch (e) {
       if (!fotos.size) throw e;
       // Meestal een foto die pdfmake niet kan lezen: dan het rapport zonder foto's, met de reden erin.
       fotoFout = String(e?.message ?? e).slice(0, 300);
       console.error('taak-pdf: opnieuw zonder foto\'s:', fotoFout);
-      pdf = await pdfBuffer(TR.taakDocument(g, new Map(), { vandaag, fotoFout }));
+      pdf = await pdfBuffer(TR.taakDocument(g, new Map(), { vandaag, fotoFout, kaarten }));
     }
     const naam = TR.taakBestandsnaam(g, vandaag);
     return new Response(pdf, {
       headers: { ...CORS, 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${naam}"`, 'Cache-Control': 'no-store',
-        'X-Taak-Status': String(g.taak?.status ?? ''), 'X-Fotos': `${fotos.size}`, 'X-Fotos-Weggelaten': `${weggelaten}`, 'X-Fotos-Onleesbaar': `${onleesbaar}`,
+        'X-Taak-Status': String(g.taak?.status ?? ''), 'X-Fotos': `${fotos.size}`, 'X-Kaarten': `${kaarten.size}`, 'X-Fotos-Weggelaten': `${weggelaten}`, 'X-Fotos-Onleesbaar': `${onleesbaar}`,
         ...(fotoFout ? { 'X-Fotos-Fout': encodeURIComponent(fotoFout) } : {}) },
     });
   } catch (e) {

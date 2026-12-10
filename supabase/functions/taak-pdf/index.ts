@@ -120,6 +120,40 @@ const contrast = (hex) => {
   return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 160 ? '#1d2a36' : '#ffffff';
 };
 const kop = (t, kleur) => ({ text: t, style: 'h2', color: kleur, margin: [0, 14, 0, 6] });
+/** Breedte van de inhoud op A4 met marges van 40 pt. */
+const INHOUD_BREEDTE = 595.28 - 80;
+/**
+ * Een kaartbeeld met daarover de vormen (fracties 0–1 van het beeld, y naar beneden): het object, de bevindingen
+ * (genummerd) of het kader van de detailkaart. De tekening ligt los over het beeld (relativePosition).
+ */
+function kaartBeeld(k, breedte) {
+  const h = breedte / (k.verhouding || 1.6);
+  const P = ([fx, fy]) => ({ x: Math.max(0, Math.min(breedte, fx * breedte)), y: Math.max(0, Math.min(h, fy * h)) });
+  const lijnen = [];
+  const punten = [];
+  for (const v of k.vormen ?? []) {
+    if (!v.punten?.length) continue;
+    if (v.soort === 'vlak' && v.punten.length > 2) lijnen.push({ type: 'polyline', points: v.punten.map(P), closePath: true, lineWidth: 2, lineColor: v.kleur, color: v.kleur, fillOpacity: 0.18 });
+    else if (v.soort === 'lijn' && v.punten.length > 1) lijnen.push({ type: 'polyline', points: v.punten.map(P), lineWidth: 3, lineColor: v.kleur, lineCap: 'round' });
+    else if (v.soort === 'kader') {
+      const [a, b] = v.punten.map(P);
+      lijnen.push({ type: 'rect', x: a.x, y: a.y, w: Math.max(3, b.x - a.x), h: Math.max(3, b.y - a.y), lineWidth: 1.5, lineColor: v.kleur });
+    } else punten.push({ ...P(v.punten[0]), kleur: v.kleur, label: v.label });
+  }
+  // Een punt zonder nummer (het object) krijgt een witte en een donkere rand: zichtbaar op luchtfoto en kaart.
+  const tekening = [...lijnen, ...punten.flatMap((p) => (p.label
+    ? [{ type: 'ellipse', x: p.x, y: p.y, r1: 6.5, r2: 6.5, color: p.kleur, lineColor: '#ffffff', lineWidth: 1.2 }]
+    : [{ type: 'ellipse', x: p.x, y: p.y, r1: 7, r2: 7, lineColor: '#ffffff', lineWidth: 2 }, { type: 'ellipse', x: p.x, y: p.y, r1: 5, r2: 5, color: p.kleur, lineColor: '#1d2a36', lineWidth: 1 }]))];
+  return [
+    { image: k.data, width: breedte, height: h },
+    ...(tekening.length ? [{ canvas: tekening, relativePosition: { x: 0, y: -h } }] : []),
+    ...punten.filter((p) => p.label).map((p) => {
+      const grootte = p.label.length > 2 ? 5.5 : 7;
+      return { text: p.label, fontSize: grootte, bold: true, color: '#ffffff', relativePosition: { x: p.x - p.label.length * grootte * 0.29, y: p.y - h - grootte * 0.62 } };
+    }),
+    { text: k.onderschrift, style: 'klein', color: GRIJS, margin: [0, 2, 0, 0] },
+  ];
+}
 // Een lege tabel laat pdfmake vastlopen ("reading 'length'"), bijv. een bevinding zonder urgentie, maatregel en plaats.
 const sleutelwaarde = (rijen, opties) => (rijen?.length ? sleutelwaardeTabel(rijen, opties) : { text: '' });
 const sleutelwaardeTabel = (rijen, { klein = false } = {}) => ({
@@ -260,7 +294,19 @@ function documentDefinitie(d, sj, { vandaag = '', datumNL = (x) => x } = {}) {
         break;
       }
       case 'locatie':
-        if (d.locatie) inhoud.push({ stack: [kop(titel, kleur), sleutelwaarde([['WGS84', d.locatie.wgs], ['RD (EPSG:28992)', d.locatie.rd], ['Omschrijving', d.locatie.omschrijving]].filter(([, v]) => v)), ...(d.locatie.link ? [{ text: 'Bekijk op de kaart', link: d.locatie.link, color: kleur, decoration: 'underline', fontSize: 9, margin: [0, 4, 0, 0] }] : [])], unbreakable: true });
+        if (!d.locatie) break;
+        if (d.locatie.kaarten) {
+          // Kaartjes in plaats van coördinaten (taakrapport): naast elkaar, met het object en de bevindingen erop.
+          const n = d.locatie.kaarten.length;
+          const breedte = n > 1 ? (INHOUD_BREEDTE - 12) / 2 : INHOUD_BREEDTE;
+          inhoud.push({ stack: [kop(titel, kleur),
+            ...(n ? [{ columns: d.locatie.kaarten.map((k) => ({ width: breedte, stack: kaartBeeld(k, breedte) })), columnGap: 12 }] : []),
+            ...(d.locatie.geenKaart ? [{ text: d.locatie.geenKaart, style: 'klein', color: GRIJS }] : []),
+            ...(d.locatie.omschrijving ? [sleutelwaarde([['Omschrijving', d.locatie.omschrijving]])] : []),
+            ...(d.locatie.link ? [{ text: 'Bekijk op de kaart', link: d.locatie.link, color: kleur, decoration: 'underline', fontSize: 9, margin: [0, 4, 0, 0] }] : [])], unbreakable: true });
+          break;
+        }
+        inhoud.push({ stack: [kop(titel, kleur), sleutelwaarde([['WGS84', d.locatie.wgs], ['RD (EPSG:28992)', d.locatie.rd], ['Omschrijving', d.locatie.omschrijving]].filter(([, v]) => v)), ...(d.locatie.link ? [{ text: 'Bekijk op de kaart', link: d.locatie.link, color: kleur, decoration: 'underline', fontSize: 9, margin: [0, 4, 0, 0] }] : [])], unbreakable: true });
         break;
       case 'beoordeling':
         if (d.beoordeling) inhoud.push({ stack: [kop(titel, kleur), sleutelwaarde([['Status', d.beoordeling.status], ['Door', d.beoordeling.door], ['Datum', d.beoordeling.op], ['Toelichting', d.beoordeling.reden]].filter(([, v]) => v))], unbreakable: true });
@@ -2168,7 +2214,7 @@ const { CONDITIES, ERNST, URGENTIES, gebrekScore, inspectieScore } = __js_nen276
 const TY = __js_inspectietypen_js;
 const IZ = __js_inzet_js;
 const velden = __js_velden_js;
-const { middelpunt } = __js_gis_js;
+const { mapCoords, middelpunt } = __js_gis_js;
 const { BVK, wgs84NaarRd } = __js_bvc_js;
 /** Grootste zijde in pixels per soort foto: klein genoeg voor een licht bestand, groot genoeg om te lezen. */
 const FOTO_MAX = { foto: 800, detail: 600, handtekening: 500 };
@@ -2244,13 +2290,102 @@ function objectBlok(g) {
   };
 }
 
-function locatieBlok(o) {
+// ---------------------------------------------------------------------------
+// Locatie als kaartje (PDOK): een luchtfoto van het object met de bevindingen en een overzichtskaart
+// ---------------------------------------------------------------------------
+/** Afmetingen van een kaartbeeld in pixels (verhouding 8:5). */
+const KAART = { breedte: 640, hoogte: 400 };
+const KAART_DIENST = {
+  detail: { url: 'https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0', laag: 'Actueel_orthoHR', titel: 'Luchtfoto', bron: 'Luchtfoto PDOK / Beeldmateriaal Nederland' },
+  overzicht: { url: 'https://service.pdok.nl/brt/top10nl/wms/v1_0', laag: 'top10nl', titel: 'Omgeving', bron: 'Kaart PDOK / Kadaster BRT' },
+};
+const KLEUR_OBJECT = '#ffd400';
+const KLEUR_BEVINDING = '#e5262b';
+
+const rdVan = (c) => (Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]) ? wgs84NaarRd(c[0], c[1]) : null);
+
+/** Vormen van een GeoJSON-geometrie in RD: [{ soort: 'punt'|'lijn'|'vlak', punten: [[x, y], ...] }]. */
+function vormenRd(geom) {
+  if (!geom) return [];
+  if (geom.type === 'GeometryCollection') return (geom.geometries ?? []).flatMap(vormenRd);
+  const rd = mapCoords(geom, (c) => rdVan(c) ?? [NaN, NaN]);
+  const ok = (pts) => pts.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  const c = rd?.coordinates;
+  if (!c) return [];
+  switch (geom.type) {
+    case 'Point': return ok([c]).map((p) => ({ soort: 'punt', punten: [p] }));
+    case 'MultiPoint': return ok(c).map((p) => ({ soort: 'punt', punten: [p] }));
+    case 'LineString': return [{ soort: 'lijn', punten: ok(c) }];
+    case 'MultiLineString': return c.map((l) => ({ soort: 'lijn', punten: ok(l) }));
+    case 'Polygon': return c.map((r) => ({ soort: 'vlak', punten: ok(r) }));
+    case 'MultiPolygon': return c.flat().map((r) => ({ soort: 'vlak', punten: ok(r) }));
+    default: return [];
+  }
+}
+
+/** Bevindingen met een eigen plek, genummerd zoals in het rapport ("2" of, bij meer registraties, "1.2"). */
+function bevindingPunten(g) {
+  const regs = (g.registraties ?? []).filter((r) => r.bron !== 'werk');
+  const metPlek = regs.filter((r) => (r.gebreken ?? []).some((gb) => gb.locatie?.lat != null));
+  const uit = [];
+  (g.registraties ?? []).forEach((r, ri) => (r.gebreken ?? []).forEach((gb, gi) => {
+    const p = gb.locatie?.lat != null ? rdVan([Number(gb.locatie.lng), Number(gb.locatie.lat)]) : null;
+    if (p) uit.push({ registratie: r.id, gebrek: gi, label: metPlek.length > 1 ? `${ri + 1}.${gi + 1}` : `${gi + 1}`, punt: p });
+  }));
+  return uit;
+}
+
+/** Gebied van de kaartjes in RD: { detail, overzicht } als [minX, minY, maxX, maxY] met verhouding 8:5, of null. */
+function kaartGebied(g) {
+  const vormen = vormenRd(g.object?.geometrie);
+  const alle = [...vormen.flatMap((v) => v.punten), ...bevindingPunten(g).map((b) => b.punt)];
+  if (!alle.length) return null;
+  const xs = alle.map((p) => p[0]);
+  const ys = alle.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const r = KAART.breedte / KAART.hoogte;
+  const kader = (cx, cy, b) => [cx - b / 2, cy - b / r / 2, cx + b / 2, cy + b / r / 2].map((v) => Math.round(v * 10) / 10);
+  // Detail: het hele object en de bevindingen met wat ruimte eromheen, minstens 80 m breed.
+  const b = Math.max(80, (x1 - x0) * 1.4, (y1 - y0) * 1.4 * r);
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  return { detail: kader(cx, cy, b), overzicht: kader(cx, cy, Math.max(1500, b * 4)) };
+}
+
+/** WMS-verzoeken voor de kaartjes (de functie haalt ze op; het rapport blijft puur). */
+function kaartVerzoeken(g) {
+  const gebied = kaartGebied(g);
+  if (!gebied) return [];
+  return Object.entries(KAART_DIENST).map(([id, d]) => ({
+    id, url: `${d.url}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${d.laag}&STYLES=&CRS=EPSG:28992&BBOX=${gebied[id].join(',')}&WIDTH=${KAART.breedte}&HEIGHT=${KAART.hoogte}&FORMAT=image/jpeg`,
+  }));
+}
+
+/** Locatieblok voor rapport.js: de kaartjes (vormen als fracties 0–1 van het beeld) en de omschrijving, geen coördinaten. */
+function locatieBlok(g, kaarten, registratie = null) {
+  const o = g.object;
+  const gebied = kaartGebied(g);
   let c = null;
   try { c = o?.geometrie ? middelpunt(o.geometrie) : null; } catch { c = null; }
-  if (!c || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) return null;
-  const rd = wgs84NaarRd(c[0], c[1]);
-  return { wgs: `${c[1].toFixed(6)}, ${c[0].toFixed(6)}`, rd: `X ${rd[0].toFixed(1)} · Y ${rd[1].toFixed(1)}`, omschrijving: o?.locatie ?? '',
-    link: `https://www.google.com/maps/search/?api=1&query=${c[1].toFixed(6)},${c[0].toFixed(6)}` };
+  const link = c && Number.isFinite(c[0]) && Number.isFinite(c[1]) ? `https://www.google.com/maps/search/?api=1&query=${c[1].toFixed(6)},${c[0].toFixed(6)}` : '';
+  if (!gebied && !link) return null;
+  const naarBeeld = (k) => ([x, y]) => [Math.round(((x - k[0]) / (k[2] - k[0])) * 1000) / 1000, Math.round(((k[3] - y) / (k[3] - k[1])) * 1000) / 1000];
+  const beelden = [];
+  for (const id of ['detail', 'overzicht']) {
+    if (!gebied || !kaarten?.has?.(id)) continue;
+    const k = gebied[id];
+    const f = naarBeeld(k);
+    const vormen = id === 'detail'
+      ? [...vormenRd(o?.geometrie).map((v) => ({ soort: v.soort, punten: v.punten.map(f), kleur: KLEUR_OBJECT })),
+        ...bevindingPunten(g).filter((b) => !registratie || b.registratie === registratie).map((b) => ({ soort: 'punt', punten: [f(b.punt)], kleur: KLEUR_BEVINDING, label: b.label }))]
+      : [{ soort: 'kader', punten: [f([gebied.detail[0], gebied.detail[3]]), f([gebied.detail[2], gebied.detail[1]])], kleur: KLEUR_BEVINDING },
+        ...(c ? [{ soort: 'punt', punten: [f(rdVan(c))], kleur: KLEUR_BEVINDING }] : [])];
+    const breedte = k[2] - k[0];
+    beelden.push({ data: `kaart-${id}`, verhouding: KAART.breedte / KAART.hoogte, vormen,
+      onderschrift: `${KAART_DIENST[id].titel} · ca. ${breedte >= 1000 ? `${String(Math.round(breedte / 100) / 10).replace('.', ',')} km` : `${Math.round(breedte)} m`} breed · ${KAART_DIENST[id].bron}` });
+  }
+  // De omschrijving van de plek staat al bij het object (veld Locatie).
+  return { kaarten: beelden, omschrijving: '', link, geenKaart: gebied && !beelden.length ? 'De kaart kon nu niet worden geladen.' : '' };
 }
 
 const beoordelingBlok = (r) => {
@@ -2277,14 +2412,8 @@ function extraBlok(g, r, foto) {
 
 const pakketTekst = (g) => [g.werkpakket?.code, g.werkpakket?.naam].filter(Boolean).join(' ') + (g.ronde?.naam ? ` · R${g.ronde.nummer ?? 1} ${g.ronde.naam}` : '');
 
-function systeem(g, r, soortLabel) {
-  return metWaarde([['Registratie-id', r.id], ['Soort registratie', soortLabel], ['Project', g.project?.naam], ['Project-id', g.project?.id],
-    ['Object-id', g.object?.id], ['Objectcode', g.object?.code], ['Werkpakket-id', r.werkpakketId], ['Ronde-id', r.rondeId],
-    ['Aangemaakt', r.aangemaakt], ['Laatst gewijzigd', r.gewijzigd]]);
-}
-
 /** Werkregistratie in de vorm die rapport.js verwacht (zoals rapportGegevens('werk') in de app). */
-function werkGegevens(g, w, foto) {
+function werkGegevens(g, w, foto, kaarten) {
   const o = g.object;
   const extra = extraBlok(g, w, foto);
   const voor = new Set(w.fotoIdsVoor ?? []);
@@ -2304,7 +2433,7 @@ function werkGegevens(g, w, foto) {
     omschrijving: [{ titel: 'Omschrijving', tekst: w.omschrijving || '–' }, ...(w.status === 'vervolg' ? [{ titel: 'Vervolg nodig', tekst: w.vervolg || '–' }] : [])],
     velden: extra.velden,
     fotos: [...(vIds.length ? [{ titel: "Foto's vóór", items: foto(vIds) }] : []), ...(nIds.length ? [{ titel: vIds.length ? "Foto's ná" : "Foto's", items: foto(nIds) }] : []), ...extra.fotos],
-    handtekeningen: extra.handtekeningen, locatie: locatieBlok(o), beoordeling: beoordelingBlok(w), systeem: systeem(g, w, RP.SOORTEN.werk.label),
+    handtekeningen: extra.handtekeningen, locatie: locatieBlok(g, kaarten, w.id), beoordeling: beoordelingBlok(w),
     meta: { object: o?.code ?? '', kenmerk: String(w.id).slice(0, 8) },
   };
 }
@@ -2324,7 +2453,7 @@ function formulierSecties(titel, x) {
 }
 
 /** Inspectie (NEN 2767, schouw, eigen formulier, BVC of waterkering) in de vorm die rapport.js verwacht. */
-function inspectieGegevens(g, i, foto) {
+function inspectieGegevens(g, i, foto, kaarten) {
   const o = g.object;
   const extra = extraBlok(g, i, foto);
   const soort = i.bvc ? 'bvc' : i.stowa ? 'stowa' : 'inspectie';
@@ -2333,7 +2462,7 @@ function inspectieGegevens(g, i, foto) {
     status: i.status === 'afgerond' ? 'Afgerond' : 'Concept',
     registratie: metWaarde([['Datum', datumNL(i.datum)], ['Soort', i.bvc ? 'Boomveiligheidscontrole' : i.stowa ? 'Inspectie waterkering' : i.soort], [i.bvc ? 'Controleur' : 'Inspecteur', i.inspecteur],
       ['Weer', i.weer], ['Werkpakket', pakketTekst(g)], ['Status', i.status === 'afgerond' ? 'Afgerond' : 'Concept']]),
-    velden: extra.velden, handtekeningen: extra.handtekeningen, locatie: locatieBlok(o), beoordeling: beoordelingBlok(i), systeem: systeem(g, i, RP.SOORTEN[soort].label),
+    velden: extra.velden, handtekeningen: extra.handtekeningen, locatie: locatieBlok(g, kaarten, i.id), beoordeling: beoordelingBlok(i),
     meta: { object: o?.code ?? '', kenmerk: String(i.id).slice(0, 8) },
   };
   const fotos = [{ titel: "Foto's", items: foto(i.fotoIds) }, ...extra.fotos];
@@ -2364,9 +2493,11 @@ function inspectieGegevens(g, i, foto) {
         gb.maatregel || '–', urgentie(gb), ...(kosten ? [euro(gb.kostenraming)] : [])]) };
   if (kosten) { bevindingen.kostenKolom = bevindingen.kolommen.length - 1; bevindingen.totaal = ['Totaal raming', euro(gebreken.reduce((t, gb) => t + (Number(gb.kostenraming) || 0), 0))]; }
   bevindingen.leeg = m === 'nen' ? 'Er zijn geen gebreken geconstateerd.' : 'Er zijn geen bevindingen.';
-  const details = gebreken.map((gb) => {
+  // Een bevinding met een eigen plek staat genummerd op de kaart (coördinaten zeggen de lezer niets).
+  const opKaart = kaarten?.has?.('detail') ? new Map(bevindingPunten(g).filter((b) => b.registratie === i.id).map((b) => [b.gebrek, b.label])) : new Map();
+  const details = gebreken.map((gb, n) => {
     const c = m === 'nen' ? conditie(gb) : oordeelChip(gb);
-    const loc = gb.locatie?.lat ? `${Number(gb.locatie.lat).toFixed(6)}, ${Number(gb.locatie.lng).toFixed(6)}` : '';
+    const loc = opKaart.has(n) ? `punt ${opKaart.get(n)} op de kaart` : '';
     return {
       titel: [gb.bouwdeel, gb.gebrek].filter(Boolean).join(' – ') || 'Bevinding', chip: c && c.chip ? { label: c.chip, kleur: c.kleur } : null,
       velden: metWaarde([...(m === 'nen' ? [['Ernst', ERNST[gb.ernst]?.label], ['Intensiteit', gb.intensiteit], ['Omvang', gb.omvang === '' || gb.omvang == null ? '' : `${gb.omvang}%`]] : []),
@@ -2390,7 +2521,7 @@ function inspectieGegevens(g, i, foto) {
 // Het rapport
 // ---------------------------------------------------------------------------
 /** Gegevens van het taakblad (eerste pagina). */
-function taakblad(g) {
+function taakblad(g, kaarten) {
   const t = g.taak ?? {};
   const st = STATUS[t.status] ?? STATUS.open;
   const ov = g.overgeslagen;
@@ -2417,16 +2548,14 @@ function taakblad(g) {
       ['Planning', t.planningswijze === 'afroep' ? `Op afroep${t.spoed ? ' (spoed)' : ''}` : 'Gepland'], ['Reden afroep', t.afroep_reden],
       ['Geplande periode', t.ronde_start || t.ronde_eind ? `${datumNL(t.ronde_start)} – ${datumNL(t.ronde_eind)}` : ''], ['Status ronde', t.ronde_status],
       ['Ronde afgerond', [t.ronde_afgerond_op ? datumNL(t.ronde_afgerond_op) : '', t.ronde_afgerond_door].filter(Boolean).join(' · ')]]),
-    inhoud, object: objectBlok(g), locatie: locatieBlok(g.object),
-    systeem: metWaarde([['Taak', t.sleutel], ['Project-id', t.project_id], ['Werkpakket-id', t.werkpakket_id], ['Ronde-id', t.ronde_id], ['Object-id', t.object_id],
-      ['Registratie-ids', (t.registratie_ids ?? []).join(', ')]]),
+    inhoud, object: objectBlok(g), locatie: locatieBlok(g, kaarten),
     meta: { object: g.object?.code ?? t.object_code ?? '', kenmerk: [t.werkpakket_code, t.ronde_nummer ? `R${t.ronde_nummer}` : '', g.object?.code].filter(Boolean).join('-') },
   };
 }
 
 const TAAK_SJABLOON = (algemeen) => ({
   titel: 'Taakrapport', algemeen,
-  blokken: [['samenvatting', ''], ['registratie', 'Taak'], ['inhoud', ''], ['object', 'Object'], ['locatie', 'Locatie'], ['systeem', 'Gegevens voor systemen']]
+  blokken: [['samenvatting', ''], ['registratie', 'Taak'], ['inhoud', ''], ['object', 'Object'], ['locatie', 'Locatie']]
     .map(([id, titel]) => ({ id, aan: true, titel, opties: id === 'object' ? { gis: false } : {} })),
 });
 
@@ -2443,8 +2572,10 @@ function taakBestandsnaam(g, vandaag = '') {
  * pdfmake-definitie van het taakrapport.
  * @param g      antwoord van api_taak
  * @param fotos  Map foto-id → data-URL (JPEG/PNG, al verkleind); ontbrekende foto's worden overgeslagen
+ * @param kaarten Map 'detail'/'overzicht' → data-URL van het kaartbeeld (zie kaartVerzoeken); zonder kaarten geen kaartjes
+ * Geen 'Gegevens voor systemen' (id's): die horen in de API, niet in een rapport voor mensen.
  */
-function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 0, onleesbaar = 0, fotoFout = '' } = {}) {
+function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 0, onleesbaar = 0, fotoFout = '', kaarten = new Map() } = {}) {
   const algemeen = { ...RP.ALGEMEEN_STANDAARD, ...(g.project?.rapporten?.algemeen ?? {}) };
   // Elke foto één keer in het bestand, ook als hij vaker voorkomt.
   const images = {};
@@ -2457,14 +2588,16 @@ function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 0, onle
   }).filter(Boolean);
   if (algemeen.logo) { images.logo = algemeen.logo; algemeen.logo = 'logo'; }
 
-  const blad = taakblad(g);
+  for (const [id, data] of kaarten) images[`kaart-${id}`] = data;
+  const blad = taakblad(g, kaarten);
   if (fotoFout) blad.inhoud.push({ titel: "Foto's", tekst: `De foto's konden niet in dit rapport worden opgenomen (${fotoFout}). Ze staan in de app.` });
   if (onleesbaar > 0) blad.inhoud.push({ titel: "Foto's", tekst: `${onleesbaar} foto('s) konden niet worden gelezen (beschadigd of onvolledig opgeslagen) en staan niet in dit rapport.` });
   if (weggelaten > 0) blad.inhoud.push({ titel: "Foto's", tekst: `${weggelaten} foto('s) zijn niet in dit rapport opgenomen, omdat het bestand anders te groot wordt. Ze staan in de app.` });
   const def = RP.documentDefinitie(blad, TAAK_SJABLOON(algemeen), { vandaag, datumNL });
   for (const r of g.registraties ?? []) {
-    const d = r.bron === 'werk' ? werkGegevens(g, r, foto) : inspectieGegevens(g, r, foto);
+    const d = r.bron === 'werk' ? werkGegevens(g, r, foto, kaarten) : inspectieGegevens(g, r, foto, kaarten);
     const sj = RP.sjabloon(g.project?.rapporten, d.soort);
+    sj.blokken = sj.blokken.filter((b) => b.id !== 'systeem');
     d.titel = sj.titel;
     const deel = RP.documentDefinitie(d, { ...sj, algemeen }, { vandaag, datumNL });
     deel.content[0] = { ...deel.content[0], pageBreak: 'before' };
@@ -2475,7 +2608,7 @@ function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 0, onle
     keywords: [g.project?.naam, g.taak?.werkpakket_code, g.taak?.referentie, g.object?.code, g.taak?.status].filter(Boolean).join(', ') };
   return def;
 }
-return { FOTO_MAX, FOTO_KWALITEIT, STATUS, datumNL, fotoVerzoeken, taakBestandsnaam, taakDocument };
+return { FOTO_MAX, FOTO_KWALITEIT, STATUS, datumNL, fotoVerzoeken, KAART, kaartGebied, kaartVerzoeken, taakBestandsnaam, taakDocument };
 })();
 
 // ---- scripts/taak-pdf/server.js ----
@@ -2665,6 +2798,21 @@ async function fotosVoor(g, verzoeken, { alles = false } = {}) {
   return { fotos: uit, nog, weggelaten, onleesbaar };
 }
 
+/** Kaartjes van PDOK (luchtfoto en topografische kaart, JPEG, ca. 30–80 kB). Lukt het niet binnen 6 s, dan geen kaart. */
+async function kaartenVoor(g) {
+  const uit = new Map();
+  if (/^(nee|0|false|uit)$/i.test(Deno.env.get('TAAK_PDF_KAART') ?? 'ja')) return uit;
+  await Promise.all(TR.kaartVerzoeken(g).map(async ({ id, url }) => {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      const b = new Uint8Array(await res.arrayBuffer());
+      if (res.ok && isJpeg(b) && leesbaar(b)) uit.set(id, `data:image/jpeg;base64,${base64(b)}`);
+      else console.error(`taak-pdf: kaart ${id} niet geladen (${res.status})`);
+    } catch (e) { console.error(`taak-pdf: kaart ${id} niet geladen:`, String(e?.message ?? e)); }
+  }));
+  return uit;
+}
+
 const pdfBuffer = (def) => new Promise((ok, mis) => {
   let klok = 0;
   const klaar = (fn) => (x) => { clearTimeout(klok); wachtend.delete(stop); fn(x); };
@@ -2689,7 +2837,9 @@ async function verwerk(req) {
     const metFotos = !/^(nee|0|false|uit)$/i.test(String(params.fotos ?? 'ja'));
     // &direct=ja: niet wachten op het verkleinen (de rest van de foto's dan in de oorspronkelijke grootte).
     const direct = /^(ja|1|true)$/i.test(String(params.direct ?? ''));
+    const kaartenKlaar = kaartenVoor(g);
     const { fotos, nog, weggelaten, onleesbaar } = metFotos && SERVICE ? await fotosVoor(g, TR.fotoVerzoeken(g), { alles: direct }) : { fotos: new Map(), nog: 0, weggelaten: 0, onleesbaar: 0 };
+    const kaarten = nog > 0 ? new Map() : await kaartenKlaar;
     if (nog > 0) {
       return new Response(JSON.stringify({ bezig: true, klaar: fotos.size, nog, bericht: `Foto's worden verkleind (nog ${nog}). Vraag dezelfde PDF over een paar seconden opnieuw op.` }),
         { status: 202, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '1' } });
@@ -2698,18 +2848,18 @@ async function verwerk(req) {
     let pdf;
     let fotoFout = '';
     try {
-      pdf = await pdfBuffer(TR.taakDocument(g, fotos, { vandaag, weggelaten, onleesbaar }));
+      pdf = await pdfBuffer(TR.taakDocument(g, fotos, { vandaag, weggelaten, onleesbaar, kaarten }));
     } catch (e) {
       if (!fotos.size) throw e;
       // Meestal een foto die pdfmake niet kan lezen: dan het rapport zonder foto's, met de reden erin.
       fotoFout = String(e?.message ?? e).slice(0, 300);
       console.error('taak-pdf: opnieuw zonder foto\'s:', fotoFout);
-      pdf = await pdfBuffer(TR.taakDocument(g, new Map(), { vandaag, fotoFout }));
+      pdf = await pdfBuffer(TR.taakDocument(g, new Map(), { vandaag, fotoFout, kaarten }));
     }
     const naam = TR.taakBestandsnaam(g, vandaag);
     return new Response(pdf, {
       headers: { ...CORS, 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${naam}"`, 'Cache-Control': 'no-store',
-        'X-Taak-Status': String(g.taak?.status ?? ''), 'X-Fotos': `${fotos.size}`, 'X-Fotos-Weggelaten': `${weggelaten}`, 'X-Fotos-Onleesbaar': `${onleesbaar}`,
+        'X-Taak-Status': String(g.taak?.status ?? ''), 'X-Fotos': `${fotos.size}`, 'X-Kaarten': `${kaarten.size}`, 'X-Fotos-Weggelaten': `${weggelaten}`, 'X-Fotos-Onleesbaar': `${onleesbaar}`,
         ...(fotoFout ? { 'X-Fotos-Fout': encodeURIComponent(fotoFout) } : {}) },
     });
   } catch (e) {
