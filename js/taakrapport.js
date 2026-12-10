@@ -397,6 +397,19 @@ export function taakBestandsnaam(g, vandaag = '') {
   });
 }
 
+const FOTO_TIJD = new Intl.DateTimeFormat('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+/** Onderschrift onder een foto: "27-11-2026 21:35 · Locatie" (link naar de kaart), of dat het niet is vastgelegd. */
+export function fotoOnderschrift(info, kleur = '#0b4f6c') {
+  const d = info?.op ? new Date(info.op) : null;
+  const tijd = d && !Number.isNaN(d.getTime()) ? `${FOTO_TIJD.format(d).replace(',', '')}${info.bronTijd === 'upload' ? ' (upload)' : ''}` : '';
+  const heeftPlek = Number.isFinite(Number(info?.lat)) && Number.isFinite(Number(info?.lng)) && info?.lat != null && info?.lng != null;
+  if (!tijd && !heeftPlek) return 'Datum en locatie niet vastgelegd';
+  return [
+    tijd || 'Datum niet vastgelegd', '  ·  ',
+    heeftPlek ? { text: 'Locatie', link: `https://www.google.com/maps/search/?api=1&query=${Number(info.lat).toFixed(6)},${Number(info.lng).toFixed(6)}`, color: kleur, decoration: 'underline' } : 'geen locatie',
+  ];
+}
+
 // Blokken en velden die al op het taakrapport staan of niet in een rapport uit de API horen.
 const REGISTRATIE_WEG = new Set(['systeem', 'object', 'locatie', 'samenvatting', 'beoordeling']);
 const REGISTRATIE_VELD_WEG = new Set(['Datum', 'Startdatum', 'Einddatum', 'Soort', 'Soort werk', 'Inspecteur', 'Controleur', 'Uitvoerder', 'Werkpakket', 'Status']);
@@ -435,11 +448,14 @@ export function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 
   // Elke foto één keer in het bestand, ook als hij vaker voorkomt.
   const images = {};
   const sleutel = new Map();
+  const kleur = /^#[\da-f]{6}$/i.test(algemeen.kleur) ? algemeen.kleur : RP.ALGEMEEN_STANDAARD.kleur;
+  // Datum, tijd en plek van elke foto (fotoInfo, door de app bij de registratie bewaard).
+  const info = new Map((g.registraties ?? []).flatMap((r) => Object.entries(r.fotoInfo ?? {})));
   const foto = (ids) => (ids ?? []).map((id) => {
     const data = fotos.get(id);
     if (!data) return null;
     if (!sleutel.has(id)) { sleutel.set(id, `f${sleutel.size + 1}`); images[sleutel.get(id)] = data; }
-    return { data: sleutel.get(id), onderschrift: '' };
+    return { data: sleutel.get(id), onderschrift: fotoOnderschrift(info.get(id), kleur) };
   }).filter(Boolean);
   if (algemeen.logo) { images.logo = algemeen.logo; algemeen.logo = 'logo'; }
 
@@ -453,11 +469,12 @@ export function taakDocument(g, fotos = new Map(), { vandaag = '', weggelaten = 
   // inhoud. Object, locatie, werkpakket en project staan al op het taakrapport; geen id's en geen lege
   // handtekeningvakken (een PDF uit de API wordt niet ondertekend). Een in de app gezette handtekening blijft staan.
   const regs = g.registraties ?? [];
-  const kleur = /^#[\da-f]{6}$/i.test(algemeen.kleur) ? algemeen.kleur : RP.ALGEMEEN_STANDAARD.kleur;
   regs.forEach((r, n) => {
     const d = r.bron === 'werk' ? werkGegevens(g, r, foto, kaarten) : inspectieGegevens(g, r, foto, kaarten);
     const sj = RP.sjabloon(g.project?.rapporten, d.soort);
-    sj.blokken = sj.blokken.filter((b) => !REGISTRATIE_WEG.has(b.id)).map((b) => (b.id === 'handtekening' ? { ...b, opties: { ...b.opties, vakken: '' } } : b));
+    sj.blokken = sj.blokken.filter((b) => !REGISTRATIE_WEG.has(b.id)).map((b) => (b.id === 'handtekening' ? { ...b, opties: { ...b.opties, vakken: '' } }
+      : b.id === 'fotos' ? { ...b, opties: { ...b.opties, onderschrift: true } } : b));
+    for (const x of d.details ?? []) x.fotoOnderschrift = true; // ook onder de foto's bij een bevinding
     d.registratie = (d.registratie ?? []).filter(([k]) => !REGISTRATIE_VELD_WEG.has(k));
     d.omschrijving = (d.omschrijving ?? []).filter((x) => x.tekst && x.tekst !== '–');
     if (!/NEN 2767/.test(d.voetnoot ?? '')) d.voetnoot = ''; // het formulier staat al bij de taak (Soort werk)

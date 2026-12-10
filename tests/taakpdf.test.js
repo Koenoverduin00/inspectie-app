@@ -106,6 +106,20 @@ test('kaartjes: de luchtfoto zoomt mee met de afmeting van de geometrie', () => 
   assert.ok(breedte(vlak(5), [{ id: 'i', gebreken: [{ locatie: { lat: 52, lng: 5 + 60 / 68600 } }] }]) > 85); // bevinding verderop telt mee
 });
 
+test('foto-onderschrift: datum en tijd (Nederlandse tijd) en een locatielink onder elke foto, ook bij bevindingen', () => {
+  assert.deepEqual(TR.fotoOnderschrift({ op: '2026-11-27T20:35:01Z', lat: 52.1, lng: 4.4, bronTijd: 'foto' }, '#123456'),
+    ['27-11-2026 21:35', '  ·  ', { text: 'Locatie', link: 'https://www.google.com/maps/search/?api=1&query=52.100000,4.400000', color: '#123456', decoration: 'underline' }]);
+  assert.equal(TR.fotoOnderschrift({ op: '2026-07-01T10:00:00Z', bronTijd: 'upload' })[0], '01-07-2026 12:00 (upload)');
+  assert.equal(TR.fotoOnderschrift({ op: '2026-07-01T10:00:00Z' })[2], 'geen locatie');
+  assert.equal(TR.fotoOnderschrift(undefined), 'Datum en locatie niet vastgelegd');
+  // Ook als het project onderschriften uit heeft, en onder de foto's van een bevinding.
+  const metInfo = { ...g, project: { ...g.project, rapporten: { soorten: { inspectie: { blokken: [{ id: 'fotos', aan: true, opties: { onderschrift: false } }, { id: 'details', aan: true }] } } } },
+    registraties: g.registraties.map((r) => ({ ...r, fotoInfo: { a: { op: '2026-05-07T08:00:00Z', lat: 52, lng: 5 }, c: { op: '2026-05-07T08:05:00Z', lat: 52, lng: 5 } } })) };
+  const json = JSON.stringify(TR.taakDocument(metInfo, new Map(['a', 'c'].map((id) => [id, `data:image/jpeg;base64,${id}`]))).content);
+  assert.match(json, /07-05-2026 10:00/);
+  assert.match(json, /07-05-2026 10:05/); // foto c hoort bij de bevinding
+});
+
 test('taakBestandsnaam', () => {
   assert.equal(TR.taakBestandsnaam(g), 'Taak_PZ_WP-1_R1_KW-1_2026-05-05.pdf');
 });

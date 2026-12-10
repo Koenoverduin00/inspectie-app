@@ -2445,6 +2445,10 @@ curl -o taak.pdf -H "x-api-key: $BOB_API_SLEUTEL" \
   plekken: `1.2` = registratie 1, bevinding 2). Lukt het ophalen niet binnen 6 s, dan staat er *De kaart kon nu niet
   worden geladen* en de link *Bekijk op de kaart*. Kop `X-Kaarten`: aantal opgenomen kaartjes. Zet
   `TAAK_PDF_KAART=nee` als secret om de kaartjes uit te zetten. De kaartjes maken de PDF ca. 80 kB groter.
+- **Datum, tijd en locatie onder elke foto:** onder iedere foto (ook bij een bevinding, en ook als het project
+  onderschriften uit heeft) staat het opnamemoment in Nederlandse tijd (*(upload)* als het het moment van uploaden is)
+  en een link *Locatie* naar de kaart, uit de gegevens die de app bij de foto bewaart (`fotoInfo`). Foto's van vóór
+  die vastlegging hebben die gegevens niet: dan staat er *Datum en locatie niet vastgelegd*.
 - **Geen ondertekening:** de lege handtekeningvakken (Inspecteur, Opdrachtgever, …) staan niet in de PDF: een rapport
   uit de API wordt niet ondertekend. Een handtekening die in de app is gezet (handtekeningveld) staat er wel in.
 - **Geen gegevens voor systemen:** id's (taak, project, werkpakket, ronde, object, registraties) staan niet in de PDF,

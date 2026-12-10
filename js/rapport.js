@@ -253,7 +253,7 @@ export function documentDefinitie(d, sj, { vandaag = '', datumNL = (x) => x } = 
               { columns: [{ text: `${n + 1}. ${x.titel}`, bold: true, fontSize: 11, width: '*' }, ...(x.chip ? [{ width: 'auto', ...chip(x.chip.label, x.chip.kleur) }] : [])], margin: [0, 6, 0, 4] },
               sleutelwaarde(x.velden ?? []),
               ...(x.teksten ?? []).map(([k, v]) => ({ stack: [{ text: k, style: 'label', margin: [0, 4, 0, 0] }, { text: tekst(v), style: 'waarde' }] })),
-              ...(x.fotos?.length ? [{ text: '', margin: [0, 4] }, ...fotoRaster(x.fotos, 4, false)] : []),
+              ...(x.fotos?.length ? [{ text: '', margin: [0, 4] }, ...fotoRaster(x.fotos, 4, x.fotoOnderschrift === true)] : []),
             ],
             margin: [0, 0, 0, 6], unbreakable: (x.fotos?.length ?? 0) <= 4,
           });
