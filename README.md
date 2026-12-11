@@ -51,6 +51,7 @@ ook **offline in het veld**, synchroniseert tussen pc en telefoon, en is te inst
 - **Logisch nu** (telefoon) – taken gesorteerd op urgentie én afstand tot je huidige locatie; sta je in een vlak, dan
   zegt de app dat en komen de taken van dat vlak bovenaan. Eén urgentiestap weegt even zwaar als 750 m afstand.
   Een taak aantikken opent direct het juiste formulier; na opslaan staat de taak op gereed.
+  De vette titel is de naam van het werkpakket; daaronder staan de werkpakketcode, de ronde en het object.
 
 ## Werkpakketten
 
@@ -776,7 +777,7 @@ werkt ook zonder verbinding zodra de module één keer is geladen. Logica in `js
 
 - **Exporteren:**
   - Op elke detailpagina staat de knop **PDF**; op de telefoon ook **Delen** (mail, WhatsApp, Teams…).
-  - Bij *Mijn geschiedenis* staat bij elke registratie een PDF-knop.
+  - *Mijn geschiedenis* op de telefoon heeft geen PDF-knop: rapporten maak je op de pc (of via de API).
   - Op de rapportpagina van een inspectie staat de PDF-knop naast *Afdrukken*.
 - **Inhoud (standaard):**
   - kop met titel, object en project;
@@ -1428,6 +1429,12 @@ Op de Ik-pagina staat **Mijn geschiedenis**: alles wat je in het actieve project
 overgeslagen objecten – nieuwste eerst en per dag gegroepeerd. Per regel zie je het object, het werkpakket en de status (Ingediend,
 Goedgekeurd, Afgekeurd met de reden, of Concept), bij inspecties ook het oordeel. Filter met de knoppen bovenaan; tik op een regel om hem te
 openen of aan te passen. "Van jou" is wat je met je account hebt ingediend, of wat op jouw naam (inspecteur/uitvoerder) staat.
+Er staat geen PDF-knop in de geschiedenis.
+
+**Account en synchronisatie** (bovenaan de Ik-pagina, ook bij Instellingen op de pc): een statusblok met een gekleurde stip
+(groen = gesynchroniseerd, blauw = bezig, oranje = offline, rood = fout), het tijdstip van de laatste synchronisatie
+("vandaag 17:48") en hoeveel er nog te versturen is, met daaronder de grote knop **Nu synchroniseren**. Dan wie er is
+ingelogd en de rol, de inklapbare lijst *Projecten op dit apparaat*, en onderaan **Verbinding testen** en **Uitloggen**.
 
 De knop **Mijn locatie** op de kaart verschijnt alleen als er een ronde voor je loopt.
 
@@ -1969,7 +1976,8 @@ het dichtstbijzijnde te doen object, niet meteen het formulier. Op de objectpagi
 Alleen voor **werkzaamheden** (werkpakketten) en de **flora & fauna**-kaart, niet voor inspecties en schouw.
 
 **Veldkaart (Kaart).**
-- De knop **Meerdere** staat naast Filter. Zijn er meerdere werkpakketten met werk te doen, dan kies je er eerst één.
+- De knop **Meerdere** staat naast Filter. Zijn er meerdere werkpakketten met werk te doen, dan kies je er eerst één
+  in een onderblad (titel met sluitknop, per werkpakket de volledige naam, het aantal objecten te doen en de periode).
   Inspectie- en schouwrondes staan niet in die lijst.
 - **Selecteren.**
   - Tik objecten aan om ze toe te voegen; nogmaals tikken haalt ze weg. Er gaat geen popup open.

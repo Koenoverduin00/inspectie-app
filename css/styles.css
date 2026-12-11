@@ -370,6 +370,7 @@ body.modus-mobiel .syncstatus[data-wachtend]:not([data-wachtend="0"])::after {
   content: attr(data-wachtend); font-size: .75rem; font-weight: 700; margin-left: .3rem;
 }
 #logisch .mlijst strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+#logisch .mlijst small { white-space: normal; }
 
 /* Datum- en tijdvelden net zo hoog en uitgelijnd als de andere velden (vooral iOS Safari) */
 input[type="date"], input[type="time"] {
@@ -2377,9 +2378,6 @@ body.kiesmodus .mfilterchips, body.kiesmodus .mtedoenseg, body.kiesmodus .ff-fil
 .rp-logo { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
 .rp-logo img { max-height: 48px; max-width: 200px; border: 1px solid var(--rand, #d5dbe1); border-radius: 6px; padding: 4px; background: #fff; }
 @media (max-width: 600px) { .rp-blok { grid-template-columns: auto minmax(0, 1fr); } .rp-knoppen { grid-column: 2; } }
-.geschlijst li.metpdf { display: flex; align-items: center; gap: .4rem; }
-.geschlijst li.metpdf > a, .geschlijst li.metpdf > .geschregel { flex: 1; min-width: 0; }
-.geschpdf { flex: none; }
 
 /* Vragen en bevestigen in de app (vervangt de pop-ups van de browser) */
 .appvraag { max-width: min(30rem, calc(100vw - 2rem)); }
@@ -3166,3 +3164,37 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .bord-soortenpaneel input[type=checkbox] { width: 1.05rem; height: 1.05rem; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--primair); }
 .bord-soortenpaneel label small { color: var(--tekst-zacht); background: var(--achtergrond); border-radius: 99px; padding: 0 .4rem; }
 :root[data-thema="donker"] .bord-soortenpaneel { background: #23262b; border-color: #3a3f46; }
+
+/* Onderblad: werkpakket kiezen (Meerdere objecten selecteren) */
+.mkiesblad .mfkop h2 { font-size: 1.05rem; }
+.mkiesuitleg { margin: .5rem 0 .75rem; color: var(--tekst-zacht); font-size: .85rem; }
+.mkieslijst { margin-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
+.mkieslijst strong, .mkieslijst small { white-space: normal; overflow: visible; }
+.mkieslijst strong { line-height: 1.3; }
+.mkieslijst .mlijstknop:active { background: var(--primair-licht); }
+.mlijstknop > span.mkiespijl { flex: none; display: block; color: var(--tekst-zacht); font-size: 1.4rem; line-height: 1; }
+
+/* Account en synchronisatie: statusblok bovenaan, gegevens, acties onderaan */
+.acc-titel { margin: 0 0 .75rem; }
+.acc-status { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .5rem .75rem; padding: .75rem .9rem; border: 1px solid var(--rand); border-radius: 12px; background: var(--achtergrond); }
+.acc-stip { width: .75rem; height: .75rem; border-radius: 50%; background: var(--tekst-zacht); }
+.acc-status[data-fase=ok] .acc-stip { background: var(--ok); }
+.acc-status[data-fase=bezig] .acc-stip { background: var(--primair); animation: acc-puls 1s ease-in-out infinite alternate; }
+.acc-status[data-fase=fout] .acc-stip, .acc-status[data-fase=uitgelogd] .acc-stip { background: var(--gevaar); }
+.acc-status[data-fase=offline] .acc-stip { background: var(--let, #b45309); }
+@keyframes acc-puls { to { opacity: .35; } }
+.acc-statustekst { min-width: 0; display: grid; gap: .1rem; }
+.acc-statustekst small { color: var(--tekst-zacht); font-size: .82rem; }
+.acc-melding { white-space: normal; display: block; border-radius: 10px; padding: .6rem .8rem; line-height: 1.4; margin: .6rem 0 0; }
+.acc-gegevens { margin: .9rem 0 0; }
+.acc-gegevens dd { overflow-wrap: anywhere; }
+.acc-acties { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--rand); }
+.acc-uit { color: var(--gevaar); }
+.syncprojecten .acc-melding { margin: .5rem 0; }
+@media (max-width: 600px) {
+  .acc-status { grid-template-columns: auto 1fr; }
+  .acc-status #nu { grid-column: 1 / -1; width: 100%; justify-content: center; }
+  .acc-acties .knop { flex: 1; justify-content: center; }
+  .syncprojecten .segment { display: flex; }
+  .syncprojecten .segment label { flex: 1; }
+}

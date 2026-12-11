@@ -3532,6 +3532,28 @@ function wpNaam(p) {
   return c && tekst.startsWith(c) && tekst !== c ? `<span class="wpcode">${esc(c)}</span> ${esc(tekst.slice(c.length).trim())}` : esc(tekst);
 }
 
+/**
+ * Onderblad (telefoon) om één werkpakket te kiezen, bijv. voordat je meerdere objecten selecteert.
+ * keuzes: [{ html (titel, al ge-escaped), sub (tekst), icoon }]. Roept opKies(index) aan.
+ */
+function kiesWerkpakketBlad({ titel = 'Welk werkpakket?', uitleg = '', keuzes, opKies }) {
+  const d = document.createElement('dialog');
+  d.className = 'dialoog mfilterblad mkiesblad';
+  d.innerHTML = `<div class="mfkop"><h2>${esc(titel)}</h2><button type="button" class="knop" data-weg aria-label="Sluiten">${I.kruis}</button></div>
+    <div class="mfinhoud">${uitleg ? `<p class="mkiesuitleg">${esc(uitleg)}</p>` : ''}
+      <ul class="mlijst mkieslijst">${keuzes.map((k, n) => `<li><button type="button" class="mlijstknop" data-k="${n}"><span class="micoon klein">${k.icoon ?? I.werk}</span>
+        <span><strong>${k.html}</strong>${k.sub ? `<small>${esc(k.sub)}</small>` : ''}</span><span class="mkiespijl" aria-hidden="true">›</span></button></li>`).join('')}</ul></div>`;
+  document.body.append(d);
+  d.showModal();
+  const sluit = () => { d.close(); d.remove(); };
+  d.addEventListener('cancel', (e) => { e.preventDefault(); sluit(); });
+  d.addEventListener('click', (e) => {
+    if (e.target === d || e.target.closest('[data-weg]')) { sluit(); return; }
+    const b = e.target.closest('[data-k]');
+    if (b) { sluit(); opKies(Number(b.dataset.k)); }
+  });
+}
+
 function objectNaam(object) {
   return object ? `${esc(object.code)} – ${esc(object.naam)}` : '<em>Verwijderd object</em>';
 }
@@ -9138,18 +9160,14 @@ async function mobielKaart() {
     if (!keuzes.length) { melding('Er zijn geen werkzaamheden te doen in deze kaart.'); return; }
     if (keuzes.length === 1) { startKiezen(keuzes[0]); return; }
     // Eerst het werkpakket (de ronde) kiezen: je selecteert altijd binnen één werkpakket.
-    const d = document.createElement('dialog');
-    d.className = 'dialoog mfilterblad';
-    d.innerHTML = `<h2>Welk werkpakket?</h2><p><small>Je selecteert meerdere objecten binnen één werkpakket. Inspecties en schouw staan hier niet bij.</small></p>
-      <ul class="mlijst">${keuzes.map((x, n) => `<li><button type="button" class="mlijstknop" data-k="${n}"><span class="micoon klein">${I.werk}</span>
-        <span><strong>${wpNaam(x.pakket)}</strong><small>${(x.pakket.objecten ?? []).filter((oid) => isTeDoen(rondeStatusVan(x.voortgang, oid))).length} objecten te doen${periodeTekst(x.pakket) ? ` · ${periodeTekst(x.pakket)}` : ''}</small></span></button></li>`).join('')}</ul>
-      <div class="formvoet"><button type="button" class="knop" data-weg>Annuleren</button></div>`;
-    document.body.append(d);
-    d.showModal();
-    const sluit = () => { d.close(); d.remove(); };
-    d.querySelector('[data-weg]').onclick = sluit;
-    d.addEventListener('cancel', (e) => { e.preventDefault(); sluit(); });
-    d.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { sluit(); startKiezen(keuzes[Number(b.dataset.k)]); } });
+    kiesWerkpakketBlad({
+      uitleg: 'Je selecteert meerdere objecten binnen één werkpakket. Inspecties en schouw staan hier niet bij.',
+      keuzes: keuzes.map((x) => {
+        const n = (x.pakket.objecten ?? []).filter((oid) => isTeDoen(rondeStatusVan(x.voortgang, oid))).length;
+        return { html: wpNaam(x.pakket), sub: `${n} object${n === 1 ? '' : 'en'} te doen${periodeTekst(x.pakket) ? ` · ${periodeTekst(x.pakket)}` : ''}` };
+      }),
+      opKies: (n) => startKiezen(keuzes[n]),
+    });
   });
   // Per werkpakket: kaart filteren, bouwdeelnamen als label en een lijst met de koppeling met de decompositie.
   const labelLaag = L.layerGroup().addTo(kaart.map);
@@ -9811,26 +9829,17 @@ async function mobielVrijgaven(_, q = new URLSearchParams()) {
       // Selecteren gaat binnen één werkpakket: eerst kiezen welk.
       const metObjecten = pakketten.filter((p) => (p.objecten ?? []).length);
       if (!metObjecten.length) { melding('Er zijn geen werkpakketten met objecten.'); return; }
-      const d = document.createElement('dialog');
-      d.className = 'dialoog mfilterblad';
-      d.innerHTML = `<h2>Welk werkpakket?</h2><p><small>Je kiest meerdere objecten binnen één werkpakket.</small></p>
-        <ul class="mlijst">${metObjecten.map((p) => `<li><button type="button" class="mlijstknop" data-p="${esc(p.id)}"><span class="micoon klein">${I.pakket}</span>
-          <span><strong>${wpNaam(p)}</strong><small>${(p.objecten ?? []).length} objecten${p.vrijgaveVereist ? ' · vrijgave vereist' : ''}</small></span></button></li>`).join('')}</ul>
-        <div class="formvoet"><button type="button" class="knop" data-weg>Annuleren</button></div>`;
-      document.body.append(d);
-      d.showModal();
-      const sluit = () => { d.close(); d.remove(); };
-      d.querySelector('[data-weg]').onclick = sluit;
-      d.addEventListener('cancel', (e) => { e.preventDefault(); sluit(); });
-      d.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-p]');
-        if (!b) return;
-        sluit();
-        keuze.pakket = b.dataset.p;
-        app.querySelector('#ff-pakket').value = keuze.pakket;
-        bewaar();
-        kiesNaTekenen = true;
-        teken();
+      kiesWerkpakketBlad({
+        uitleg: 'Je kiest meerdere objecten binnen één werkpakket.',
+        keuzes: metObjecten.map((p) => ({ html: wpNaam(p), icoon: I.pakket,
+          sub: `${(p.objecten ?? []).length} object${(p.objecten ?? []).length === 1 ? '' : 'en'}${p.vrijgaveVereist ? ' · vrijgave vereist' : ''}` })),
+        opKies: (n) => {
+          keuze.pakket = metObjecten[n].id;
+          app.querySelector('#ff-pakket').value = keuze.pakket;
+          bewaar();
+          kiesNaTekenen = true;
+          teken();
+        },
       });
     };
     if (kiesNaTekenen && pakket) { kiesNaTekenen = false; start(); }
@@ -11787,7 +11796,8 @@ async function toonGeschiedenis(el) {
       <span><strong>${esc(x.titel)}</strong><small>${objectNaam(x.object)}${x.pakket ? ` · ${esc(x.pakket)}` : ''}</small>
         <small class="geschstatus">${GESCH_STATUS[x.status] ?? ''} ${x.oordeel ?? ''}${x.slot ? ` <span class="geschslot" title="Ingediend: alleen-lezen">${I.slot}</span>` : ''}</small>
         ${x.status === 'afgekeurd' ? `<small class="reden">${esc(x.r.beoordeling?.opmerking || 'Geen reden opgegeven')}</small>` : ''}</span>`;
-    return `${kop}<li class="${x.pdf ? 'metpdf' : ''}">${x.href ? `<a href="${x.href}">${inhoud}</a>` : `<div class="geschregel">${inhoud}</div>`}${x.pdf ? `<button type="button" class="knop klein geschpdf" data-pdf="${esc(x.pdf)}" data-pdf-id="${esc(x.r.id)}"${kanDelen() ? ' data-pdf-delen' : ''} aria-label="${kanDelen() ? 'PDF delen' : 'PDF downloaden'}" title="${kanDelen() ? 'PDF delen' : 'PDF'}">${I.bestand}</button>` : ''}</li>`;
+    // Geen PDF-knop in de geschiedenis op de telefoon: rapporten maak je op de pc (of via de API).
+    return `${kop}<li>${x.href ? `<a href="${x.href}">${inhoud}</a>` : `<div class="geschregel">${inhoud}</div>`}</li>`;
   }).join('')}</ul>` : `<p class="mleeg">${lijst.length ? 'Niets met deze status.' : 'Je hebt in dit project nog niets vastgelegd.'}</p>`}
       ${gefilterd.length > aantal ? `<button type="button" class="knop" data-meer style="width:100%">Meer tonen (${gefilterd.length - aantal})</button>` : ''}`;
   };
@@ -15874,7 +15884,7 @@ async function toonLogischNu(el) {
       <ul class="mlijst">${gesorteerd.slice(0, 6).map((t) => `
         <li><a href="${taakHref(t, true)}">
           <span class="micoon klein">${t.soort === 'werk' ? I.werk : I.inspectie}</span>
-          <span><strong>${esc(t.titel)}</strong><small>${objectNaam(t.object)}</small></span>
+          <span><strong>${esc(t.pakketNaam || t.titel)}</strong><small>${[t.pakketCode, t.rondeNaam].filter(Boolean).map((x) => `${esc(x)} · `).join('')}${objectNaam(t.object)}</small></span>
           <span class="mmeta">${rangLabel(t.rang)}${t.afstand != null ? `<small>${t.afstand === 0 ? 'hier' : afstandTekst(t.afstand)}</small>` : ''}</span>
         </a></li>`).join('')}</ul>
       ${gesorteerd.length > 6 ? `<p class="mleeg">+ ${gesorteerd.length - 6} andere taken verder weg of minder urgent.</p>` : ''}`;
@@ -21704,6 +21714,15 @@ function syncIndicator(st) {
 
 let stopAccountStatus = () => {};
 
+/** Tijdstip van de laatste synchronisatie, kort: "vandaag 17:48", "gisteren 09:10" of "3-12-2026 09:10". */
+function syncTijd(t) {
+  const d = new Date(t);
+  const uur = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  const dag = (x) => x.toLocaleDateString('nl-NL');
+  const gister = new Date(); gister.setDate(gister.getDate() - 1);
+  return dag(d) === dag(new Date()) ? `vandaag ${uur}` : dag(d) === dag(gister) ? `gisteren ${uur}` : `${dag(d)} ${uur}`;
+}
+
 function toonAccount(el) {
   stopAccountStatus();
   const s = sync.sessie();
@@ -21780,20 +21799,22 @@ function toonAccount(el) {
   }
 
   el.innerHTML = `
-    <div class="paginakop" style="margin-bottom:.5rem"><h2 style="margin:0">Account en synchronisatie</h2>
-      <div class="knoppen"><button class="knop primair" id="nu">Nu synchroniseren</button><button class="knop" id="diag" type="button">Verbinding testen</button><button class="knop" id="uit">Uitloggen</button></div></div>
-    <dl class="gegevens">
-      <dt>Ingelogd als</dt><dd>${esc(s.gebruiker?.email ?? '–')}</dd>
-      <dt>Rol</dt><dd id="st-rol">–</dd>
-      <dt>Status</dt><dd id="st-fase"></dd>
-      <dt>Te versturen</dt><dd id="st-wachtend"></dd>
-      <dt>Laatste synchronisatie</dt><dd id="st-tijd"></dd>
-    </dl>
-    <p id="st-fout" class="label-status verlopen" hidden style="white-space:normal;margin-top:.75rem;border-radius:10px;padding:.6rem .8rem;display:block;line-height:1.4"></p>
+    <h2 class="acc-titel">Account en synchronisatie</h2>
+    <div class="acc-status" id="st-kaart" data-fase="">
+      <span class="acc-stip" aria-hidden="true"></span>
+      <div class="acc-statustekst"><strong id="st-fase"></strong><small><span id="st-tijd"></span> · <span id="st-wachtend"></span></small></div>
+      <button class="knop primair" id="nu" type="button">${I.vernieuw} Nu synchroniseren</button>
+    </div>
+    <p id="st-fout" class="label-status verlopen acc-melding" hidden></p>
     <div id="st-geweigerd" class="knoppen" hidden style="margin-top:.5rem"><button class="knop" id="st-verwerp" type="button">${I.vernieuw} Geweigerde wijzigingen terugdraaien</button>
       <small>Zet de versie van de server terug. Nieuw werk dat nog niet op de server staat, blijft bewaard.</small></div>
-    <p id="st-team" class="label-status binnenkort" hidden style="white-space:normal;margin-top:.75rem"></p>
+    <p id="st-team" class="label-status binnenkort acc-melding" hidden></p>
+    <dl class="gegevens acc-gegevens">
+      <dt>Ingelogd als</dt><dd>${esc(s.gebruiker?.email ?? '–')}</dd>
+      <dt>Rol</dt><dd id="st-rol">–</dd>
+    </dl>
     <div id="st-projecten"></div>
+    <div class="acc-acties"><button class="knop" id="diag" type="button">Verbinding testen</button><button class="knop acc-uit" id="uit" type="button">${I.uitloggen} Uitloggen</button></div>
     <div id="st-diag" hidden></div>`;
   tekenSyncProjecten(el.querySelector('#st-projecten'));
   el.querySelector('#nu').onclick = () => sync.synchroniseer({ handmatig: true });
@@ -21844,9 +21865,10 @@ function toonAccount(el) {
   stopAccountStatus = sync.opStatus((st) => {
     if (!el.isConnected) { stopAccountStatus(); return; }
     if (st.fase === 'uitgelogd' && !sync.sessie()) { toonAccount(el); return; }
+    el.querySelector('#st-kaart').dataset.fase = st.fase;
     el.querySelector('#st-fase').textContent = `${FASE_TEKST[st.fase] ?? st.fase}${st.fase === 'bezig' && st.voortgang ? ` – ${st.voortgang}` : ''}${st.fotosOphalen ? ` · ${st.fotosOphalen}` : ''}`;
-    el.querySelector('#st-wachtend').textContent = String(st.wachtend);
-    el.querySelector('#st-tijd').textContent = st.laatsteSync ? new Date(st.laatsteSync).toLocaleString('nl-NL') : '–';
+    el.querySelector('#st-wachtend').textContent = st.wachtend ? `${st.wachtend} te versturen` : 'niets te versturen';
+    el.querySelector('#st-tijd').textContent = st.laatsteSync ? `Laatst ${syncTijd(st.laatsteSync)}` : 'Nog niet gesynchroniseerd';
     const f = el.querySelector('#st-fout');
     f.textContent = st.fout;
     f.hidden = !st.fout;
@@ -21887,9 +21909,9 @@ async function tekenSyncProjecten(vak) {
   const aan = projecten.filter((p) => syncReden(p, k));
   vak.innerHTML = `<details class="syncprojecten" ${k.nieuw || syncProjectenOpen ? 'open' : ''}><summary><strong>Projecten op dit apparaat</strong>
       <small>${k.modus === 'alle' ? `Alle projecten (${projecten.length})` : `${aan.length} van ${projecten.length} project${projecten.length === 1 ? '' : 'en'}`}</small></summary>
-    ${k.nieuw ? '<p class="label-status binnenkort" style="white-space:normal;display:block;border-radius:10px;padding:.6rem .8rem;line-height:1.4;margin:.5rem 0">Nieuw: dit apparaat haalt alleen je eigen projecten op (waar je lid van bent, die je zelf hebt aangemaakt of hier opent). Dat is sneller en ontlast de server. Een ander project open je gewoon via de projectkeuze; het komt dan vanzelf op dit apparaat.</p>' : ''}
-    ${magBeheren() ? `<div class="veld" style="margin:.5rem 0">${segment('syncModus', k.modus, [['eigen', 'Mijn projecten (aanbevolen)'], ['alle', 'Alle projecten']])}
-      <small>Alle projecten: handig op de pc voor overzichten over alle projecten heen; trager en zwaarder voor de server.</small></div>` : ''}
+    ${k.nieuw ? '<p class="label-status binnenkort acc-melding">Nieuw: dit apparaat haalt alleen je eigen projecten op (waar je lid van bent, die je zelf hebt aangemaakt of hier opent). Dat is sneller en ontlast de server. Een ander project open je gewoon via de projectkeuze; het komt dan vanzelf op dit apparaat.</p>' : ''}
+    ${magBeheren() ? `<div class="veld" style="margin:.5rem 0">${segment('syncModus', k.modus, [['eigen', 'Mijn projecten'], ['alle', 'Alle projecten']])}
+      <small>Mijn projecten is aanbevolen. Alle projecten: handig op de pc voor overzichten over alle projecten heen; trager en zwaarder voor de server.</small></div>` : ''}
     ${k.modus === 'alle' ? '' : `<ul class="syncprojectlijst">${projecten.map((p) => {
     const r = syncReden(p, k);
     return `<li><label class="vink"><input type="checkbox" data-syncproject="${esc(p.id)}" ${r ? 'checked' : ''}>

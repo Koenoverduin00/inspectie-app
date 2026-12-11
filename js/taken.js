@@ -89,6 +89,9 @@ export function takenLijst({ objecten, inspecties, taken, planning, vandaag, ik 
       lijst.push({
         id: `pakket:${pakket.id}:${pakket.rondeId ?? ''}:${id}`, bron: 'pakket', soort: pakket.soort === 'inspectie' ? 'inspectie' : 'werk',
         titel: pakket.naam, omschrijving: pakket.werksoort || pakket.inspectiesoort || '', object,
+        // Voor de weergave: het werkpakket (code + naam) als titel, de ronde apart.
+        pakketCode: pakket.code ?? '', pakketNaam: pakket.pakketNaam ?? pakket.naam ?? '',
+        rondeNaam: pakket.rondeNaam && pakket.naam !== (pakket.pakketNaam ?? pakket.naam) ? pakket.rondeNaam : '',
         rang: telaat ? 2 : 3, deadline: pakket.eind ?? '', telaat, pakketId: pakket.id, rondeId: pakket.rondeId ?? '',
       });
     }
