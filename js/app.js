@@ -45,6 +45,7 @@ import * as GR from './groepering.js';
 import * as OT from './objecttabel.js';
 import * as SC from './scope.js';
 import * as RP from './rapport.js';
+import * as TR from './taakrapport.js';
 import * as FT from './feitjes.js';
 import * as FN from './functies.js';
 import * as WS from './werksoorten.js';
@@ -5265,6 +5266,41 @@ function pdfObject(o, lagen = []) {
   };
 }
 
+/** Gegevens voor de kaartjes in het Locatie-blok (zelfde opzet als de taak-PDF): het object en de bevindingen met een plek. */
+function kaartBron(o, registraties = []) {
+  const geometrie = o ? objectGeometrie(o) : null;
+  return geometrie ? { object: { ...o, geometrie }, registraties } : null;
+}
+
+/**
+ * Kaartjes van PDOK voor het Locatie-blok, net als in de taak-PDF van de API: een luchtfoto ingezoomd op het object
+ * (met de bevindingen) en de grijze BRT-kaart van de omgeving. Binnen 6 s, anders zonder kaart (dan coördinaten).
+ */
+async function pdfKaarten(g) {
+  const uit = new Map();
+  if (!g || !navigator.onLine) return uit;
+  const signaal = AbortSignal.timeout(6000);
+  const beeld = async (url) => {
+    const r = await fetch(url, { signal: signaal, mode: 'cors' });
+    if (!r.ok) throw new Error(`${r.status}`);
+    return createImageBitmap(await r.blob());
+  };
+  await Promise.all(TR.kaartVerzoeken(g).map(async (v) => {
+    try {
+      const c = document.createElement('canvas');
+      c.width = TR.KAART.breedte;
+      c.height = TR.KAART.hoogte;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      if (v.tegels) for (const [t, b] of await Promise.all(v.tegels.map(async (t) => [t, await beeld(t.url)]))) ctx.drawImage(b, t.x, t.y);
+      else ctx.drawImage(await beeld(v.url), 0, 0, c.width, c.height);
+      uit.set(v.id, c.toDataURL('image/jpeg', 0.8));
+    } catch (e) { console.warn(`Kaart ${v.id} voor de PDF niet geladen:`, e?.message ?? e); }
+  }));
+  return uit;
+}
+
 function pdfLocatie(o, extra = null) {
   const geo = o ? objectGeometrie(o) : null;
   const c = extra ?? (geo ? gis.middelpunt(geo) : null);
@@ -5404,6 +5440,8 @@ async function rapportGegevens(soort, id) {
         meta: { object: o?.code ?? '', kenmerk: String(w.id).slice(0, 8), onderwerp: `${w.soort || 'Werkzaamheid'} ${o?.code ?? ''} ${w.datum ?? ''}`, trefwoorden: [project.naam, o?.code, w.soort, w.datum, pakketTekst(w)] },
       },
       naam: { project: project.code || project.naam, object: o?.code ?? '', soort: 'Werkregistratie', datum: w.datum, id: String(w.id).slice(0, 8), uitvoerder: w.uitvoerder },
+
+      kaart: kaartBron(o),
     };
   }
 
@@ -5442,6 +5480,8 @@ async function rapportGegevens(soort, id) {
         meta: { object: eerste?.code ?? '', kenmerk: String(v.id).slice(0, 8), onderwerp: `Flora- en fauna-vrijgave ${v.datum ?? ''}`, trefwoorden: [project.naam, v.werkzaamheid, besluit?.label, v.datum] },
       },
       naam: { project: project.code || project.naam, object: eerste?.code ?? '', soort: 'Vrijgave', datum: v.datum, id: String(v.id).slice(0, 8), uitvoerder: v.deskundige },
+
+      kaart: kaartBron(eerste),
     };
   }
 
@@ -5468,6 +5508,8 @@ async function rapportGegevens(soort, id) {
         voetnoot: i.bvc ? `Uitgevoerd volgens het Boomveiligheidsprotocol Rijkswaterstaat (2017); gegevens conform SUF-BVC. Werkwijze: ${i.bvc.methode || '–'}.${i.bvc.kwalificatie ? ` Controleur: ${i.bvc.kwalificatie}${i.bvc.certificaat ? `, certificaat ${i.bvc.certificaat}` : ''}.` : ''}` : '',
         meta: meta(titel) },
       naam: naam(i.bvc ? 'BVC' : 'Waterkering'),
+
+      kaart: kaartBron(o),
     };
   }
 
@@ -5511,6 +5553,7 @@ async function rapportGegevens(soort, id) {
       meta: meta('Inspectierapport'),
     },
     naam: naam('Inspectierapport'),
+    kaart: kaartBron(o, [{ id: i.id, bron: 'inspectie', gebreken }]),
   };
 }
 
@@ -5520,12 +5563,18 @@ const rapportSoortVan = (i) => (i?.bvc ? 'bvc' : i?.stowa ? 'stowa' : 'inspectie
 async function exporteerRapport(soort, id, { delen = false } = {}) {
   melding('PDF wordt gemaakt…');
   try {
-    const [pdfMake, project, { d, naam }] = await Promise.all([laadPdfMake(), actiefProject(), rapportGegevens(soort, id)]);
+    const [pdfMake, project, { d, naam, kaart }] = await Promise.all([laadPdfMake(), actiefProject(), rapportGegevens(soort, id)]);
     const sj = RP.sjabloon(project.rapporten, soort);
+    // Locatie als kaartjes (luchtfoto + omgeving) in plaats van coördinaten; lukt het laden niet, dan blijven de coördinaten.
+    const metLocatie = d.locatie && sj.blokken.some((b) => b.id === 'locatie' && b.aan);
+    const kaarten = metLocatie ? await pdfKaarten(kaart) : new Map();
+    // Geen kaart te laden (offline, PDOK traag): een korte melding en de link, geen coördinaten.
+    const kaartLocatie = metLocatie && kaart ? TR.locatieBlok(kaart, kaarten) : null;
     // De titel uit de rapportinstellingen geldt ook voor de bestandsnaam, de metadata en het gegevensbestand.
     d.titel = sj.titel;
     naam.soort = sj.titel;
-    const def = RP.documentDefinitie(d, sj, { vandaag: vandaag(), datumNL });
+    const def = RP.documentDefinitie(kaartLocatie ? { ...d, locatie: kaartLocatie } : d, sj, { vandaag: vandaag(), datumNL });
+    if (kaartLocatie) for (const [k, data] of kaarten) def.images = { ...def.images, [`kaart-${k}`]: data };
     const blob = await new Promise((ok) => pdfMake.createPdf(def).getBlob(ok));
     const bestand = RP.bestandsnaam(sj.algemeen.bestandsnaam, naam);
     const bestanden = [new File([blob], bestand, { type: 'application/pdf' })];

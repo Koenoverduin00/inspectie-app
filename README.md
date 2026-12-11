@@ -788,6 +788,12 @@ werkt ook zonder verbinding zodra de module één keer is geladen. Logica in `js
   - bij BVC, waterkering en vrijgave: alle gegevens van het formulier;
   - eigen formuliervelden;
   - foto's (vóór en ná apart);
+  - **Locatie** als twee kaartjes, net als in de taak-PDF van de API: links een luchtfoto (PDOK) ingezoomd op het object,
+    met de vorm in geel en bevindingen met een plek als genummerde rode stippen (nummer = # in de bevindingentabel);
+    rechts de grijze BRT-kaart van de omgeving (ca. 2 km). Geen coördinaten. De app haalt de kaartjes op bij het maken
+    van de PDF (max. 6 s); offline of bij een trage PDOK staat er "De kaart kon nu niet worden geladen" met de link.
+    Dit blok staat standaard aan; projecten die hun rapportinstellingen al hadden opgeslagen, zetten het aan bij
+    Instellingen → Rapporten;
   - beoordeling en handtekeningvakken. Een digitale handtekening uit het formulier komt er vanzelf in.
 - **Voor de systemen van de opdrachtgever:**
   - **Vaste bestandsnaam:** het patroon is instelbaar, met {project}, {object}, {soort}, {datum}, {uitvoerder}

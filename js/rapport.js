@@ -22,7 +22,7 @@ export const BLOKKEN = {
   inhoud: { titel: 'Gegevens', uitleg: 'Alle gegevens van het formulier (boom, waterkering, besluit en waarnemingen).', soorten: ['bvc', 'stowa', 'vrijgave'] },
   velden: { titel: 'Extra gegevens', uitleg: 'Eigen formuliervelden van het project.', soorten: ['werk', 'inspectie', 'bvc', 'stowa', 'vrijgave'] },
   fotos: { titel: "Foto's", uitleg: "Foto's (vóór en ná apart), met onderschrift.", soorten: ['werk', 'inspectie', 'bvc', 'stowa', 'vrijgave'], opties: { grootte: 'middel', onderschrift: true } },
-  locatie: { titel: 'Locatie', uitleg: 'Coördinaten (WGS84 en RD) en een link naar de kaart.', soorten: ['werk', 'inspectie', 'bvc', 'stowa', 'vrijgave'] },
+  locatie: { titel: 'Locatie', uitleg: 'Luchtfoto van het object met de bevindingen en een kaart van de omgeving (PDOK), met een link naar de kaart.', soorten: ['werk', 'inspectie', 'bvc', 'stowa', 'vrijgave'] },
   beoordeling: { titel: 'Beoordeling', uitleg: 'Goedkeuring of afkeuring van de registratie.', soorten: ['werk', 'inspectie', 'bvc', 'stowa'] },
   handtekening: { titel: 'Ondertekening', uitleg: 'Handtekeningvakken (met de digitale handtekening als die er is).', soorten: ['werk', 'inspectie', 'bvc', 'stowa', 'vrijgave'], opties: { vakken: 'Uitvoerder, Opdrachtgever' } },
   systeem: { titel: 'Gegevens voor systemen', uitleg: 'Unieke kenmerken (registratie-id, object-id, codes, tijdstippen) om het rapport in andere systemen te koppelen.', soorten: ['werk', 'inspectie', 'bvc', 'stowa', 'vrijgave'] },
@@ -37,7 +37,8 @@ const STANDAARD_VOLGORDE = {
   stowa: ['samenvatting', 'object', 'registratie', 'inhoud', 'velden', 'fotos', 'locatie', 'beoordeling', 'handtekening', 'systeem'],
   vrijgave: ['samenvatting', 'registratie', 'inhoud', 'velden', 'fotos', 'locatie', 'handtekening', 'systeem'],
 };
-const STANDAARD_UIT = new Set(['systeem', 'locatie']);
+// Locatie staat aan: de app laat er kaartjes in zien (luchtfoto + omgeving), geen coördinaten.
+const STANDAARD_UIT = new Set(['systeem']);
 
 export const ALGEMEEN_STANDAARD = {
   organisatie: '', logo: '', kleur: '#0b4f6c', voettekst: '', paginanummers: true, rapportdatum: true,

@@ -13,11 +13,12 @@ const d = {
 };
 const tekstIn = (x) => JSON.stringify(x);
 
-test('standaardsjabloon: systeem en locatie standaard uit', () => {
+test('standaardsjabloon: systeem standaard uit, locatie (kaartjes) aan', () => {
   const s = R.standaardSoort('werk');
   assert.equal(s.titel, 'Werkregistratie');
   assert.ok(s.blokken.find((b) => b.id === 'fotos').aan);
   assert.ok(!s.blokken.find((b) => b.id === 'systeem').aan);
+  assert.ok(s.blokken.find((b) => b.id === 'locatie').aan);
   assert.ok(!s.blokken.some((b) => b.id === 'bevindingen'));
   assert.ok(R.standaardSoort('inspectie').blokken.some((b) => b.id === 'bevindingen'));
 });

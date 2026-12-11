@@ -190,8 +190,9 @@ export function kaartVerzoeken(g) {
   ];
 }
 
-/** Locatieblok voor rapport.js: de kaartjes (vormen als fracties 0–1 van het beeld) en de omschrijving, geen coördinaten. */
-function locatieBlok(g, kaarten, registratie = null) {
+/** Locatieblok voor rapport.js: de kaartjes (vormen als fracties 0–1 van het beeld) en de omschrijving, geen coördinaten.
+ * Ook gebruikt door de PDF-export in de app (g = { object, registraties }). */
+export function locatieBlok(g, kaarten, registratie = null) {
   const o = g.object;
   const gebied = kaartGebied(g);
   let c = null;
