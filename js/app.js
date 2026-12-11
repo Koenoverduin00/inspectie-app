@@ -9994,11 +9994,13 @@ async function objectKiezer(doel) {
 async function mobielAccount() {
   app.innerHTML = `
     <div class="mkop"><a href="#/" class="mterug" aria-label="Terug">←</a><div><small>Instellingen</small><h1>Account</h1></div></div>
-    <section class="kaart" id="account"></section>
+    <section class="kaart" id="account" data-zonder-gegevens></section>
     ${sync.sessie() && sync.profiel()?.naam ? `<section class="kaart" id="naam">
       <h2 style="margin-top:0">${I.gebruiker} Je gegevens</h2>
-      <dl class="gegevens"><dt>Naam</dt><dd>${esc(sync.profiel().naam)}</dd><dt>Organisatie</dt><dd>${esc(sync.profiel().organisatie || '–')}</dd><dt>E-mail</dt><dd>${esc(ikEmail())}</dd></dl>
+      <dl class="gegevens"><dt>Naam</dt><dd>${esc(sync.profiel().naam)}</dd><dt>Organisatie</dt><dd>${esc(sync.profiel().organisatie || '–')}</dd><dt>E-mail</dt><dd>${esc(ikEmail())}</dd><dt>Rol</dt><dd id="st-rol">–</dd></dl>
       <p><small class="zacht">${I.slot} Vastgelegd bij je eerste inlog${sync.profiel().vastOp ? ` (${datumNL(sync.profiel().vastOp.slice(0, 10))})` : ''}. Klopt er iets niet? Vraag de beheerder het aan te passen.</small></p></section>` : `<form class="kaart" id="naam">
+      ${sync.sessie() ? `<h2 style="margin-top:0">${I.gebruiker} Je gegevens</h2>
+      <dl class="gegevens" style="margin-bottom:.75rem"><dt>E-mail</dt><dd>${esc(ikEmail())}</dd><dt>Rol</dt><dd id="st-rol">–</dd></dl>` : ''}
       <div class="veld"><label for="f-naam">Je naam (inspecteur / uitvoerder)</label>
         <input id="f-naam" name="naam" value="${esc(instelling.lees('inspecteur'))}" autocomplete="name"></div>
       <div class="formvoet"><button class="knop primair" type="submit">Opslaan</button></div>
@@ -21858,10 +21860,10 @@ function toonAccount(el) {
     <div id="st-geweigerd" class="knoppen" hidden style="margin-top:.5rem"><button class="knop" id="st-verwerp" type="button">${I.vernieuw} Geweigerde wijzigingen terugdraaien</button>
       <small>Zet de versie van de server terug. Nieuw werk dat nog niet op de server staat, blijft bewaard.</small></div>
     <p id="st-team" class="label-status binnenkort acc-melding" hidden></p>
-    <dl class="gegevens acc-gegevens">
+    ${'zonderGegevens' in el.dataset ? '' : `<dl class="gegevens acc-gegevens">
       <dt>Ingelogd als</dt><dd>${esc(s.gebruiker?.email ?? '–')}</dd>
       <dt>Rol</dt><dd id="st-rol">–</dd>
-    </dl>
+    </dl>`}
     <div id="st-projecten"></div>
     <div class="acc-acties"><button class="knop" id="diag" type="button">Verbinding testen</button><button class="knop acc-uit" id="uit" type="button">${I.uitloggen} Uitloggen</button></div>
     <div id="st-diag" hidden></div>`;
@@ -21935,13 +21937,14 @@ function toonAccount(el) {
   if (navigator.onLine) {
     sync.haalRolOp().then((rol) => {
       const t = el.querySelector('#st-team');
-      const r = el.querySelector('#st-rol');
+      // Op de Ik-pagina (telefoon) staat de rol bij Je gegevens, buiten dit blok.
+      const r = el.querySelector('#st-rol') ?? document.getElementById('st-rol');
       if (r) r.textContent = { beheerder: 'Beheerder (alle projecten)', lid: 'Projectlid', geen: 'Nog geen toegang' }[rol] ?? rol;
       if (!t || rol !== 'geen') return;
       t.textContent = `Je account heeft nog geen toegang. Vraag de beheerder om ${s.gebruiker?.email ?? 'je e-mailadres'} toe te voegen aan een project.`;
       t.hidden = false;
     }).catch((fout) => {
-      const r = el.querySelector('#st-rol');
+      const r = el.querySelector('#st-rol') ?? document.getElementById('st-rol');
       if (r) r.textContent = `Kon niet worden opgehaald (${fout.message})`;
     });
   }

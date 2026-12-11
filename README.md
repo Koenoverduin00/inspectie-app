@@ -1439,8 +1439,9 @@ Er staat geen PDF-knop in de geschiedenis.
 
 **Account en synchronisatie** (bovenaan de Ik-pagina, ook bij Instellingen op de pc): een statusblok met een gekleurde stip
 (groen = gesynchroniseerd, blauw = bezig, oranje = offline, rood = fout), het tijdstip van de laatste synchronisatie
-("vandaag 17:48") en hoeveel er nog te versturen is, met daaronder de grote knop **Nu synchroniseren**. Dan wie er is
-ingelogd en de rol, de inklapbare lijst *Projecten op dit apparaat*, en onderaan **Verbinding testen** en **Uitloggen**.
+("vandaag 17:48") en hoeveel er nog te versturen is, met daaronder de grote knop **Nu synchroniseren**. Dan de
+inklapbare lijst *Projecten op dit apparaat*, en onderaan **Verbinding testen** en **Uitloggen**. Op de telefoon staan je
+e-mailadres en je rol bij **Je gegevens** (naam, organisatie, e-mail, rol); op de pc staan ze in het accountblok zelf.
 
 De knop **Mijn locatie** op de kaart verschijnt alleen als er een ronde voor je loopt.
 
