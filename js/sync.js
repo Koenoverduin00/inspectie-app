@@ -942,6 +942,9 @@ export function synchroniseer(opties = {}) {
     nogmaals = true;
     return bezig;
   }
+  // Een al geplande synchronisatie (na een wijziging) is hiermee gedekt: deze verstuurt ook die wijziging.
+  // Wijzigingen tijdens deze synchronisatie plannen gewoon een nieuwe.
+  clearTimeout(timer);
   bezig = (async () => {
     await werkWachtendBij();
     const rust = bepaalRustFase();
@@ -963,7 +966,11 @@ export function synchroniseer(opties = {}) {
         weigering = fout;
       }
       zetStatus({ voortgang: 'Ophalen van de server…' });
+      // Stand van de server vóór het ophalen (na het versturen, dus inclusief onze eigen wijzigingen). Zo ziet de snelle
+      // controle hierna geen "nieuwe" wijziging en volgt er niet meteen een tweede synchronisatie.
+      const stand = await serverStand();
       const [opgehaald] = await Promise.all([haalOp(), rolOpgehaald]);
+      if (stand) gezien = stand;
       const nu = new Date().toISOString();
       schrijf('laatsteSync', nu);
       // Een nieuwere versie van de server heeft een geweigerde wijziging misschien al vervangen.
@@ -1015,15 +1022,26 @@ let controleBezig = false;
 /** Is de snelle controle beschikbaar (SQL-update 011 uitgevoerd)? */
 export const snelleSync = () => snelleControle;
 
+/** Tijdstip van de laatste wijziging op de server (databasefunctie uit update 011). */
+async function laatsteWijziging() {
+  const res = await api('/rest/v1/rpc/laatste_wijziging', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  });
+  return res.json();
+}
+
+/** Idem, maar zonder fouten: tijdens een synchronisatie is het alleen een hulpje voor de snelle controle. */
+async function serverStand() {
+  if (!snelleControle) return null;
+  try { return await laatsteWijziging(); } catch { return null; }
+}
+
 async function controleer() {
   if (!snelleControle || controleBezig || bezig || document.visibilityState !== 'visible' || Date.now() < pauze.tot) return;
   if (bepaalRustFase() !== 'ok') return;
   controleBezig = true;
   try {
-    const res = await api('/rest/v1/rpc/laatste_wijziging', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
-    });
-    const laatste = await res.json();
+    const laatste = await laatsteWijziging();
     if (laatste && laatste !== gezien) {
       gezien = laatste;
       synchroniseer();

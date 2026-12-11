@@ -2626,6 +2626,10 @@ veld zonder bereik kunt inspecteren. Ben je ingelogd, dan worden wijzigingen aut
   met één klein verzoek of er op de server iets is gewijzigd en haalt alleen dan op. Een wijziging op de pc (bijv. een
   werkpakket) staat dan binnen enkele seconden op de telefoon in plaats van binnen een minuut. Zonder het script blijft
   het bij eens per minuut. Alle tabellen worden tegelijk opgevraagd, zodat ook een volledige synchronisatie sneller is.
+- **Eén synchronisatie, niet twee achter elkaar**: tijdens elke synchronisatie onthoudt de app de stand van de server
+  (na het versturen, dus inclusief de eigen wijzigingen). De snelle controle start daarna alleen weer een synchronisatie
+  als er sindsdien echt iets op de server is gewijzigd. En start het opslaan zelf een synchronisatie, dan vervalt de
+  synchronisatie die voor die wijziging al gepland stond. Getest in `tests/e2e/uitval.e2e.test.mjs` (test 11).
 - Bij gelijktijdige wijzigingen aan hetzelfde object of dezelfde inspectie wint de laatst opgeslagen versie.
 - **Ingelogd blijven**: de inlogsleutel wordt ongeveer elk uur vernieuwd. Dat gebeurt één keer tegelijk, ook met meerdere tabbladen open,
   zodat je niet onverwacht wordt uitgelogd als de app na een tijd weer opent.

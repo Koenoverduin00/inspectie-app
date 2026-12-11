@@ -322,3 +322,27 @@ test('12. Eerste keer inloggen zonder projecten: na het ophalen de juiste meldin
   assert.doesNotMatch(await a.pagina.textContent('#app'), /worden opgehaald/i);
   geenFouten([a]);
 });
+
+test('11. Eén synchronisatie, geen tweede er vlak achteraan (na openen en na versturen); wijziging elders komt wel binnen', { timeout: 120_000 }, async (t) => {
+  const { browser, server, a, pakket } = await omgeving(t);
+  await wachtOpSync(a.pagina, 60_000);
+  // Volledige synchronisaties tellen aan de hand van het ophalen van de projectentabel.
+  let n = 0;
+  a.pagina.on('request', (r) => { if (new URL(r.url()).pathname === '/rest/v1/projecten' && r.method() === 'GET') n += 1; });
+  await a.pagina.reload();
+  await wachtOpSync(a.pagina, 30_000);
+  await a.pagina.waitForTimeout(7_000); // langer dan de snelle controle (5 s)
+  assert.equal(n, 1, `na het openen één synchronisatie (was ${n})`);
+  n = 0;
+  await registreerWerk(a.pagina, { pakket, objectId: pakket.objecten[0], omschrijving: 'Eén keer versturen' });
+  await wachtOpSync(a.pagina, 30_000);
+  await a.pagina.waitForTimeout(7_000);
+  assert.equal(n, 1, `na het versturen één synchronisatie (was ${n})`);
+  // Een wijziging van een ander toestel wordt nog steeds snel opgemerkt.
+  const b = await toestel(browser, server);
+  await wachtOpSync(b.pagina, 60_000);
+  const w = await registreerWerk(b.pagina, { pakket, objectId: pakket.objecten[1] ?? pakket.objecten[0], omschrijving: 'Van toestel B' });
+  await wachtOpSync(b.pagina, 30_000);
+  await wachtTot(async () => (await lokaal(a.pagina, 'werkzaamheden')).some((x) => x.id === w.id), { tijd: 15_000, wat: 'wijziging van B op A' });
+  geenFouten([a, b]);
+});
