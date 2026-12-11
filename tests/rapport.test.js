@@ -84,3 +84,21 @@ test('gegevensJson: zonder foto-data', () => {
   assert.deepEqual(j.fotos, [{ titel: "Foto's vóór", aantal: 1 }]);
   assert.ok(!JSON.stringify(j).includes('base64'));
 });
+
+test('fotoStempel: datum en tijd (Nederlandse tijd) en een link Locatie, geen coördinaten', () => {
+  const s = R.fotoStempel({ op: '2026-11-27T20:35:01Z', lat: 52.1, lng: 4.4, bronTijd: 'upload' });
+  assert.equal(s[0], '27-11-2026 21:35 (upload)');
+  assert.equal(s[2].text, 'Locatie');
+  assert.equal(s[2].link, 'https://www.google.com/maps/search/?api=1&query=52.100000,4.400000');
+  assert.doesNotMatch(JSON.stringify(s).replace(s[2].link, ''), /52\.1|4\.4/);
+  assert.equal(R.fotoStempel({ op: '2026-07-01T10:00:00Z' })[2], 'geen locatie');
+  assert.equal(R.fotoStempel(null), 'Datum en locatie niet vastgelegd');
+});
+
+test('documentDefinitie: stempel ook onder de foto\'s van een bevinding', () => {
+  const stempel = R.fotoStempel({ op: '2026-05-07T08:00:00Z', lat: 52, lng: 5 });
+  const d = { soort: 'inspectie', titel: 'Inspectierapport', details: [{ titel: 'Scheur', velden: [], fotos: [{ data: 'f1', onderschrift: stempel }] }] };
+  const json = JSON.stringify(R.documentDefinitie(d, R.sjabloon(null, 'inspectie')).content);
+  assert.match(json, /07-05-2026 10:00/);
+  assert.match(json, /"text":"Locatie","link"/);
+});

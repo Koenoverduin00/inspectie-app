@@ -5226,7 +5226,8 @@ async function pdfFotos(ids, { max = 1400 } = {}) {
   const uit = [];
   for (const f of fotos) {
     const data = await pdfAfbeelding(f.data, max);
-    if (data) uit.push({ data, onderschrift: platteTekst(fotoOnderschrift(f.info ?? FOTO_INFO.get(f.id), { kort: true })) });
+    // Stempel zoals in de API-export: datum en tijd en een link Locatie (geen coördinaten).
+    if (data) uit.push({ data, onderschrift: RP.fotoStempel(f.info ?? FOTO_INFO.get(f.id)) });
   }
   return uit;
 }
@@ -5277,7 +5278,9 @@ async function pdfSectiesUitHtml(html) {
   for (const img of [...el.querySelectorAll('img')]) {
     const data = await pdfAfbeelding(img.getAttribute('src'));
     const fig = img.closest('figure, .foto');
-    if (data && !img.classList.contains('ht-weergave')) fotos.push({ data, onderschrift: platteTekst(fig?.querySelector('.fotoinfo')?.innerHTML ?? fig?.querySelector('figcaption')?.innerHTML ?? '') });
+    let info = null;
+    try { info = JSON.parse(fig?.querySelector('.fotoinfo')?.dataset.info || 'null'); } catch { /* geen fotogegevens */ }
+    if (data && !img.classList.contains('ht-weergave')) fotos.push({ data, onderschrift: info || fig?.querySelector('.fotoinfo') ? RP.fotoStempel(info) : platteTekst(fig?.querySelector('figcaption')?.innerHTML ?? '') });
     (fig ?? img).remove();
   }
   const secties = [];
@@ -5392,7 +5395,7 @@ async function rapportGegevens(soort, id) {
     const extra = await pdfExtra(v, 'vrijgave');
     const eerste = om.get(v.objectIds?.[0]);
     const wFotos = [];
-    for (const w of v.waarnemingen ?? []) if (w.fotoIds?.length) wFotos.push(...(await pdfFotos(w.fotoIds)).map((f) => ({ ...f, onderschrift: `${w.soort || w.soortgroep}${f.onderschrift ? ` · ${f.onderschrift}` : ''}` })));
+    for (const w of v.waarnemingen ?? []) if (w.fotoIds?.length) wFotos.push(...(await pdfFotos(w.fotoIds)).map((f) => ({ ...f, onderschrift: [`${w.soort || w.soortgroep}  ·  `, ...[f.onderschrift].flat()] })));
     return {
       d: {
         ...basis, titel: 'Flora- en fauna-vrijgave', ondertitel: [v.werkzaamheid, v.activiteit].filter(Boolean).join(' · '), uitvoerder: v.deskundige,
@@ -7205,7 +7208,7 @@ function fotoOnderschrift(info, { kort = false } = {}) {
   if (!info) return '';
   const coord = FI.coordTekst(info);
   const rd = coord ? BV.wgs84NaarRd(Number(info.lng), Number(info.lat)) : null;
-  return `<small class="fotoinfo">${I.kalender} ${esc(FI.tijdTekst(info.op))}${info.bronTijd === 'upload' && !kort ? ' <span class="zacht">(upload)</span>' : ''}
+  return `<small class="fotoinfo" data-info="${esc(JSON.stringify(info))}">${I.kalender} ${esc(FI.tijdTekst(info.op))}${info.bronTijd === 'upload' && !kort ? ' <span class="zacht">(upload)</span>' : ''}
     ${coord ? `<br>${I.locatie} ${esc(coord)}${kort ? '' : `<br><span class="zacht">RD ${Math.round(rd[0])}, ${Math.round(rd[1])}${info.bronLocatie === 'toestel' ? ` · GPS toestel${info.nauwkeurigheid ? ` ±${info.nauwkeurigheid} m` : ''}` : ' · GPS foto'}</span>`}` : `<br><span class="zacht">geen locatie</span>`}</small>`;
 }
 // Vlak vóór het opslaan: foto's krijgen hun info; registraties krijgen fotoInfo voor al hun foto's.

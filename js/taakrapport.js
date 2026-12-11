@@ -397,18 +397,8 @@ export function taakBestandsnaam(g, vandaag = '') {
   });
 }
 
-const FOTO_TIJD = new Intl.DateTimeFormat('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
-/** Onderschrift onder een foto: "27-11-2026 21:35 · Locatie" (link naar de kaart), of dat het niet is vastgelegd. */
-export function fotoOnderschrift(info, kleur = '#0b4f6c') {
-  const d = info?.op ? new Date(info.op) : null;
-  const tijd = d && !Number.isNaN(d.getTime()) ? `${FOTO_TIJD.format(d).replace(',', '')}${info.bronTijd === 'upload' ? ' (upload)' : ''}` : '';
-  const heeftPlek = Number.isFinite(Number(info?.lat)) && Number.isFinite(Number(info?.lng)) && info?.lat != null && info?.lng != null;
-  if (!tijd && !heeftPlek) return 'Datum en locatie niet vastgelegd';
-  return [
-    tijd || 'Datum niet vastgelegd', '  ·  ',
-    heeftPlek ? { text: 'Locatie', link: `https://www.google.com/maps/search/?api=1&query=${Number(info.lat).toFixed(6)},${Number(info.lng).toFixed(6)}`, color: kleur, decoration: 'underline' } : 'geen locatie',
-  ];
-}
+/** Onderschrift onder een foto: dezelfde stempel als in de PDF uit de app (rapport.js). */
+export const fotoOnderschrift = RP.fotoStempel;
 
 // Blokken en velden die al op het taakrapport staan of niet in een rapport uit de API horen.
 const REGISTRATIE_WEG = new Set(['systeem', 'object', 'locatie', 'samenvatting', 'beoordeling']);

@@ -167,6 +167,23 @@ const chip = (label, kleur) => ({
   table: { body: [[{ text: tekst(label), color: contrast(kleur), fillColor: kleur || '#8a96a3', bold: true, fontSize: 8.5, margin: [4, 1, 4, 1] }]] },
   layout: 'noBorders',
 });
+const FOTO_TIJD = new Intl.DateTimeFormat('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+/**
+ * Stempel onder een foto (app-PDF én API-export): "27-11-2026 21:35 · Locatie", met Locatie als link naar de kaart.
+ * Geen coördinaten: die zeggen de lezer niets. Tijd in Nederlandse tijd; "(upload)" als het het moment van uploaden is.
+ * @param info fotoInfo { op, lat, lng, bronTijd } (door de app bij de foto bewaard)
+ */
+export function fotoStempel(info, kleur = ALGEMEEN_STANDAARD.kleur) {
+  const d = info?.op ? new Date(info.op) : null;
+  const tijd = d && !Number.isNaN(d.getTime()) ? `${FOTO_TIJD.format(d).replace(',', '')}${info.bronTijd === 'upload' ? ' (upload)' : ''}` : '';
+  const heeftPlek = info?.lat != null && info?.lng != null && Number.isFinite(Number(info.lat)) && Number.isFinite(Number(info.lng));
+  if (!tijd && !heeftPlek) return 'Datum en locatie niet vastgelegd';
+  return [
+    tijd || 'Datum niet vastgelegd', '  ·  ',
+    heeftPlek ? { text: 'Locatie', link: `https://www.google.com/maps/search/?api=1&query=${Number(info.lat).toFixed(6)},${Number(info.lng).toFixed(6)}`, color: kleur, decoration: 'underline' } : 'geen locatie',
+  ];
+}
+
 const fotoRaster = (items, n, onderschrift) => {
   const breedte = (515 - (n - 1) * 8) / n;
   const rijen = [];
@@ -253,7 +270,7 @@ export function documentDefinitie(d, sj, { vandaag = '', datumNL = (x) => x } = 
               { columns: [{ text: `${n + 1}. ${x.titel}`, bold: true, fontSize: 11, width: '*' }, ...(x.chip ? [{ width: 'auto', ...chip(x.chip.label, x.chip.kleur) }] : [])], margin: [0, 6, 0, 4] },
               sleutelwaarde(x.velden ?? []),
               ...(x.teksten ?? []).map(([k, v]) => ({ stack: [{ text: k, style: 'label', margin: [0, 4, 0, 0] }, { text: tekst(v), style: 'waarde' }] })),
-              ...(x.fotos?.length ? [{ text: '', margin: [0, 4] }, ...fotoRaster(x.fotos, x.fotosPerRij ?? 4, x.fotoOnderschrift === true)] : []),
+              ...(x.fotos?.length ? [{ text: '', margin: [0, 4] }, ...fotoRaster(x.fotos, x.fotosPerRij ?? 4, x.fotoOnderschrift !== false)] : []),
             ],
             margin: [0, 0, 0, 6], unbreakable: (x.fotos?.length ?? 0) <= 4,
           });

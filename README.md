@@ -1004,6 +1004,10 @@ Ze liggen boven de objecten, maar klikken gaat door naar het object eronder. In 
   die, dan geldt het **moment van uploaden** en de **GPS-positie van het toestel** (met nauwkeurigheid). De herkomst staat erbij
   (*GPS foto* / *GPS toestel ±8 m*, *(upload)*). De gegevens worden bij de foto én in de registratie bewaard (veld `fotoInfo`), zodat ze
   op elk apparaat en na synchroniseren beschikbaar zijn.
+- **In de PDF** (rapport uit de app én taakrapport uit de API): onder elke foto, ook bij een bevinding, een stempel
+  *27-11-2026 21:35 · Locatie*: datum en tijd in Nederlandse tijd (*(upload)* als het het uploadmoment is) en *Locatie* als
+  link naar de kaart, zonder coördinaten (`fotoStempel` in `js/rapport.js`, v257). Zonder gegevens: *Datum en locatie niet
+  vastgelegd*. In de app (scherm) blijven de coördinaten staan.
 - **In de export**: *Uitkomsten naar Excel* en *Resultaten ronde* krijgen altijd een blad **Foto's** met per foto: object, registratie,
   onderwerp, datum en tijd, breedte- en lengtegraad, X/Y (RD), herkomst van tijd en locatie. Met *Foto's opnemen* staat de foto er ook in.
 
