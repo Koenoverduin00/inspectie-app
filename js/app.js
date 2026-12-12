@@ -8266,7 +8266,8 @@ async function inspectieDetail(id) {
   app.innerHTML = `
     <div class="paginakop">
       <div><p><a href="${o ? `#/objecten/${esc(o.id)}` : '#/inspecties'}">← ${o ? esc(o.code) : 'Inspecties'}</a></p>
-        <h1>${esc(i.soort)} · ${datumNL(i.datum)}</h1><p>${objectNaam(o)}${o?.type ? ` · ${esc(o.type)}` : ''}</p></div>
+        <h1>${pakket ? wpNaam(pakket) : `${esc(i.soort)} · ${datumNL(i.datum)}`}</h1>
+        <p>${pakket ? `${esc(i.soort)} · ${datumNL(i.datum)} · ` : ''}${objectNaam(o)}${o?.type ? ` · ${esc(o.type)}` : ''}</p></div>
       <div class="knoppen">
         ${pdfKnoppen(rapportSoortVan(i), id)}
         <a class="knop" href="#/inspecties/${esc(id)}/rapport">Rapport</a>
@@ -10138,10 +10139,13 @@ async function werkDetail(id) {
   }
   const o = await db.haal('objecten', w.objectId);
   const gekoppeld = await gekoppeldeMaatregelen(w);
+  // De naam van het werkpakket (bijv. "Klein onderhoud") is de titel; de soort werk staat eronder.
+  const pk = w.werkpakketId ? await db.haal('werkpakketten', w.werkpakketId) : null;
   app.innerHTML = `
     <div class="paginakop">
       <div><p><a href="${o ? `#/objecten/${esc(o.id)}` : '#/werkzaamheden'}">← ${o ? esc(o.code) : 'Werkzaamheden'}</a></p>
-        <h1>${esc(w.soort || 'Werkzaamheid')} · ${datumNL(w.datum)}</h1><p>${objectNaam(o)}</p></div>
+        <h1>${pk ? wpNaam(pk) : `${esc(w.soort || 'Werkzaamheid')} · ${datumNL(w.datum)}`}</h1>
+        <p>${pk ? `${esc(w.soort || 'Werkzaamheid')} · ${datumNL(w.datum)} · ` : ''}${objectNaam(o)}</p></div>
       <div class="knoppen">
         ${pdfKnoppen('werk', id)}
         <a class="knop" href="#/werkzaamheden/${esc(id)}/bewerken">Bewerken</a>
@@ -11738,6 +11742,7 @@ async function inboxPagina(_, q = new URLSearchParams()) {
     const ronde = rondesVan(p).find((x) => x.id === r.rondeId);
     return `${metCode(p)}${ronde && p.rondes?.length ? ` · ${ronde.afroep ? 'A' : 'R'}${ronde.nummer}` : ''}`;
   };
+  const heeftPakket = (r) => g.pakketten.some((x) => x.id === r.werkpakketId);
   const omschrijving = ({ r, soort }) => (soort === 'werk' ? (r.soort || 'Werkzaamheid') : r.bvc ? 'Boomveiligheidscontrole' : r.stowa ? 'Inspectie waterkering' : (r.soort || 'Inspectie'));
   const wie = ({ r, soort }) => (soort === 'werk' ? r.uitvoerder : r.inspecteur) || r.beoordeling?.ingediendDoor || '–';
   /** Element-regel: "Element: EL-01 Leuning" (zonder decompositie op dit apparaat alleen het niveau). */
@@ -11786,11 +11791,11 @@ async function inboxPagina(_, q = new URLSearchParams()) {
       <small class="zacht" id="ib-teller"></small></div>` : '<p><small class="zacht" id="ib-teller"></small></p>'}
     <div class="inboxwerk${gesplitst ? ' gesplitst' : ''}">
       <section class="kaart ib-lijst" style="padding:0"><div class="tabelhouder"><table class="inboxtabel">
-        <thead><tr>${map === 'ingediend' ? '<th style="width:42px"></th>' : ''}<th>Datum</th><th>Registratie</th><th>Object</th><th class="ib-kol-pakket">Werkpakket</th><th class="ib-kol-wie">Uitvoerder</th><th class="ib-kol-status">${map === 'ingediend' ? 'Ingediend' : 'Beoordeling'}</th><th class="ib-kol-acties"></th></tr>
+        <thead><tr>${map === 'ingediend' ? '<th style="width:42px"></th>' : ''}<th>Datum</th><th>Werkpakket</th><th>Object</th><th class="ib-kol-pakket">Soort</th><th class="ib-kol-wie">Uitvoerder</th><th class="ib-kol-status">${map === 'ingediend' ? 'Ingediend' : 'Beoordeling'}</th><th class="ib-kol-acties"></th></tr>
         <tr class="ib-filterrij">${map === 'ingediend' ? '<th></th>' : ''}<th>${kolomTekst('ib-f-datum', 'datum', 'dd-mm-jjjj')}</th>
-          <th>${kolomSelect('ib-f-registratie', 'registratie', registraties, `${optie('=werk', 'Alle werkzaamheden', F.registratie)}${optie('=inspectie', 'Alle inspecties', F.registratie)}`)}</th>
+          <th>${kolomSelect('ib-f-pakket', 'werkpakket', pakketten)}</th>
           <th>${kolomTekst('ib-f-object', 'object', 'Code, naam of element')}</th>
-          <th class="ib-kol-pakket">${kolomSelect('ib-f-pakket', 'werkpakket', pakketten)}</th>
+          <th class="ib-kol-pakket">${kolomSelect('ib-f-registratie', 'soort', registraties, `${optie('=werk', 'Alle werkzaamheden', F.registratie)}${optie('=inspectie', 'Alle inspecties', F.registratie)}`)}</th>
           <th class="ib-kol-wie">${kolomSelect('ib-f-wie', 'uitvoerder', uitvoerders)}</th>
           <th class="ib-kol-status">${kolomTekst('ib-f-status', map === 'ingediend' ? 'ingediend' : 'beoordeling', map === 'ingediend' ? 'Datum' : 'Naam of opmerking')}</th><th class="ib-kol-acties"></th></tr></thead>
         <tbody id="ib-rijen"></tbody></table></div></section>
@@ -11820,10 +11825,10 @@ async function inboxPagina(_, q = new URLSearchParams()) {
       return `<tr data-sleutel="${esc(x.sleutel)}" class="${x.sleutel === open && gesplitst ? 'ib-open' : ''}">
         ${map === 'ingediend' ? `<td><input type="checkbox" data-kies="${esc(x.sleutel)}" ${geselecteerd.has(x.sleutel) ? 'checked' : ''} aria-label="Selecteren"></td>` : ''}
         <td>${datumNL(x.r.datum)}</td>
-        <td><a href="${detailHref(x)}" data-ib-open="${esc(x.sleutel)}">${x.soort === 'werk' ? I.werk : I.inspectie} ${esc(omschrijving(x))}</a>
-          ${x.soort === 'inspectie' ? `<br><small>${inspectieOordeel(x.r)}</small>` : x.r.omschrijving ? `<small class="subregel">${esc(String(x.r.omschrijving).slice(0, 90))}</small>` : ''}</td>
+        <td><a href="${detailHref(x)}" data-ib-open="${esc(x.sleutel)}" class="ib-titel">${x.soort === 'werk' ? I.werk : I.inspectie} ${esc(heeftPakket(x.r) ? pakketNaam(x.r) : omschrijving(x))}</a>
+          <small class="subregel">${heeftPakket(x.r) ? `${esc(omschrijving(x))}${x.soort === 'inspectie' || x.r.omschrijving ? ' · ' : ''}` : ''}${x.soort === 'inspectie' ? inspectieOordeel(x.r) : esc(String(x.r.omschrijving ?? '').slice(0, 90))}</small></td>
         <td>${objectHtml(x)}</td>
-        <td class="ib-kol-pakket">${esc(pakketNaam(x.r))}</td>
+        <td class="ib-kol-pakket">${esc(omschrijving(x))}</td>
         <td class="ib-kol-wie">${esc(wie(x))}</td>
         <td class="ib-kol-status">${map === 'ingediend' ? (b.ingediendOp ? datumNL(b.ingediendOp.slice(0, 10)) : '–') + (b.eerderAfgekeurd ? '<br><small class="zacht">opnieuw ingediend</small>' : '')
     : `${beoordelingLabel(x.r)}${b.door ? `<br><small>${esc(b.door)}</small>` : ''}${b.opmerking ? `<small class="subregel">${esc(b.opmerking)}</small>` : ''}`}</td>

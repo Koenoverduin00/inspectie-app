@@ -198,6 +198,10 @@ Elke registratie van uitgevoerd werk en elke afgeronde inspectie krijgt een beoo
   dan voor alle bouwdelen. Zijn er meerdere elementen tegelijk afgemeld, dan krijgt elk element een eigen regel. Losse
   objecten (ook als je er meerdere tegelijk afmeldt) blijven elk een eigen regel. De registraties onthouden daarvoor
   bij welk element ze horen (`batch.groep`); oudere registraties worden via de decompositie herkend.
+- **Werkpakket voorop**: de vette titel van een regel is de naam van het werkpakket (bijv. *WP-003 Klein onderhoud
+  kunstwerken · R1*); de soort werk of inspectie en de omschrijving staan eronder. Zo ook op de detailpagina van een
+  werkzaamheid of inspectie (en rechts in de gesplitste inbox): titel = werkpakket, daaronder soort · datum · object.
+  Zonder werkpakket (storing, calamiteit) blijft de soort de titel.
 - **Filters per kolom**: onder elke kolomkop een filter (datum, registratie of soort, object/element, werkpakket,
   uitvoerder, ingediend/beoordeling), plus zoeken over alles. De filters blijven staan na goedkeuren; *Filters wissen*
   zet ze terug.

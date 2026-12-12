@@ -3233,3 +3233,4 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 }
 /* Gesplitste inbox: de hele breedte van het scherm gebruiken */
 body.ib-breed main { max-width: 1800px; }
+.ib-titel { font-weight: 600; }
