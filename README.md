@@ -205,7 +205,7 @@ Elke registratie van uitgevoerd werk en elke afgeronde inspectie krijgt een beoo
 - **Filters per kolom**: onder elke kolomkop een filter (datum, registratie of soort, object/element, werkpakket,
   uitvoerder, ingediend/beoordeling), plus zoeken over alles. De filters blijven staan na goedkeuren; *Filters wissen*
   zet ze terug.
-- **Lijst + registratie** (knop rechtsboven): het scherm splitst. Links de lijst, rechts de inhoud van de gekozen
+- **Scherm splitsen** (knop rechtsboven): het scherm splitst. Links de lijst, rechts de inhoud van de gekozen
   registratie met *Goedkeuren*, *Afkeuren* en *Openen* (hele pagina). Na beoordelen gaat het paneel direct door naar
   de volgende regel; met ↑/↓ (of de pijlknoppen) loop je door de lijst. De keuze wordt per apparaat onthouden; op een
   smal scherm staat het paneel onder de lijst. Getest in `tests/e2e/inbox.e2e.test.mjs`.

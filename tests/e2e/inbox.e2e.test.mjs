@@ -39,7 +39,7 @@ test('Inbox: element-regels, kolomfilters en gesplitste weergave met beoordelen 
   assert.deepEqual(await P.$$eval('#ib-rijen tr[data-sleutel]', (t) => t.map((x) => x.dataset.sleutel)), ['werkzaamheden:x6']);
   await P.click('#ib-wis');
   // Gesplitst: rechts de registratie; goedkeuren keurt alle bouwdelen van het element goed en gaat door naar de volgende.
-  await P.click('label:has(input[value=gesplitst])');
+  await P.click('#ib-splits');
   await P.click('tr[data-sleutel="werkzaamheden:x4"] td:nth-child(2)');
   await P.waitForSelector('.ib-detail h1');
   assert.match(await P.textContent('.ib-groepinfo'), /2 bouwdelen/);

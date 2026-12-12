@@ -11776,9 +11776,7 @@ async function inboxPagina(_, q = new URLSearchParams()) {
 
   app.innerHTML = `
     <div class="paginakop"><div><h1>Inbox</h1><p>Uitgevoerde werkzaamheden en inspecties beoordelen. Een registratie is eerst <em>ingediend</em> en wordt na jouw controle <em>goedgekeurd</em>.</p></div>
-      <div class="knoppen"><div class="segment ib-weergave" role="radiogroup" aria-label="Weergave">
-        <label><input type="radio" name="ib-weergave" value="lijst" ${gesplitst ? '' : 'checked'}><span>${I.lijst} Lijst</span></label>
-        <label><input type="radio" name="ib-weergave" value="gesplitst" ${gesplitst ? 'checked' : ''}><span>${I.kolommen} Lijst + registratie</span></label></div></div></div>
+      <div class="knoppen"><button type="button" class="knop ib-splits${gesplitst ? ' actief' : ''}" id="ib-splits" aria-pressed="${gesplitst}" title="Lijst links, registratie rechts">${I.kolommen} Scherm splitsen</button></div></div>
     <nav class="tabbalk inboxmappen" aria-label="Mappen">
       ${[['ingediend', 'Te beoordelen'], ['afgekeurd', 'Afgekeurd'], ['goedgekeurd', 'Goedgekeurd (30 dagen)']].map(([k, l]) => `<a href="#/inbox?map=${k}" class="${k === map ? 'actief' : ''}">${l} <span class="teller">${tel(k)}</span></a>`).join('')}</nav>
     <div class="filters ib-filters">
@@ -11870,8 +11868,7 @@ async function inboxPagina(_, q = new URLSearchParams()) {
         <div class="knoppen">${map !== 'goedgekeurd' ? `<button class="knop primair" type="button" data-goed="${esc(x.sleutel)}">${I.vink} Goedkeuren${x.leden.length > 1 ? ` (${x.leden.length})` : ''}</button>` : ''}
           ${map !== 'afgekeurd' ? `<button class="knop gevaar" type="button" data-af="${esc(x.sleutel)}">${I.kruis} Afkeuren${x.leden.length > 1 ? ` (${x.leden.length})` : ''}</button>` : ''}
           <a class="knop" href="${detailHref(x)}" title="Op de hele pagina openen">${I.extern} Openen</a></div></div>
-      ${x.leden.length > 1 ? `<div class="ib-groepinfo"><strong>${esc(groepTitel(x))}</strong> is in één keer afgemeld: ${x.leden.length} bouwdelen
-        (${esc(codesVan(x).join(', '))}). Hieronder de registratie van ${esc(objectMap.get(x.r.objectId)?.code ?? 'het eerste bouwdeel')}; de andere zijn gelijk. Beoordelen geldt voor alle bouwdelen.</div>` : ''}
+      ${x.leden.length > 1 ? `<div class="ib-groepinfo"><strong>${esc(groepTitel(x))}</strong> · ${x.leden.length} bouwdelen samen afgemeld (${esc(codesVan(x).join(', '))}). Beoordelen geldt voor alle.</div>` : ''}
       <div class="ib-detail"><p class="leeg">Laden…</p></div>`;
     const doel = vak.querySelector('.ib-detail');
     inPaneel(doel, () => (x.soort === 'werk' ? werkDetail(x.r.id) : inspectieDetail(x.r.id)));
@@ -11911,15 +11908,17 @@ async function inboxPagina(_, q = new URLSearchParams()) {
     hoofd.querySelectorAll('.ib-kf').forEach((el) => { el.value = ''; });
     toon();
   });
-  hoofd.querySelectorAll('input[name=ib-weergave]').forEach((r) => r.addEventListener('change', () => {
-    gesplitst = r.value === 'gesplitst';
-    r.blur(); // anders verspringen de pijltjestoetsen de weergave in plaats van de registratie
+  $('#ib-splits').addEventListener('click', (e) => {
+    gesplitst = !gesplitst;
+    e.currentTarget.classList.toggle('actief', gesplitst);
+    e.currentTarget.setAttribute('aria-pressed', String(gesplitst));
+    e.currentTarget.blur(); // pijltjestoetsen gaan dan naar de lijst
     document.body.classList.toggle('ib-breed', gesplitst);
     try { localStorage.setItem(INBOX_SPLIT, gesplitst ? 'ja' : 'nee'); } catch { /* geen opslag */ }
     $('.inboxwerk').classList.toggle('gesplitst', gesplitst);
     $('#ib-paneel').hidden = !gesplitst;
     if (gesplitst) toonPaneel(regelVan(open) ? open : zichtbaar[0]?.sleutel); else { open = ''; zetHash(); toon(); }
-  }));
+  });
   $('#ib-rijen').addEventListener('change', (e) => {
     const k = e.target.dataset.kies;
     if (!k) return;
