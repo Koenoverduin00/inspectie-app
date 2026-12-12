@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-RWwy1ph8c1zo+YWGcNgJz76F9YzNc5+bx1jrqJxrTHg=' 'sha256-iFy8DhPXnLgU1WIkk6PRye03uYr0ULHDFVCEYLriCys=' 'sha256-Et0Fa6ficnlcNrxKOrgfzyhLh67VcQcYEBqudLPo/co='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://service.pdok.nl https://tile.openstreetmap.org https://digigids.stowa.nl https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://service.pdok.nl https://tile.openstreetmap.org https://digigids.stowa.nl https://api.open-meteo.com; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; media-src 'self' blob: data:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b4f6c">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="description" content="BaasOverBuiten – werkzaamheden, inspecties en planning van de buitenruimte.">
+  <title>BaasOverBuiten</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="BaasOverBuiten">
+  <link rel="stylesheet" href="css/styles.css?v=264">
+  <script>try { document.documentElement.dataset.thema = localStorage.getItem('inspectie-app:thema') || 'licht'; } catch { document.documentElement.dataset.thema = 'licht'; }</script>
+  <script>/* Niet ingelogd: meteen het (lege) inlogscherm tonen, zodat je de app niet eerst even ziet. */
+    try { if (!localStorage.getItem('inspectie-app:sessie') && sessionStorage.getItem('inspectie-app:zonderLogin') !== '1' && !/access_token|error_description|wachtwoord/.test(location.hash)) document.documentElement.classList.add('vooraf-inlog'); } catch { /* geen opslag */ }</script>
+</head>
+<body>
+  <header class="kop">
+    <a class="merk" href="#/">
+      <img src="icons/icon.svg" alt="" width="28" height="28">
+      <span class="verberg-mobiel">BaasOverBuiten</span>
+    </a>
+    <a id="projectchip" class="projectchip" href="#/projecten">Kies een project</a>
+    <nav class="nav" aria-label="Hoofdmenu">
+      <a href="#/" data-nav="dashboard">Dashboard</a>
+      <a href="#/objecten" data-nav="objecten">Objecten</a>
+      <a href="#/werkpakketten" data-nav="werkpakketten">Werkpakketten</a>
+      <a href="#/planning" data-nav="planning">Planning</a>
+      <a href="#/vrijgaven" data-nav="vrijgaven">Flora &amp; fauna</a>
+      <a href="#/inbox" data-nav="inbox" id="nav-inbox" hidden>Inbox <span class="navbadge" hidden></span></a>
+      <a href="#/instellingen" data-nav="instellingen">Instellingen</a>
+    </nav>
+    <a id="syncstatus" class="syncstatus" href="#/instellingen" data-fase="uit" title="Account, synchronisatie en dit apparaat">Alleen lokaal</a>
+  </header>
+  <a id="statusregel" class="statusregel" href="#/m/account" hidden></a>
+  <main id="app" tabindex="-1"><p class="laden">Laden…</p></main>
+  <nav class="onderbalk" aria-label="Veldmenu">
+    <a href="#/" data-mnav="dashboard m-werk m-inspectie m-pakket m-vrijgave"><span aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg></span>Vandaag</a>
+    <a href="#/m/kaart" data-mnav="m-kaart"><span aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></svg></span>Kaart</a>
+    <a href="#/m/account" data-mnav="m-account"><span aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></svg></span>Ik</a>
+  </nav>
+  <!-- Alle modules uit dezelfde versie laden (versienummer bij elke update ophogen, net als bij app.js). -->
+  <script type="importmap">{"imports":{"./js/bvc.js":"./js/bvc.js?v=264","./js/catalogus.js":"./js/catalogus.js?v=264","./js/config.js":"./js/config.js?v=264","./js/dashboard.js":"./js/dashboard.js?v=264","./js/db.js":"./js/db.js?v=264","./js/decompositie.js":"./js/decompositie.js?v=264","./js/demo.js":"./js/demo.js?v=264","./js/digigids.js":"./js/digigids.js?v=264","./js/ecologie.js":"./js/ecologie.js?v=264","./js/eisdossier.js":"./js/eisdossier.js?v=264","./js/eisen.js":"./js/eisen.js?v=264","./js/fotoinfo.js":"./js/fotoinfo.js?v=264","./js/geominwinning.js":"./js/geominwinning.js?v=264","./js/gis.js":"./js/gis.js?v=264","./js/gisimport.js":"./js/gisimport.js?v=264","./js/ingewonnen.js":"./js/ingewonnen.js?v=264","./js/msproject.js":"./js/msproject.js?v=264","./js/formulierimport.js":"./js/formulierimport.js?v=264","./js/rondestats.js":"./js/rondestats.js?v=264","./js/herstel.js":"./js/herstel.js?v=264","./js/planningversie.js":"./js/planningversie.js?v=264","./js/groepering.js":"./js/groepering.js?v=264","./js/objecttabel.js":"./js/objecttabel.js?v=264","./js/scope.js":"./js/scope.js?v=264","./js/rapport.js":"./js/rapport.js?v=264","./js/koppeling.js":"./js/koppeling.js?v=264","./js/feitjes.js":"./js/feitjes.js?v=264","./js/functies.js":"./js/functies.js?v=264","./js/werksoorten.js":"./js/werksoorten.js?v=264","./js/externeinspectie.js":"./js/externeinspectie.js?v=264","./js/conflict.js":"./js/conflict.js?v=264","./js/sqlfilter.js":"./js/sqlfilter.js?v=264","./js/iconen.js":"./js/iconen.js?v=264","./js/inspectietypen.js":"./js/inspectietypen.js?v=264","./js/inzet.js":"./js/inzet.js?v=264","./js/kaartopmaak.js":"./js/kaartopmaak.js?v=264","./js/nen2767.js":"./js/nen2767.js?v=264","./js/pakketexcel.js":"./js/pakketexcel.js?v=264","./js/pakketten.js":"./js/pakketten.js?v=264","./js/planning.js":"./js/planning.js?v=264","./js/resultatenexcel.js":"./js/resultatenexcel.js?v=264","./js/storingen.js":"./js/storingen.js?v=264","./js/storingenexcel.js":"./js/storingenexcel.js?v=264","./js/stowa.js":"./js/stowa.js?v=264","./js/sync.js":"./js/sync.js?v=264","./js/taken.js":"./js/taken.js?v=264","./js/uitkomstenexcel.js":"./js/uitkomstenexcel.js?v=264","./js/utils.js":"./js/utils.js?v=264","./js/velden.js":"./js/velden.js?v=264","./js/voortgangsoverzicht.js":"./js/voortgangsoverzicht.js?v=264","./js/weer.js":"./js/weer.js?v=264","./js/gebrekhistorie.js":"./js/gebrekhistorie.js?v=264","./js/omgevingslagen.js":"./js/omgevingslagen.js?v=264","./js/komgrens.js":"./js/komgrens.js?v=264"}}</script>
+  <script type="module" src="js/app.js?v=264"></script>
+</body>
+</html>
