@@ -3198,3 +3198,38 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
   .syncprojecten .segment { display: flex; }
   .syncprojecten .segment label { flex: 1; }
 }
+
+/* Inbox: filters per kolom, element-regels en de gesplitste weergave (lijst links, registratie rechts) */
+.ib-filterrij th { padding-top: 0; padding-bottom: .45rem; font-weight: 400; }
+.ib-filterrij .ib-kf { width: 100%; min-width: 0; font-size: .8rem; padding: .3rem .45rem; min-height: 0; }
+.ib-filters { align-items: center; }
+.ib-filters #ib-f-zoek { flex: 1; }
+.ib-groep { display: inline-flex; align-items: center; gap: .3rem; }
+.ib-groep .ico { color: var(--primair); flex: none; }
+.inboxwerk.gesplitst { display: grid; grid-template-columns: minmax(380px, 5fr) minmax(0, 6fr); gap: 1rem; align-items: start; }
+.inboxwerk.gesplitst .ib-kol-pakket, .inboxwerk.gesplitst .ib-kol-status, .inboxwerk.gesplitst .ib-kol-acties { display: none; }
+.inboxwerk.gesplitst .ib-lijst .tabelhouder { max-height: calc(100vh - 230px); overflow: auto; }
+.inboxwerk.gesplitst .ib-lijst thead { position: sticky; top: 0; z-index: 1; background: var(--vlak); }
+.inboxwerk.gesplitst #ib-rijen tr { cursor: pointer; }
+.inboxwerk.gesplitst #ib-rijen tr:hover { background: var(--achtergrond); }
+#ib-rijen tr.ib-open, #ib-rijen tr.ib-open:hover { background: var(--primair-licht); box-shadow: inset 4px 0 0 var(--primair); }
+.ib-paneel { position: sticky; top: .75rem; max-height: calc(100vh - 1.5rem); overflow: auto; padding: 0; }
+.ib-paneelbalk { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap;
+  padding: .6rem .9rem; background: var(--vlak); border-bottom: 1px solid var(--rand); }
+.ib-paneelnav { display: flex; align-items: center; gap: .35rem; }
+.ib-paneelnav small { color: var(--tekst-zacht); margin-left: .25rem; }
+.ib-groepinfo { margin: .75rem .9rem 0; padding: .55rem .75rem; border-radius: 10px; background: var(--primair-licht); font-size: .88rem; line-height: 1.4; }
+.ib-detail { padding: .75rem .9rem 1rem; }
+.ib-detail .paginakop { margin-bottom: .5rem; }
+.ib-detail .paginakop h1 { font-size: 1.25rem; }
+.ib-detail .paginakop > div > p:first-child { display: none; }
+.ib-detail .paginakop .knoppen { display: none; }
+.ib-detail .raster-2 { grid-template-columns: 1fr; }
+.ib-detail .kaart { box-shadow: none; border: 1px solid var(--rand); }
+@media (max-width: 1100px) {
+  .inboxwerk.gesplitst { grid-template-columns: 1fr; }
+  .ib-paneel { position: static; max-height: none; }
+  .inboxwerk.gesplitst .ib-lijst .tabelhouder { max-height: 45vh; }
+}
+/* Gesplitste inbox: de hele breedte van het scherm gebruiken */
+body.ib-breed main { max-width: 1800px; }

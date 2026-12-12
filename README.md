@@ -191,9 +191,20 @@ De bevestiging sluit na enkele seconden vanzelf, of met **OK** / een tik ernaast
 Elke registratie van uitgevoerd werk en elke afgeronde inspectie krijgt een beoordelingsstatus:
 **Ingediend** → **Goedgekeurd** (of **Afgekeurd** met een reden). Concepten worden nog niet ingediend.
 
-- **Inbox** (menu, met teller): alles wat op beoordeling wacht, met filters op soort, werkpakket, uitvoerder en zoeken.
-  Goedkeuren of afkeuren per regel of in één keer voor een selectie; mappen *Te beoordelen*, *Afgekeurd* en
-  *Goedgekeurd (30 dagen)*.
+- **Inbox** (menu, met teller): alles wat op beoordeling wacht. Goedkeuren of afkeuren per regel of in één keer voor
+  een selectie; mappen *Te beoordelen*, *Afgekeurd* en *Goedgekeurd (30 dagen)*.
+- **Eén regel per element.** Wordt een werkpakket per element (of beheerobject/systeemdeel) afgemeld, dan komen alle
+  bouwdelen van dat element samen op één regel, met het element en het aantal bouwdelen. Goedkeuren of afkeuren geldt
+  dan voor alle bouwdelen. Zijn er meerdere elementen tegelijk afgemeld, dan krijgt elk element een eigen regel. Losse
+  objecten (ook als je er meerdere tegelijk afmeldt) blijven elk een eigen regel. De registraties onthouden daarvoor
+  bij welk element ze horen (`batch.groep`); oudere registraties worden via de decompositie herkend.
+- **Filters per kolom**: onder elke kolomkop een filter (datum, registratie of soort, object/element, werkpakket,
+  uitvoerder, ingediend/beoordeling), plus zoeken over alles. De filters blijven staan na goedkeuren; *Filters wissen*
+  zet ze terug.
+- **Lijst + registratie** (knop rechtsboven): het scherm splitst. Links de lijst, rechts de inhoud van de gekozen
+  registratie met *Goedkeuren*, *Afkeuren* en *Openen* (hele pagina). Na beoordelen gaat het paneel direct door naar
+  de volgende regel; met ↑/↓ (of de pijlknoppen) loop je door de lijst. De keuze wordt per apparaat onthouden; op een
+  smal scherm staat het paneel onder de lijst. Getest in `tests/e2e/inbox.e2e.test.mjs`.
 - **Afkeuren** vraagt altijd een reden. De medewerker ziet afgekeurde registraties bovenaan zijn startscherm op de
   telefoon, met de reden; in het formulier staat de reden bovenaan. Na opslaan is de registratie opnieuw ingediend.
 - Op de detailpagina van een werkzaamheid of inspectie staat de beoordeling (wie, wanneer, opmerking) met de knoppen.

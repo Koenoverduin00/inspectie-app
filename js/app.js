@@ -63,7 +63,9 @@ import * as TY from './inspectietypen.js';
 import { I, ico } from './iconen.js';
 import { takenLijst, sorteerTaken, objectGeometrie, PRIORITEITEN } from './taken.js';
 
-const app = document.getElementById('app');
+const HOOFD_APP = document.getElementById('app');
+/** De plek waar pagina's in tekenen. Tijdelijk een ander element bij inPaneel (inbox: registratie rechts naast de lijst). */
+let app = HOOFD_APP;
 
 // ---------------------------------------------------------------------------
 // Instellingen (per apparaat)
@@ -452,6 +454,20 @@ async function vernieuwApp() {
   location.reload();
 }
 
+/**
+ * Een detailpagina (werkDetail, inspectieDetail…) in een ander element tekenen in plaats van de hele pagina.
+ * Loopt in dezelfde rij als de router, zodat een paginawissel er nooit tussendoor in het paneel terechtkomt.
+ */
+function inPaneel(el, fn) {
+  const stap = async () => {
+    if (!el.isConnected) return;
+    app = el;
+    try { await fn(); } finally { app = HOOFD_APP; }
+  };
+  renderKetting = renderKetting.then(stap, stap);
+  return renderKetting;
+}
+
 function router() {
   const stap = () => verwerkAuthLink().catch(() => {}).then(toonRoute);
   renderKetting = renderKetting.then(stap, stap);
@@ -463,7 +479,7 @@ async function toonRoute() {
   const query = new URLSearchParams(zoek);
   const route = ROUTES.find(([re]) => re.test(pad));
   formulierGewijzigd = false;
-  document.body.classList.remove('kiesmodus');
+  document.body.classList.remove('kiesmodus', 'ib-breed');
   paginaAbort.abort();
   paginaAbort = new AbortController();
   const mobiel = isMobiel();
@@ -10741,11 +10757,11 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
         const kopieer = (ids) => (ids ?? []).map((fid) => { if (!kopie.has(fid)) kopie.set(fid, nieuwId()); return kopie.get(fid); });
         const rec = { ...eerste, id: nieuwId_, objectId: oid, fotoIds: kopieer(eerste.fotoIds), fotoIdsVoor: kopieer(eerste.fotoIdsVoor), extraFotoIds: kopieer(eerste.extraFotoIds),
           ...(eerste.hoeveelheden ? { hoeveelheden: Object.fromEntries(Object.keys(eerste.hoeveelheden).map((k) => [k, 0])) } : {}),
-          maatregelen: [], batch: { met: batch.length, eerste: werkId } };
+          maatregelen: [], batch: { met: batch.length, eerste: werkId, ...(groepVoor(pakket, oid) ? { groep: groepVoor(pakket, oid).sleutel } : {}) } };
         await db.bewaarVeel('fotos', [...kopie].filter(([oud]) => fotoBron.has(oud)).map(([oud, nw]) => ({ id: nw, data: fotoBron.get(oud).data, werkzaamheidId: nieuwId_, projectId: rec.projectId, datum: nu })));
         await db.bewaar('werkzaamheden', rec);
       }
-      await db.bewaar('werkzaamheden', { ...eerste, batch: { met: batch.length, eerste: werkId } });
+      await db.bewaar('werkzaamheden', { ...eerste, batch: { met: batch.length, eerste: werkId, ...(groepVoor(pakket, eerste.objectId) ? { groep: groepVoor(pakket, eerste.objectId).sleutel } : {}) } });
     }
     if (data.uitvoerder && !sync.profiel()?.naam && !instelling.lees('inspecteur')) instelling.schrijf('inspecteur', data.uitvoerder);
     formulierGewijzigd = false;
@@ -11662,6 +11678,35 @@ async function werkInboxBadgeBij() {
   a.querySelector('.navbadge').hidden = !n;
 }
 
+/** Filters per kolom van de inbox: blijven staan na goedkeuren/afkeuren (de pagina wordt dan opnieuw getekend). */
+const inboxFilter = { zoek: '', datum: '', registratie: '', object: '', pakket: '', wie: '', status: '' };
+const INBOX_SPLIT = 'inspectie-app:inbox-gesplitst';
+
+/**
+ * Regels van de inbox: één registratie per regel, behalve bouwdelen die samen met één formulier zijn afgemeld als
+ * element (of beheerobject/systeemdeel): die vormen samen één regel met het element. Meerdere elementen tegelijk
+ * afgemeld = per element een eigen regel.
+ */
+function inboxRegels(items, g) {
+  const regels = [];
+  const perGroep = new Map();
+  for (const x of items) {
+    let sleutel = null;
+    let grp = null;
+    if (x.soort === 'werk' && x.r.batch?.eerste) {
+      const p = g.pakketten.find((v) => v.id === x.r.werkpakketId);
+      grp = p ? groepVoor({ ...p, rondeId: x.r.rondeId }, x.r.objectId) : null;
+      const gs = x.r.batch.groep ?? grp?.sleutel;
+      if (gs) sleutel = `${x.r.batch.eerste}|${gs}`;
+    }
+    if (sleutel && perGroep.has(sleutel)) { perGroep.get(sleutel).leden.push(x); continue; }
+    const regel = { ...x, sleutel: `${x.store}:${x.r.id}`, leden: [x], grp };
+    if (sleutel) perGroep.set(sleutel, regel);
+    regels.push(regel);
+  }
+  return regels;
+}
+
 async function inboxPagina(_, q = new URLSearchParams()) {
   if (!magGoedkeuren()) {
     app.innerHTML = leegKaart('Je hebt geen recht om registraties te beoordelen.', '<a class="knop" href="#/">Naar het dashboard</a>');
@@ -11672,15 +11717,21 @@ async function inboxPagina(_, q = new URLSearchParams()) {
   const [werk, insp] = await Promise.all([inProject('werkzaamheden'), inProject('inspecties')]);
   const map = q.get('map') ?? 'ingediend';
   const grens = PL.isoVan(PL.dagNr(vandaag()) - 30);
-  const items = [
-    ...werk.map((r) => ({ r, store: 'werkzaamheden', soort: 'werk' })),
-    ...insp.filter((i) => i.status === 'afgerond').map((r) => ({ r, store: 'inspecties', soort: 'inspectie' })),
-  ].filter(({ r }) => {
+  const inMap = (r) => {
     const st = beoordelingVan(r);
     if (map === 'goedgekeurd') return st === 'goedgekeurd' && r.beoordeling && String(r.beoordeling.op ?? '').slice(0, 10) >= grens;
     return st === map;
-  }).sort((a, b) => String(b.r.beoordeling?.ingediendOp ?? b.r.datum).localeCompare(String(a.r.beoordeling?.ingediendOp ?? a.r.datum)));
-  const tel = (st) => [...werk, ...insp.filter((i) => i.status === 'afgerond')].filter((r) => beoordelingVan(r) === st && (st !== 'goedgekeurd' || (r.beoordeling && String(r.beoordeling.op ?? '').slice(0, 10) >= grens))).length;
+  };
+  const alleItems = [
+    ...werk.map((r) => ({ r, store: 'werkzaamheden', soort: 'werk' })),
+    ...insp.filter((i) => i.status === 'afgerond').map((r) => ({ r, store: 'inspecties', soort: 'inspectie' })),
+  ];
+  const sorteer = (a, b) => String(b.r.beoordeling?.ingediendOp ?? b.r.datum).localeCompare(String(a.r.beoordeling?.ingediendOp ?? a.r.datum));
+  const items = inboxRegels(alleItems.filter(({ r }) => inMap(r)).sort(sorteer), g);
+  const tel = (st) => {
+    const r0 = alleItems.filter(({ r }) => beoordelingVan(r) === st && (st !== 'goedgekeurd' || (r.beoordeling && String(r.beoordeling.op ?? '').slice(0, 10) >= grens)));
+    return inboxRegels(r0, g).length;
+  };
   const pakketNaam = (r) => {
     const p = g.pakketten.find((x) => x.id === r.werkpakketId);
     if (!p) return r.soort === CALAMITEIT ? 'Incident / calamiteit' : '–';
@@ -11689,94 +11740,226 @@ async function inboxPagina(_, q = new URLSearchParams()) {
   };
   const omschrijving = ({ r, soort }) => (soort === 'werk' ? (r.soort || 'Werkzaamheid') : r.bvc ? 'Boomveiligheidscontrole' : r.stowa ? 'Inspectie waterkering' : (r.soort || 'Inspectie'));
   const wie = ({ r, soort }) => (soort === 'werk' ? r.uitvoerder : r.inspecteur) || r.beoordeling?.ingediendDoor || '–';
-  const uitvoerders = [...new Set(items.map(wie))].sort();
-  const pakketten = [...new Set(items.map(({ r }) => pakketNaam(r)))].sort();
+  /** Element-regel: "Element: EL-01 Leuning" (zonder decompositie op dit apparaat alleen het niveau). */
+  const groepTitel = (x) => {
+    const niveau = GR.NIVEAU_LABEL[g.pakketten.find((v) => v.id === x.r.werkpakketId)?.registratieNiveau] ?? 'Element';
+    return x.grp ? `${niveau}: ${GR.groepNaam(x.grp, { aantal: false })}` : niveau;
+  };
+  const codesVan = (x) => x.leden.map((l) => objectMap.get(l.r.objectId)?.code).filter(Boolean);
+  const objectTekst = (x) => (x.leden.length > 1 ? `${groepTitel(x)} ${codesVan(x).join(' ')}`
+    : `${objectMap.get(x.r.objectId)?.code ?? ''} ${objectMap.get(x.r.objectId)?.naam ?? ''}`);
+  const objectHtml = (x) => {
+    if (x.leden.length < 2) return objectNaam(objectMap.get(x.r.objectId));
+    const codes = codesVan(x);
+    return `<span class="ib-groep">${I.lagen}<strong>${esc(groepTitel(x))}</strong></span>
+      <small class="subregel">${x.leden.length} bouwdelen: ${esc(codes.slice(0, 6).join(', '))}${codes.length > 6 ? ` +${codes.length - 6}` : ''}</small>`;
+  };
+  const statusTekst = (x) => {
+    const b = x.r.beoordeling ?? {};
+    return map === 'ingediend' ? `${b.ingediendOp ? datumNL(b.ingediendOp.slice(0, 10)) : ''}${b.eerderAfgekeurd ? ' opnieuw ingediend' : ''}` : `${BEOORDELING[beoordelingVan(x.r)]?.label ?? ''} ${b.door ?? ''} ${b.opmerking ?? ''}`;
+  };
+  const uniek = (f) => [...new Set(items.map(f))].filter((v) => v && v !== '–').sort((a, b) => a.localeCompare(b, 'nl'));
+  const uitvoerders = uniek(wie);
+  const pakketten = uniek(({ r }) => pakketNaam(r));
+  const registraties = uniek(omschrijving);
   const detailHref = ({ r, soort }) => (soort === 'werk' ? `#/werkzaamheden/${esc(r.id)}` : `#/inspecties/${esc(r.id)}`);
+  let gesplitst = false;
+  try { gesplitst = localStorage.getItem(INBOX_SPLIT) === 'ja'; } catch { /* geen opslag */ }
+  const F = inboxFilter;
+  const kolomSelect = (id, label, waarden, extra = '') => `<select id="${id}" class="ib-kf" aria-label="Filter ${esc(label)}"><option value="">Alle</option>${extra}${waarden.map((w) => optie(w, w, F[id.slice(4)])).join('')}</select>`;
+  const kolomTekst = (id, label, plaats) => `<input type="search" id="${id}" class="ib-kf" value="${esc(F[id.slice(4)])}" placeholder="${esc(plaats)}" aria-label="Filter ${esc(label)}">`;
 
   app.innerHTML = `
-    <div class="paginakop"><div><h1>Inbox</h1><p>Uitgevoerde werkzaamheden en inspecties beoordelen. Een registratie is eerst <em>ingediend</em> en wordt na jouw controle <em>goedgekeurd</em>.</p></div></div>
+    <div class="paginakop"><div><h1>Inbox</h1><p>Uitgevoerde werkzaamheden en inspecties beoordelen. Een registratie is eerst <em>ingediend</em> en wordt na jouw controle <em>goedgekeurd</em>.</p></div>
+      <div class="knoppen"><div class="segment ib-weergave" role="radiogroup" aria-label="Weergave">
+        <label><input type="radio" name="ib-weergave" value="lijst" ${gesplitst ? '' : 'checked'}><span>${I.lijst} Lijst</span></label>
+        <label><input type="radio" name="ib-weergave" value="gesplitst" ${gesplitst ? 'checked' : ''}><span>${I.kolommen} Lijst + registratie</span></label></div></div></div>
     <nav class="tabbalk inboxmappen" aria-label="Mappen">
       ${[['ingediend', 'Te beoordelen'], ['afgekeurd', 'Afgekeurd'], ['goedgekeurd', 'Goedgekeurd (30 dagen)']].map(([k, l]) => `<a href="#/inbox?map=${k}" class="${k === map ? 'actief' : ''}">${l} <span class="teller">${tel(k)}</span></a>`).join('')}</nav>
-    <div class="filters">
-      <input type="search" id="ib-zoek" placeholder="Zoek op object, omschrijving of uitvoerder…" aria-label="Zoeken">
-      <select id="ib-soort" aria-label="Soort">${optie('', 'Werk en inspecties')}${optie('werk', 'Werkzaamheden')}${optie('inspectie', 'Inspecties')}</select>
-      <select id="ib-pakket" aria-label="Werkpakket"><option value="">Alle werkpakketten</option>${pakketten.map((p) => optie(p, p)).join('')}</select>
-      <select id="ib-wie" aria-label="Uitvoerder"><option value="">Alle uitvoerders</option>${uitvoerders.map((u) => optie(u, u)).join('')}</select>
+    <div class="filters ib-filters">
+      <input type="search" id="ib-f-zoek" class="ib-kf" value="${esc(F.zoek)}" placeholder="Zoek op object, omschrijving of uitvoerder…" aria-label="Zoeken">
+      <button type="button" class="knop klein" id="ib-wis" hidden>${I.kruis} Filters wissen</button>
     </div>
     ${map === 'ingediend' ? `<div class="knoppen inboxacties"><label class="vink"><input type="checkbox" id="ib-alles"><span>Alles selecteren</span></label>
       <button class="knop primair" id="ib-goed" disabled>${I.vink} Geselecteerde goedkeuren</button>
-      <button class="knop gevaar" id="ib-af" disabled>${I.kruis} Geselecteerde afkeuren</button></div>` : ''}
-    <section class="kaart" style="padding:0"><div class="tabelhouder"><table class="inboxtabel">
-      <thead><tr>${map === 'ingediend' ? '<th style="width:42px"></th>' : ''}<th>Datum</th><th>Registratie</th><th>Object</th><th class="verberg-mobiel">Werkpakket</th><th>Uitvoerder</th><th>${map === 'ingediend' ? 'Ingediend' : 'Beoordeling'}</th><th></th></tr></thead>
-      <tbody id="ib-rijen"></tbody></table></div></section>`;
+      <button class="knop gevaar" id="ib-af" disabled>${I.kruis} Geselecteerde afkeuren</button>
+      <small class="zacht" id="ib-teller"></small></div>` : '<p><small class="zacht" id="ib-teller"></small></p>'}
+    <div class="inboxwerk${gesplitst ? ' gesplitst' : ''}">
+      <section class="kaart ib-lijst" style="padding:0"><div class="tabelhouder"><table class="inboxtabel">
+        <thead><tr>${map === 'ingediend' ? '<th style="width:42px"></th>' : ''}<th>Datum</th><th>Registratie</th><th>Object</th><th class="ib-kol-pakket">Werkpakket</th><th class="ib-kol-wie">Uitvoerder</th><th class="ib-kol-status">${map === 'ingediend' ? 'Ingediend' : 'Beoordeling'}</th><th class="ib-kol-acties"></th></tr>
+        <tr class="ib-filterrij">${map === 'ingediend' ? '<th></th>' : ''}<th>${kolomTekst('ib-f-datum', 'datum', 'dd-mm-jjjj')}</th>
+          <th>${kolomSelect('ib-f-registratie', 'registratie', registraties, `${optie('=werk', 'Alle werkzaamheden', F.registratie)}${optie('=inspectie', 'Alle inspecties', F.registratie)}`)}</th>
+          <th>${kolomTekst('ib-f-object', 'object', 'Code, naam of element')}</th>
+          <th class="ib-kol-pakket">${kolomSelect('ib-f-pakket', 'werkpakket', pakketten)}</th>
+          <th class="ib-kol-wie">${kolomSelect('ib-f-wie', 'uitvoerder', uitvoerders)}</th>
+          <th class="ib-kol-status">${kolomTekst('ib-f-status', map === 'ingediend' ? 'ingediend' : 'beoordeling', map === 'ingediend' ? 'Datum' : 'Naam of opmerking')}</th><th class="ib-kol-acties"></th></tr></thead>
+        <tbody id="ib-rijen"></tbody></table></div></section>
+      <aside class="kaart ib-paneel" id="ib-paneel" aria-label="Registratie"${gesplitst ? '' : ' hidden'}><div id="ib-paneel-inhoud"><p class="leeg">Kies links een registratie.</p></div></aside>
+    </div>`;
 
-  const $ = (s) => app.querySelector(s);
+  const $ = (sel) => app.querySelector(sel);
+  const hoofd = app;
   let zichtbaar = [];
+  let open = q.get('open') || '';
   const geselecteerd = new Set();
+  const bevat = (tekst, f) => !f || String(tekst ?? '').toLowerCase().includes(f.toLowerCase().trim());
   const toon = () => {
-    const termen = zoekTermen($('#ib-zoek').value);
-    zichtbaar = items.filter((x) => (!$('#ib-soort').value || x.soort === $('#ib-soort').value)
-      && (!$('#ib-pakket').value || pakketNaam(x.r) === $('#ib-pakket').value)
-      && (!$('#ib-wie').value || wie(x) === $('#ib-wie').value)
-      && (!termen.length || termen.every((t) => `${omschrijving(x)} ${objectMap.get(x.r.objectId)?.code} ${objectMap.get(x.r.objectId)?.naam} ${wie(x)} ${x.r.omschrijving ?? ''} ${x.r.samenvatting ?? ''}`.toLowerCase().includes(t))));
+    const termen = zoekTermen(F.zoek);
+    zichtbaar = items.filter((x) => (!F.registratie || (F.registratie.startsWith('=') ? x.soort === F.registratie.slice(1) : omschrijving(x) === F.registratie))
+      && (!F.pakket || pakketNaam(x.r) === F.pakket)
+      && (!F.wie || wie(x) === F.wie)
+      && bevat(datumNL(x.r.datum), F.datum)
+      && bevat(objectTekst(x), F.object)
+      && bevat(statusTekst(x), F.status)
+      && (!termen.length || termen.every((t) => `${omschrijving(x)} ${objectTekst(x)} ${wie(x)} ${x.r.omschrijving ?? ''} ${x.r.samenvatting ?? ''}`.toLowerCase().includes(t))));
+    const actief = Object.values(F).some(Boolean);
+    $('#ib-wis').hidden = !actief;
+    $('#ib-teller').textContent = actief ? `${zichtbaar.length} van ${items.length} regels` : `${items.length} regel${items.length === 1 ? '' : 's'}`;
     $('#ib-rijen').innerHTML = zichtbaar.length ? zichtbaar.map((x) => {
       const b = x.r.beoordeling ?? {};
-      const sleutel = `${x.store}:${x.r.id}`;
-      return `<tr data-sleutel="${esc(sleutel)}">
-        ${map === 'ingediend' ? `<td><input type="checkbox" data-kies="${esc(sleutel)}" ${geselecteerd.has(sleutel) ? 'checked' : ''} aria-label="Selecteren"></td>` : ''}
+      return `<tr data-sleutel="${esc(x.sleutel)}" class="${x.sleutel === open && gesplitst ? 'ib-open' : ''}">
+        ${map === 'ingediend' ? `<td><input type="checkbox" data-kies="${esc(x.sleutel)}" ${geselecteerd.has(x.sleutel) ? 'checked' : ''} aria-label="Selecteren"></td>` : ''}
         <td>${datumNL(x.r.datum)}</td>
-        <td><a href="${detailHref(x)}">${x.soort === 'werk' ? I.werk : I.inspectie} ${esc(omschrijving(x))}</a>
+        <td><a href="${detailHref(x)}" data-ib-open="${esc(x.sleutel)}">${x.soort === 'werk' ? I.werk : I.inspectie} ${esc(omschrijving(x))}</a>
           ${x.soort === 'inspectie' ? `<br><small>${inspectieOordeel(x.r)}</small>` : x.r.omschrijving ? `<small class="subregel">${esc(String(x.r.omschrijving).slice(0, 90))}</small>` : ''}</td>
-        <td>${objectNaam(objectMap.get(x.r.objectId))}</td>
-        <td class="verberg-mobiel">${esc(pakketNaam(x.r))}</td>
-        <td>${esc(wie(x))}</td>
-        <td>${map === 'ingediend' ? (b.ingediendOp ? datumNL(b.ingediendOp.slice(0, 10)) : '–') + (b.eerderAfgekeurd ? '<br><small class="zacht">opnieuw ingediend</small>' : '')
+        <td>${objectHtml(x)}</td>
+        <td class="ib-kol-pakket">${esc(pakketNaam(x.r))}</td>
+        <td class="ib-kol-wie">${esc(wie(x))}</td>
+        <td class="ib-kol-status">${map === 'ingediend' ? (b.ingediendOp ? datumNL(b.ingediendOp.slice(0, 10)) : '–') + (b.eerderAfgekeurd ? '<br><small class="zacht">opnieuw ingediend</small>' : '')
     : `${beoordelingLabel(x.r)}${b.door ? `<br><small>${esc(b.door)}</small>` : ''}${b.opmerking ? `<small class="subregel">${esc(b.opmerking)}</small>` : ''}`}</td>
-        <td class="acties">${map !== 'goedgekeurd' ? `<button class="knop klein primair" data-goed="${esc(sleutel)}" title="Goedkeuren">${I.vink}</button>` : ''}
-          ${map !== 'afgekeurd' ? `<button class="knop klein gevaar" data-af="${esc(sleutel)}" title="Afkeuren">${I.kruis}</button>` : ''}
+        <td class="acties ib-kol-acties">${map !== 'goedgekeurd' ? `<button class="knop klein primair" data-goed="${esc(x.sleutel)}" title="Goedkeuren${x.leden.length > 1 ? ` (${x.leden.length} bouwdelen)` : ''}">${I.vink}</button>` : ''}
+          ${map !== 'afgekeurd' ? `<button class="knop klein gevaar" data-af="${esc(x.sleutel)}" title="Afkeuren${x.leden.length > 1 ? ` (${x.leden.length} bouwdelen)` : ''}">${I.kruis}</button>` : ''}
           <a class="knop klein" href="${detailHref(x)}">Openen</a></td></tr>`;
-    }).join('') : `<tr><td colspan="8" class="leeg">${map === 'ingediend' ? `${I.gereed} Niets te beoordelen. Alles is bijgewerkt.` : 'Geen registraties in deze map.'}</td></tr>`;
-    const n = [...geselecteerd].filter((s) => zichtbaar.some((x) => `${x.store}:${x.r.id}` === s)).length;
+    }).join('') : `<tr><td colspan="8" class="leeg">${items.length && actief ? 'Geen regels met deze filters.' : map === 'ingediend' ? `${I.gereed} Niets te beoordelen. Alles is bijgewerkt.` : 'Geen registraties in deze map.'}</td></tr>`;
+    const n = selectie().length;
     if ($('#ib-goed')) {
+      const r = registratiesVan(selectie()).length;
       $('#ib-goed').disabled = !n; $('#ib-af').disabled = !n;
-      $('#ib-goed').innerHTML = `${I.vink} ${n ? `${n} goedkeuren` : 'Geselecteerde goedkeuren'}`;
-      $('#ib-af').innerHTML = `${I.kruis} ${n ? `${n} afkeuren` : 'Geselecteerde afkeuren'}`;
+      $('#ib-goed').innerHTML = `${I.vink} ${n ? `${n} goedkeuren${r > n ? ` (${r} registraties)` : ''}` : 'Geselecteerde goedkeuren'}`;
+      $('#ib-af').innerHTML = `${I.kruis} ${n ? `${n} afkeuren${r > n ? ` (${r} registraties)` : ''}` : 'Geselecteerde afkeuren'}`;
     }
   };
-  ['#ib-zoek', '#ib-soort', '#ib-pakket', '#ib-wie'].forEach((s) => $(s).addEventListener('input', toon));
+  const regelVan = (sleutel) => items.find((x) => x.sleutel === sleutel);
+  /** Alle registraties achter de gekozen regels (een element-regel = al zijn bouwdelen). */
+  const registratiesVan = (sleutels) => sleutels.flatMap((s) => regelVan(s)?.leden.map((l) => `${l.store}:${l.r.id}`) ?? []);
+  const selectie = () => [...geselecteerd].filter((s) => zichtbaar.some((x) => x.sleutel === s));
+  const zetHash = () => {
+    const p = new URLSearchParams({ map, ...(gesplitst && open ? { open } : {}) });
+    history.replaceState(null, '', `#/inbox?${p}`);
+  };
+
+  // --- Paneel rechts: de inhoud van de gekozen registratie, met beoordelen en vorige/volgende ---
+  const toonPaneel = (sleutel) => {
+    open = sleutel || '';
+    zetHash();
+    hoofd.querySelectorAll('#ib-rijen tr').forEach((tr) => tr.classList.toggle('ib-open', tr.dataset.sleutel === open));
+    const vak = $('#ib-paneel-inhoud');
+    const x = regelVan(open);
+    if (!x) { vak.innerHTML = `<p class="leeg">${zichtbaar.length ? 'Kies links een registratie.' : 'Geen registratie gekozen.'}</p>`; return; }
+    hoofd.querySelector(`#ib-rijen tr[data-sleutel="${CSS.escape(open)}"]`)?.scrollIntoView({ block: 'nearest' });
+    const i = zichtbaar.findIndex((y) => y.sleutel === open);
+    vak.innerHTML = `<div class="ib-paneelbalk">
+        <div class="ib-paneelnav"><button type="button" class="knop klein" data-ib-stap="-1" ${i > 0 ? '' : 'disabled'} title="Vorige (↑)" aria-label="Vorige">↑</button>
+          <button type="button" class="knop klein" data-ib-stap="1" ${i >= 0 && i < zichtbaar.length - 1 ? '' : 'disabled'} title="Volgende (↓)" aria-label="Volgende">↓</button>
+          <small>${i + 1} van ${zichtbaar.length}</small></div>
+        <div class="knoppen">${map !== 'goedgekeurd' ? `<button class="knop primair" type="button" data-goed="${esc(x.sleutel)}">${I.vink} Goedkeuren${x.leden.length > 1 ? ` (${x.leden.length})` : ''}</button>` : ''}
+          ${map !== 'afgekeurd' ? `<button class="knop gevaar" type="button" data-af="${esc(x.sleutel)}">${I.kruis} Afkeuren${x.leden.length > 1 ? ` (${x.leden.length})` : ''}</button>` : ''}
+          <a class="knop" href="${detailHref(x)}" title="Op de hele pagina openen">${I.extern} Openen</a></div></div>
+      ${x.leden.length > 1 ? `<div class="ib-groepinfo"><strong>${esc(groepTitel(x))}</strong> is in één keer afgemeld: ${x.leden.length} bouwdelen
+        (${esc(codesVan(x).join(', '))}). Hieronder de registratie van ${esc(objectMap.get(x.r.objectId)?.code ?? 'het eerste bouwdeel')}; de andere zijn gelijk. Beoordelen geldt voor alle bouwdelen.</div>` : ''}
+      <div class="ib-detail"><p class="leeg">Laden…</p></div>`;
+    const doel = vak.querySelector('.ib-detail');
+    inPaneel(doel, () => (x.soort === 'werk' ? werkDetail(x.r.id) : inspectieDetail(x.r.id)));
+  };
+  const stap = (d) => {
+    const i = zichtbaar.findIndex((y) => y.sleutel === open);
+    const nw = zichtbaar[Math.max(0, Math.min(zichtbaar.length - 1, (i < 0 ? -1 : i) + d))];
+    if (nw) toonPaneel(nw.sleutel);
+  };
+
   const verwerk = async (sleutels, status) => {
     let opmerking = '';
+    const regs = registratiesVan(sleutels);
     if (status === 'afgekeurd') {
-      opmerking = await afkeurDialoog(sleutels.length);
+      opmerking = await afkeurDialoog(regs.length);
       if (opmerking === null) return;
     }
-    for (const s of sleutels) {
+    // In de gesplitste weergave na het beoordelen direct door naar de volgende regel.
+    if (gesplitst) {
+      const weg = new Set(sleutels);
+      const i = zichtbaar.findIndex((y) => y.sleutel === open);
+      const rest = zichtbaar.filter((y) => !weg.has(y.sleutel));
+      const volgende = zichtbaar.slice(i + 1).find((y) => !weg.has(y.sleutel)) ?? rest[rest.length - 1];
+      open = weg.has(open) ? volgende?.sleutel ?? '' : open;
+      zetHash();
+    }
+    for (const s of regs) {
       const [store, id] = s.split(':');
       await beoordeel(store, id, status, opmerking);
     }
-    melding(`${sleutels.length} registratie${sleutels.length === 1 ? '' : 's'} ${status === 'goedgekeurd' ? 'goedgekeurd' : 'afgekeurd'}`);
+    melding(`${sleutels.length} ${sleutels.length === 1 ? 'regel' : 'regels'}${regs.length > sleutels.length ? ` (${regs.length} registraties)` : ''} ${status === 'goedgekeurd' ? 'goedgekeurd' : 'afgekeurd'}`);
     router();
   };
+  hoofd.querySelectorAll('.ib-kf').forEach((el) => el.addEventListener('input', () => { F[el.id.slice(5)] = el.value; toon(); }));
+  $('#ib-wis').addEventListener('click', () => {
+    Object.keys(F).forEach((k) => { F[k] = ''; });
+    hoofd.querySelectorAll('.ib-kf').forEach((el) => { el.value = ''; });
+    toon();
+  });
+  hoofd.querySelectorAll('input[name=ib-weergave]').forEach((r) => r.addEventListener('change', () => {
+    gesplitst = r.value === 'gesplitst';
+    r.blur(); // anders verspringen de pijltjestoetsen de weergave in plaats van de registratie
+    document.body.classList.toggle('ib-breed', gesplitst);
+    try { localStorage.setItem(INBOX_SPLIT, gesplitst ? 'ja' : 'nee'); } catch { /* geen opslag */ }
+    $('.inboxwerk').classList.toggle('gesplitst', gesplitst);
+    $('#ib-paneel').hidden = !gesplitst;
+    if (gesplitst) toonPaneel(regelVan(open) ? open : zichtbaar[0]?.sleutel); else { open = ''; zetHash(); toon(); }
+  }));
   $('#ib-rijen').addEventListener('change', (e) => {
     const k = e.target.dataset.kies;
     if (!k) return;
     if (e.target.checked) geselecteerd.add(k); else geselecteerd.delete(k);
     toon();
   });
-  $('#ib-rijen').addEventListener('click', (e) => {
+  const knoppen = (e) => {
     const goed = e.target.closest('[data-goed]');
     const af = e.target.closest('[data-af]');
-    if (goed) verwerk([goed.dataset.goed], 'goedgekeurd');
-    if (af) verwerk([af.dataset.af], 'afgekeurd');
+    if (goed) { verwerk([goed.dataset.goed], 'goedgekeurd'); return true; }
+    if (af) { verwerk([af.dataset.af], 'afgekeurd'); return true; }
+    return false;
+  };
+  $('#ib-rijen').addEventListener('click', (e) => {
+    if (knoppen(e)) return;
+    if (!gesplitst) return;
+    // Gesplitst: een klik op de regel (of de naam) toont de registratie rechts; Openen gaat naar de hele pagina.
+    if (e.target.closest('input, button, a:not([data-ib-open]), select, label')) return;
+    const tr = e.target.closest('tr[data-sleutel]');
+    if (!tr) return;
+    e.preventDefault();
+    toonPaneel(tr.dataset.sleutel);
   });
+  $('#ib-paneel').addEventListener('click', (e) => {
+    const balk = e.target.closest('.ib-paneelbalk');
+    if (!balk) return;
+    if (knoppen(e)) return;
+    const s = e.target.closest('[data-ib-stap]');
+    if (s) stap(Number(s.dataset.ibStap));
+  });
+  // Pijltjes omhoog/omlaag: vorige/volgende registratie (niet tijdens typen).
+  document.addEventListener('keydown', (e) => {
+    if (!gesplitst || !hoofd.contains($('#ib-paneel')) || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target.closest?.('input, select, textarea, [contenteditable], dialog')) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); stap(e.key === 'ArrowDown' ? 1 : -1); }
+  }, { signal: paginaAbort.signal });
   $('#ib-alles')?.addEventListener('change', (e) => {
-    zichtbaar.forEach((x) => { const s = `${x.store}:${x.r.id}`; if (e.target.checked) geselecteerd.add(s); else geselecteerd.delete(s); });
+    zichtbaar.forEach((x) => { if (e.target.checked) geselecteerd.add(x.sleutel); else geselecteerd.delete(x.sleutel); });
     toon();
   });
-  const selectie = () => [...geselecteerd].filter((s) => zichtbaar.some((x) => `${x.store}:${x.r.id}` === s));
   $('#ib-goed')?.addEventListener('click', () => verwerk(selectie(), 'goedgekeurd'));
   $('#ib-af')?.addEventListener('click', () => verwerk(selectie(), 'afgekeurd'));
   toon();
+  document.body.classList.toggle('ib-breed', gesplitst);
+  if (gesplitst) toonPaneel(regelVan(open) ? open : zichtbaar[0]?.sleutel);
 }
 
 /** Telefoon: afgekeurde registraties van deze medewerker, om aan te passen en opnieuw in te dienen. */
