@@ -12762,10 +12762,7 @@ async function projectenPagina() {
       : `<small>${t.objecten} objecten · ${t.inspecties} inspecties · ${t.werk} werkzaamheden${p.status === 'afgerond' ? ' · afgerond' : ''}</small>`}
         </button>
         ${beheer ? `<div class="knoppen"><a class="knop klein" href="#/projecten/${esc(p.id)}/bewerken">Bewerken</a>
-          <a class="knop klein" href="#/projecten/${esc(p.id)}/velden">Formuliervelden${(p.velden ?? []).length ? ` (${p.velden.length})` : ''}</a>
-          <label class="knop klein beeldknop" title="Een afbeelding als achtergrond van deze tegel (foto van het gebied, een kunstwerk, het logo van de opdrachtgever)">${I.camera} ${p.tegelFotoId ? 'Andere afbeelding' : 'Afbeelding'}<input type="file" accept="image/*" hidden data-beeld="${esc(p.id)}"></label>
-          ${p.tegelFotoId ? `<select class="knop klein beeldpos" data-beeldpos="${esc(p.id)}" aria-label="Welk deel van de afbeelding in beeld" title="Welk deel van de afbeelding in beeld is">${Object.entries(TEGEL_POSITIES).map(([k, v]) => optie(k, v.label, pos)).join('')}</select>
-          <button type="button" class="knop klein" data-beeldweg="${esc(p.id)}" title="Afbeelding van deze tegel verwijderen" aria-label="Afbeelding verwijderen">${I.kruis}</button>` : ''}</div>` : ''}
+          <a class="knop klein" href="#/projecten/${esc(p.id)}/velden">Formuliervelden${(p.velden ?? []).length ? ` (${p.velden.length})` : ''}</a></div>` : ''}
       </article>`;
   };
   const beheer = magBeheren() && !isMobiel();
@@ -12794,38 +12791,6 @@ async function projectenPagina() {
     };
   });
   toonTegelBeelden(projecten);
-  // Afbeelding per tegel (beheerder): inladen, uitsnede kiezen, verwijderen. De afbeelding is een gewone foto van
-  // het project (store 'fotos', soort 'projecttegel'): zo gaat hij via de bestaande fotosynchronisatie naar de server.
-  app.querySelectorAll('[data-beeld]').forEach((inp) => {
-    inp.onchange = async () => {
-      const bestand = inp.files?.[0];
-      inp.value = '';
-      if (!bestand) return;
-      try {
-        await zetTegelBeeld(inp.dataset.beeld, await verkleinFoto(bestand, 1600, 0.82));
-        melding('Afbeelding opgeslagen');
-      } catch (fout) {
-        melding(fout.message || 'Deze afbeelding kan niet worden gelezen.', 'fout');
-      }
-      projectenPagina();
-    };
-  });
-  app.querySelectorAll('[data-beeldpos]').forEach((sel) => {
-    sel.onchange = async () => {
-      const p = await db.haal('projecten', sel.dataset.beeldpos);
-      if (!p) return;
-      await db.bewaar('projecten', { ...p, tegelPositie: sel.value, gewijzigd: new Date().toISOString() });
-      sel.closest('.project')?.style.setProperty('--beeldpos', TEGEL_POSITIES[sel.value].css);
-    };
-  });
-  app.querySelectorAll('[data-beeldweg]').forEach((k) => {
-    k.onclick = async () => {
-      if (!(await bevestig('De afbeelding van deze projecttegel verwijderen?'))) return;
-      await zetTegelBeeld(k.dataset.beeldweg, null);
-      melding('Afbeelding verwijderd');
-      projectenPagina();
-    };
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -12836,18 +12801,21 @@ const TEGEL_POSITIES = {
   midden: { label: 'Midden', css: 'center' },
   onder: { label: 'Onderkant', css: 'center 80%' },
 };
-/** Nieuwe afbeelding (data-URL) op de tegel zetten, of weghalen (null). De vorige afbeelding wordt opgeruimd. */
-async function zetTegelBeeld(pid, data) {
-  const p = await db.haal('projecten', pid);
-  if (!p) return;
-  const oud = p.tegelFotoId;
-  let nieuw = null;
-  if (data) {
-    nieuw = nieuwId();
-    await db.bewaar('fotos', { id: nieuw, projectId: pid, data, soort: 'projecttegel', datum: new Date().toISOString() });
-  }
-  await db.bewaar('projecten', { ...p, tegelFotoId: nieuw, gewijzigd: new Date().toISOString() });
-  if (oud) await db.verwijder('fotos', oud);
+/**
+ * Afbeelding van de tegel bij het opslaan van het project (Bewerken → Algemeen): data-URL = nieuwe afbeelding,
+ * null = weghalen. Bewaart de foto (gaat via de fotosynchronisatie naar de server) en geeft de nieuwe tegelFotoId.
+ */
+async function bewaarTegelBeeld(pid, data) {
+  if (!data) return null;
+  const id = nieuwId();
+  await db.bewaar('fotos', { id, projectId: pid, data, soort: 'projecttegel', datum: new Date().toISOString() });
+  return id;
+}
+/** Huidige afbeelding van een tegel (van dit apparaat, of van de server). */
+async function tegelBeeldData(p) {
+  if (!p?.tegelFotoId) return null;
+  const data = (await db.haal('fotos', p.tegelFotoId))?.data ?? await sync.haalFoto(p.tegelFotoId, p.id);
+  return data && /^data:image\//.test(data) ? data : null;
 }
 /** Achtergronden van de tegels zetten; ontbreekt een afbeelding op dit apparaat, dan op de achtergrond ophalen. */
 async function toonTegelBeelden(projecten) {
@@ -12855,9 +12823,8 @@ async function toonTegelBeelden(projecten) {
     if (!p.tegelFotoId) continue;
     const el = app.querySelector(`[data-beeldvan="${CSS.escape(p.id)}"]`);
     if (!el) continue;
-    let data = (await db.haal('fotos', p.tegelFotoId))?.data;
-    if (!data) data = await sync.haalFoto(p.tegelFotoId, p.id);
-    if (data && /^data:image\//.test(data) && el.isConnected) el.style.setProperty('--beeld', `url("${data}")`);
+    const data = await tegelBeeldData(p);
+    if (data && el.isConnected) el.style.setProperty('--beeld', `url("${data}")`);
   }
 }
 
@@ -12956,6 +12923,8 @@ async function projectFormulier(id, { stap: startStap = '' } = {}) {
     vgAfgekeurd: vg.afgekeurd, vgKleur: vg.afgekeurdKleur ? 'ja' : 'nee', vgIngediend: vg.ingediend,
     planningAlleenBeheer: p.planningAlleenBeheer !== false, planningVastzetten: Boolean(p.planningVastzetten),
     locatieMaatregel: p.locatieMaatregel ?? 'vlaklijn', bevindingenAlsTaak: Boolean(p.bevindingenAlsTaak),
+    // Afbeelding op de projecttegel: beeld = de getoonde afbeelding (data-URL of null); beeldGewijzigd bij kiezen of weghalen.
+    beeld: await tegelBeeldData(p), beeldGewijzigd: false, tegelPositie: TEGEL_POSITIES[p.tegelPositie] ? p.tegelPositie : 'midden',
   };
   const fnAan = (f) => FN.aan({ functies: st.functies }, f);
   const ORG = { opdrachtnemer: 'Opdrachtnemer', onderaannemer: 'Onderaannemer', opdrachtgever: 'Opdrachtgever' };
@@ -12984,6 +12953,19 @@ async function projectFormulier(id, { stap: startStap = '' } = {}) {
             Alles blijft bewaard en is terug te vinden onder <em>Gearchiveerde projecten</em>. Verlengt het contract? Zet de datum dan later.</p></div>
         <div class="veld breed"><label for="f-opdrachtgever" class="vereist">Opdrachtgever</label><input id="f-opdrachtgever" name="opdrachtgever" required maxlength="120" value="${esc(st.opdrachtgever)}" placeholder="bijv. Gemeente Utrecht"></div>
         <div class="veld breed"><label for="f-omschrijving">Omschrijving</label><textarea id="f-omschrijving" name="omschrijving" maxlength="2000" placeholder="Waar gaat het contract over? (niet verplicht)">${esc(st.omschrijving)}</textarea></div>
+        <div class="veld breed"><label for="f-beeld">Afbeelding op de projecttegel</label>
+          <div class="tegelbeeld">
+            <div class="kaart project tegelvoorbeeld ${st.beeld ? 'metbeeld' : ''}" id="f-beeldvoorbeeld" style="--beeldpos:${TEGEL_POSITIES[st.tegelPositie].css}" aria-hidden="true">
+              <span class="projectnaam">${esc(st.naam || 'Projectnaam')}</span><small>${esc([st.projectnummer, st.opdrachtgever].filter(Boolean).join(' · ') || 'Projectnummer · Opdrachtgever')}</small>
+              <small>${st.beeld ? 'Zo ziet de tegel eruit in het overzicht.' : 'Nog geen afbeelding: de tegel blijft effen.'}</small></div>
+            <div class="tegelbeeld-knoppen">
+              <label class="knop">${I.camera} ${st.beeld ? 'Andere afbeelding' : 'Afbeelding kiezen'}<input type="file" id="f-beeld" accept="image/*" hidden></label>
+              ${st.beeld ? `<label class="tegelbeeld-pos">Uitsnede <select id="f-beeldpos">${Object.entries(TEGEL_POSITIES).map(([k, v]) => optie(k, v.label, st.tegelPositie)).join('')}</select></label>
+              <button type="button" class="knop" id="f-beeldweg">${I.kruis} Afbeelding verwijderen</button>` : ''}
+            </div>
+          </div>
+          <small>Bijvoorbeeld een foto van het gebied, een kunstwerk of het logo van de opdrachtgever. De afbeelding past zich aan de tegel aan;
+            de tekst blijft leesbaar op een donker waas. Wordt opgeslagen met <em>Opslaan</em>.</small></div>
         ${bestaand ? `<div class="veld breed"><label>Status</label>${keuzes('status', [['actief', 'Actief', 'Het project loopt.'], ['afgerond', 'Afgerond', 'Het contract is klaar; alles blijft te bekijken.']], st.status)}</div>` : ''}
       </div>
       ${bestaand ? '<div class="pw-gevaar"><button type="button" class="knop gevaar" id="verwijder">Project verwijderen</button></div>' : ''}`,
@@ -13131,6 +13113,7 @@ async function projectFormulier(id, { stap: startStap = '' } = {}) {
     const f = app.querySelector('#pw-form');
     f.addEventListener('input', () => { formulierGewijzigd = true; });
     if (s0.id === 'functies') koppelFunctiesBlok(f.querySelector('#f-functies'));
+    if (st.beeld) f.querySelector('#f-beeldvoorbeeld')?.style.setProperty('--beeld', `url("${st.beeld}")`);
     app.querySelector('.pw-stappen [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     (f.querySelector('input:not([type=checkbox]):not([type=radio]), textarea') ?? f.querySelector('h2'))?.focus?.({ preventScroll: true });
   };
@@ -13177,7 +13160,11 @@ async function projectFormulier(id, { stap: startStap = '' } = {}) {
       planningVastzetten: st.planningVastzetten, voortgangRegel: { afgekeurd: st.vgAfgekeurd, afgekeurdKleur: st.vgKleur === 'ja', ingediend: st.vgIngediend },
       leden, ledenInfo, bevindingenAlsTaak: st.bevindingenAlsTaak, aangemaakt: p.aangemaakt ?? nu, gewijzigd: nu,
     };
+    nieuw.tegelPositie = st.tegelPositie;
+    const oudBeeld = p.tegelFotoId ?? null;
+    if (st.beeldGewijzigd) nieuw.tegelFotoId = await bewaarTegelBeeld(nieuw.id, st.beeld);
     await db.bewaar('projecten', nieuw);
+    if (st.beeldGewijzigd && oudBeeld) await db.verwijder('fotos', oudBeeld);
     formulierGewijzigd = false;
     if (!bestaand) kiesProject(nieuw.id);
     melding(bestaand ? 'Project opgeslagen' : 'Project aangemaakt – we lopen samen de inrichting door');
@@ -13197,6 +13184,14 @@ async function projectFormulier(id, { stap: startStap = '' } = {}) {
     if (stap < STAPPEN.length - 1) naar(stap + 1); else opslaan();
   }, sig);
   paginaVan.addEventListener('click', async (e) => {
+    if (e.target.closest('#f-beeldweg')) {
+      lees();
+      st.beeld = null;
+      st.beeldGewijzigd = true;
+      formulierGewijzigd = true;
+      teken();
+      return;
+    }
     const n = e.target.closest('[data-naar]');
     if (n && !n.disabled) { naar(Number(n.dataset.naar)); return; }
     if (e.target.closest('[data-opslaan]')) { opslaan(); return; }
@@ -13236,7 +13231,27 @@ async function projectFormulier(id, { stap: startStap = '' } = {}) {
     }
   }, sig);
   paginaVan.addEventListener('input', (e) => { if (e.target.id === 'pw-zoek') tekenZoek(e.target.value); }, sig);
-  paginaVan.addEventListener('change', (e) => {
+  paginaVan.addEventListener('change', async (e) => {
+    // Afbeelding op de projecttegel: kiezen (verkleind) en uitsnede; het voorbeeld toont meteen het resultaat.
+    if (e.target.id === 'f-beeld') {
+      const bestand = e.target.files?.[0];
+      e.target.value = '';
+      if (!bestand) return;
+      try {
+        lees();
+        st.beeld = await verkleinFoto(bestand, 1600, 0.82);
+        st.beeldGewijzigd = true;
+        formulierGewijzigd = true;
+        teken();
+      } catch (fout) { melding(fout.message || 'Deze afbeelding kan niet worden gelezen.', 'fout'); }
+      return;
+    }
+    if (e.target.id === 'f-beeldpos') {
+      st.tegelPositie = e.target.value;
+      formulierGewijzigd = true;
+      app.querySelector('#f-beeldvoorbeeld')?.style.setProperty('--beeldpos', TEGEL_POSITIES[st.tegelPositie].css);
+      return;
+    }
     if (e.target.name === 'planningswijze') { const u = app.querySelector('#pw-planuitleg'); if (u) u.innerHTML = PLANNINGSWIJZE_UITLEG[e.target.value]; return; }
     // Organisatie gewijzigd: de rolkeuze hoort bij opdrachtnemers.
     if (e.target.name === 'lid-org') { lees(); teken(); return; }

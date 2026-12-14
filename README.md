@@ -8,11 +8,16 @@ ook **offline in het veld**, synchroniseert tussen pc en telefoon, en is te inst
 
 - **Projecten** – na het openen kies je eerst een project; elk project heeft een eigen inhoud (objecten, GIS-lagen,
   inspecties, werkzaamheden, taken en foto's). Wisselen kan via de projectnaam in de kop.
-- **Afbeelding op de projecttegel** (v277) – een beheerder (op de pc) zet met **Afbeelding** onder een tegel een foto
-  als achtergrond, bijvoorbeeld van het gebied, een kunstwerk of het logo van de opdrachtgever. Bovenaan blijft de
-  afbeelding vrij in beeld; de tekst staat wit op een donker verloop eronder, zodat hij op elke foto leesbaar blijft.
-  - Met de keuzelijst ernaast kies je welk deel in beeld is (*Bovenkant*, *Midden*, *Onderkant*); met **✕** haal je de
-    afbeelding weg. **Andere afbeelding** vervangt hem; de vorige wordt opgeruimd.
+- **Afbeelding op de projecttegel** (v277, v278) – een beheerder kiest in **Project bewerken → Algemeen** onder
+  *Afbeelding op de projecttegel* een foto, bijvoorbeeld van het gebied, een kunstwerk of het logo van de
+  opdrachtgever. In het overzicht staan geen knoppen hiervoor.
+  - De afbeelding past zich aan de tegel aan (`background-size: cover`). De tegel blijft dus even groot als een tegel
+    zonder afbeelding. De tekst staat wit op een donker waas, zodat hij op elke foto leesbaar blijft.
+  - Naast het voorbeeld van de tegel staan:
+    - **Uitsnede**: welk deel van de foto in beeld is (*Bovenkant*, *Midden* of *Onderkant*);
+    - **Andere afbeelding**: vervangt de foto;
+    - **Afbeelding verwijderen**: haalt de foto weg.
+  - Alles wordt pas vastgelegd met **Opslaan**. Een vervangen of verwijderde afbeelding wordt dan opgeruimd.
   - De afbeelding wordt verkleind (max. 1600 px, JPEG) en is een gewone foto van het project (store `fotos`, soort
     `projecttegel`, veld `tegelFotoId` op het project). Hij gaat dus via de fotosynchronisatie naar de server en
     andere toestellen halen hem op zodra ze de projectenpagina openen. *Foto's van andere projecten verwijderen* laat
