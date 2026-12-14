@@ -1875,9 +1875,9 @@ span.mfchip > button > span { overflow: hidden; text-overflow: ellipsis; }
 .registertabel .regknoppen { white-space: nowrap; }
 .registertabel .regknoppen .knop { margin: 0 .2rem .2rem 0; }
 .registertabel tr.reg-opgelost, .registertabel tr.reg-vervallen { color: var(--tekst-zacht); }
-.label-status.urg-direct { background: #d1452f; color: #fff; }
-.label-status.urg-24u { background: #fde2d6; color: #8a2a12; }
-.label-status.urg-week { background: #fff4c2; color: #7a5600; }
+.label-status.urg-1 { background: #d1452f; color: #fff; }
+.label-status.urg-2 { background: #fde2d6; color: #8a2a12; }
+.label-status.urg-3 { background: #fff4c2; color: #7a5600; }
 .mregknoppen { display: grid; gap: .5rem; margin-bottom: .75rem; }
 .mregister .mregel-link { display: flex; gap: .6rem; align-items: center; justify-content: space-between; }
 .mregister .mregel-link > span:first-child { display: grid; gap: .15rem; min-width: 0; }
@@ -3239,3 +3239,19 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 body.ib-breed main { max-width: 1800px; }
 .ib-titel { font-weight: 600; }
 .ib-splits.actief { background: var(--primair); border-color: var(--primair); color: #fff; }
+
+/* Melding: exacte locatie (lijn of vlak) en foto's */
+.mlockaart { height: 260px; }
+.mlocregel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; font-size: .9rem; }
+.mlocpunt { margin: .2rem 0 0; display: flex; align-items: center; gap: .35rem; }
+.wkaartveld.ontbreekt > label { color: #b3261e; }
+.zaakloc { margin: .5rem 0 0; font-size: .9rem; }
+.regfoto { display: inline-flex; align-items: center; gap: .2rem; font-size: .8rem; color: var(--tekst-zacht); white-space: nowrap; }
+.regfoto svg { width: 14px; height: 14px; }
+/* Urgenties per contract (Instellingen → Contract) */
+.ur-tabel { width: 100%; border-collapse: collapse; }
+.ur-tabel td { padding: .25rem .3rem; vertical-align: middle; }
+.ur-tabel input { width: 100%; }
+.ur-tabel .ur-nr { width: 2rem; color: var(--tekst-zacht); text-align: right; }
+.ur-tabel .ur-knoppen { white-space: nowrap; width: 1%; }
+.ur-plak { width: 100%; min-height: 90px; margin-top: .5rem; }

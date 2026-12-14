@@ -6,6 +6,81 @@ export const URGENTIES = [['direct', 'Direct'], ['24u', 'Binnen 24 uur'], ['week
 export const URGENTIE_LABEL = Object.fromEntries(URGENTIES);
 const URGENTIE_RANG = { direct: 0, '24u': 1, week: 2, normaal: 3, '': 4 };
 
+// ---------------------------------------------------------------------------
+// Urgenties per contract: elk project kan zijn eigen lijst hebben (van meest naar minst urgent), met een termijn.
+// Zonder eigen lijst gelden de standaardurgenties hierboven.
+export const STANDAARD_URGENTIES = URGENTIES.map(([id, label]) => ({ id, label, termijn: '' }));
+
+/** De urgenties van een project (eigen lijst uit het contract, anders de standaard). */
+export function urgentiesVan(project) {
+  const eigen = (project?.urgenties ?? []).filter((u) => u?.id && String(u.label ?? '').trim());
+  return eigen.length ? eigen : STANDAARD_URGENTIES;
+}
+
+/** Leesbare naam van een urgentie; ook voor oude waarden die niet (meer) in de lijst staan. */
+export function urgentieNaam(id, lijst = STANDAARD_URGENTIES) {
+  if (!id) return '';
+  return lijst.find((u) => u.id === id)?.label ?? URGENTIE_LABEL[id] ?? String(id);
+}
+
+/** Plaats in de lijst: 0 = meest urgent. Onbekend of leeg komt achteraan. */
+export function urgentieRang(id, lijst = STANDAARD_URGENTIES) {
+  const n = lijst.findIndex((u) => u.id === id);
+  if (n >= 0) return n;
+  if (id && id in URGENTIE_RANG) return Math.round((URGENTIE_RANG[id] / 3) * (lijst.length - 1)) + 0.5;
+  return lijst.length;
+}
+
+/** Kleurniveau voor chip en kaart: 1 (meest urgent), 2, 3, of 0 (de minst urgente: geen kleur). */
+export function urgentieNiveau(id, lijst = STANDAARD_URGENTIES) {
+  if (!id) return 0;
+  const r = Math.floor(urgentieRang(id, lijst));
+  const laatste = lijst.length - 1;
+  if (r >= laatste) return 0;
+  if (r === 0) return 1;
+  return r === 1 && laatste > 2 ? 2 : 3;
+}
+
+/** Een urgentie (bijv. uit het koppelschema of een oude melding) omzetten naar een urgentie uit de lijst van het project. */
+export function passendeUrgentie(id, lijst = STANDAARD_URGENTIES) {
+  if (!lijst.length) return id || '';
+  if (lijst.some((u) => u.id === id)) return id;
+  const r = id in URGENTIE_RANG ? URGENTIE_RANG[id] : 3;
+  return lijst[Math.min(lijst.length - 1, Math.round((Math.min(r, 3) / 3) * (lijst.length - 1)))].id;
+}
+
+const slug = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'urgentie';
+
+/** Een eigen id voor een nieuwe urgentie, uniek binnen de lijst. */
+export function nieuweUrgentieId(label, lijst = []) {
+  const basis = slug(label);
+  const bezet = new Set(lijst.map((u) => u.id));
+  let id = basis; let n = 2;
+  while (bezet.has(id)) id = `${basis}-${n++}`;
+  return id;
+}
+
+/**
+ * Urgenties uit een tabel (Excel, CSV of geplakte tekst uit het contract): kolom A = naam, kolom B = termijn.
+ * Een kopregel wordt overgeslagen. Bestaande urgenties met dezelfde naam houden hun id.
+ */
+export function urgentiesUitTabel(regels, bestaand = []) {
+  const uit = [];
+  for (const [n, r] of (regels ?? []).entries()) {
+    const label = String(r?.[0] ?? '').trim();
+    const termijn = String(r?.[1] ?? '').trim();
+    if (!label) continue;
+    if (n === 0 && /^(urgentie|prioriteit|naam|klasse|categorie)s?$/i.test(label)) continue;
+    if (uit.some((u) => u.label.toLowerCase() === label.toLowerCase())) continue;
+    const oud = bestaand.find((u) => String(u.label).toLowerCase() === label.toLowerCase());
+    uit.push({ id: oud?.id ?? nieuweUrgentieId(label, [...bestaand, ...uit]), label, termijn });
+  }
+  return uit;
+}
+
+/** Geplakte tekst: een regel per urgentie, naam en termijn gescheiden door tab, puntkomma of " - ". */
+export const regelsUitTekst = (tekst) => String(tekst ?? '').split(/\r?\n/).map((r) => r.split(/\t|;|\s[-–]\s/).map((x) => x.trim()));
+
 export const STATUS = {
   open: { label: 'Open', klasse: 'binnenkort' },
   bezig: { label: 'In behandeling', klasse: 'deels' },
@@ -23,7 +98,7 @@ const moment = (w) => String(w?.storing?.opgelostOp || w?.datum || '');
  * Alle zaken: per melding (kantoor) of per storing die buiten is gemeld en opgelost (veld), met de acties erbij.
  * Status: open (nog niets gedaan), bezig (wel gedaan, niet opgelost), opgelost of vervallen.
  */
-export function zaken({ meldingen = [], werk = [] }) {
+export function zaken({ meldingen = [], werk = [], urgenties = STANDAARD_URGENTIES }) {
   const perZaak = new Map();
   for (const w of werk) {
     if (!w?.storing) continue;
@@ -48,7 +123,7 @@ export function zaken({ meldingen = [], werk = [] }) {
     }, acties));
   }
   return uit.sort((a, b) => STATUS_RANG[a.status] - STATUS_RANG[b.status]
-    || URGENTIE_RANG[a.urgentie ?? ''] - URGENTIE_RANG[b.urgentie ?? '']
+    || urgentieRang(a.urgentie, urgenties) - urgentieRang(b.urgentie, urgenties)
     || String(b.gemeldOp || b.laatsteOp).localeCompare(String(a.gemeldOp || a.laatsteOp)));
 }
 
@@ -63,6 +138,7 @@ function maak(id, bron, m, acties) {
     nummer: m.nummer || acties.map((a) => a.storing?.nummer).find(Boolean) || '',
     pakketId: m.pakketId || acties.map((a) => a.werkpakketId).find(Boolean) || '',
     gemeldOp: m.gemeldOp || '', urgentie: m.urgentie || '', toegewezenAan: m.toegewezenAan || '', door: m.door || '',
+    locatie: m.locatie ?? null, fotoIds: m.fotoIds ?? [],
     acties, laatste, laatsteOp: laatste ? moment(laatste) : '', status,
     opgelostOp: status === 'opgelost' ? moment(laatste) : '',
     uren: IZ.totalen(inzet),

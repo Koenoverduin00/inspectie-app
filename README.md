@@ -657,10 +657,10 @@ Andere browsers tonen de standaard uitklaplijst, maar wel met het nieuwe dichte 
 
 Het register heeft een omschakeling **Lijst / Kaart**, op de pc en op de telefoon. De keuze wordt per apparaat
 onthouden.
-- **Stippen:** elke storing of elk gebrek is een stip in de kleur van status en urgentie: open-direct donkerrood,
-  open-24 uur rood, open oranje, in behandeling geel, opgelost groen, vervallen grijs. Er staat een legenda onder de
+- **Stippen:** elke storing of elk gebrek is een stip in de kleur van status en urgentie: open met de meest urgente
+  urgentie donkerrood, de tweede rood, overige open oranje, in behandeling geel, opgelost groen, vervallen grijs. Er staat een legenda onder de
   kaart.
-- **Plek:** de exacte locatie van de melding (bijv. uit het koppelschema), anders het midden van het object.
+- **Plek:** de exacte locatie van de melding (op de kaart gekozen bij een lijn of vlak, of uit het koppelschema), anders het midden van het object.
   - Meer meldingen op hetzelfde object staan in een klein kringetje eromheen, zodat je ze apart kunt aantikken.
   - Meldingen bij een object zonder ligging staan alleen in de lijst; de kaart meldt hoeveel dat er zijn.
 - **pc:** de kaart volgt dezelfde filters als de lijst (zoeken, status, soort, herkomst).
@@ -1157,7 +1157,20 @@ Rijkswaterstaat** (Loo Plan, 30 oktober 2019, definitief) en het CROW **Standaar
 Het register (**Werkpakketten → Storingen en gebreken**, of `#/storingen`) werkt twee kanten op:
 
 - **Kantoor zet klaar**: *＋ Storing of gebrek klaarzetten* – object, wat het is, wat er aan de hand is, referentie (meldingsnummer),
-  gemeld om, **urgentie** (direct, binnen 24 uur, deze week, normaal), **wie het oplost** (of iedereen) en een instructie voor buiten.
+  gemeld om, **urgentie**, **wie het oplost** (of iedereen) en een instructie voor buiten.
+  - **Locatie:** bij een **puntobject** is de locatie automatisch dat punt. Bij een **lijn of vlak** vraagt het formulier de
+    **exacte locatie**: tik op de kaart (de speld is versleepbaar) of gebruik *Mijn locatie gebruiken* (GPS van het toestel).
+    Zonder locatie kun je de melding niet opslaan. Heeft het object geen ligging, dan mag je de plek optioneel aanwijzen.
+  - **Foto's:** met *Foto toevoegen* (op de telefoon direct de camera) kun je een of meer foto's bij de melding zetten.
+    Ze staan in het register (fototeken bij de melding) en bovenaan het storingsformulier van wie hem oplost, samen met de
+    precieze plek (link naar de kaart).
+  - **Urgenties per contract:** onder **Instellingen → Contract** staat het blok *Urgenties storingen en gebreken*. Daar zet je de
+    urgenties uit het contract, van meest naar minst urgent, elk met een termijn (bijv. *Spoed – binnen 2 uur*). Inladen kan
+    met *Importeren uit Excel* (kolom A = naam, kolom B = termijn, een kopregel mag) of *Plakken uit contract* (een regel per
+    urgentie, naam en termijn gescheiden door tab of puntkomma). Zonder eigen lijst gelden de standaardurgenties (direct,
+    binnen 24 uur, deze week, normaal). Buiten gemeld = standaard de bovenste, op kantoor = de onderste. De meest urgente
+    krijgen in het register een kleur (rood, lichtrood, geel), de onderste niet. Meldingen uit het koppelschema krijgen de
+    urgentie uit de lijst die het best past; oude meldingen houden hun urgentie.
 - **Buiten** staat op de startpagina de tegel **Storingen en gebreken** met het aantal dat klaarstaat (en hoeveel *direct*). Daar zie
   je wat voor jou (of voor iedereen) klaarstaat; **Oplossen** opent het storingsformulier met object, melding, referentie en de
   instructie al ingevuld. Buiten kun je ook **nieuw** iets doen: *Storing of gebrek oplossen* (direct oplossen) of *Alleen melden –

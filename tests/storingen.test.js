@@ -115,3 +115,42 @@ test('storingen-export: registraties van het verhelpen (alle, alleen opgeloste, 
   const zr = alle.zaakRijen.find((r) => r.waarden[0] === 'P-S26-0001').waarden;
   assert.deepEqual(zr.slice(-2), ['Jan', 'Motor vervangen']);
 });
+
+test('urgenties per contract: eigen lijst, naam, rang, kleur en omzetten', () => {
+  assert.deepEqual(S.urgentiesVan(null).map((u) => u.id), ['direct', '24u', 'week', 'normaal']);
+  assert.deepEqual(S.urgentiesVan({ urgenties: [] }).map((u) => u.id), ['direct', '24u', 'week', 'normaal']);
+  const eigen = [{ id: 'spoed', label: 'Spoed', termijn: '2 uur' }, { id: 'hoog', label: 'Hoog', termijn: '' }, { id: 'laag', label: 'Laag', termijn: '' }];
+  const lijst = S.urgentiesVan({ urgenties: eigen });
+  assert.deepEqual(lijst, eigen);
+  assert.equal(S.urgentieNaam('hoog', lijst), 'Hoog');
+  assert.equal(S.urgentieNaam('24u', lijst), 'Binnen 24 uur', 'oude waarde houdt zijn naam');
+  assert.equal(S.urgentieNaam('', lijst), '');
+  assert.equal(S.urgentieRang('spoed', lijst), 0);
+  assert.equal(S.urgentieRang('', lijst), 3);
+  assert.deepEqual(lijst.map((u) => S.urgentieNiveau(u.id, lijst)), [1, 3, 0]);
+  assert.deepEqual(S.STANDAARD_URGENTIES.map((u) => S.urgentieNiveau(u.id)), [1, 2, 3, 0]);
+  assert.equal(S.passendeUrgentie('direct', lijst), 'spoed');
+  assert.equal(S.passendeUrgentie('normaal', lijst), 'laag');
+  assert.equal(S.passendeUrgentie('hoog', lijst), 'hoog');
+  assert.equal(S.passendeUrgentie('week', S.STANDAARD_URGENTIES), 'week');
+});
+
+test('urgenties uit een tabel of geplakte tekst uit het contract', () => {
+  const bestaand = [{ id: 'direct', label: 'Spoed', termijn: '' }];
+  const r = S.urgentiesUitTabel([['Urgentie', 'Termijn'], ['Spoed', 'binnen 2 uur'], ['Hoog', '24 uur'], ['', 'x'], ['hoog', 'dubbel'], ['Normaal (laag)', '']], bestaand);
+  assert.deepEqual(r, [{ id: 'direct', label: 'Spoed', termijn: 'binnen 2 uur' }, { id: 'hoog', label: 'Hoog', termijn: '24 uur' }, { id: 'normaal-laag', label: 'Normaal (laag)', termijn: '' }]);
+  assert.deepEqual(S.regelsUitTekst('Spoed; 2 uur\nHoog\t1 dag\nLaag - 4 weken'), [['Spoed', '2 uur'], ['Hoog', '1 dag'], ['Laag', '4 weken']]);
+  assert.equal(S.nieuweUrgentieId('Hoog', [{ id: 'hoog' }]), 'hoog-2');
+});
+
+test('zaken sorteren op de urgentie van het contract en nemen locatie en foto\'s mee', () => {
+  const lijst = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }];
+  const z = S.zaken({ meldingen: [
+    { id: 'm1', objectId: 'o', urgentie: 'b', gemeldOp: '2026-01-02' },
+    { id: 'm2', objectId: 'o', urgentie: 'a', gemeldOp: '2026-01-01', locatie: { lat: 52, lng: 5, bron: 'kaart' }, fotoIds: ['f1'] },
+  ], werk: [], urgenties: lijst });
+  assert.deepEqual(z.map((x) => x.id), ['m2', 'm1']);
+  assert.deepEqual(z[0].locatie, { lat: 52, lng: 5, bron: 'kaart' });
+  assert.deepEqual(z[0].fotoIds, ['f1']);
+  assert.deepEqual(z[1].fotoIds, []);
+});

@@ -44,7 +44,7 @@ export function rijen(zaken, fmt, { registraties = 'alle' } = {}) {
     const o = fmt.object(z.objectId) ?? {};
     const l = z.laatste;
     zaakRijen.push({
-      waarden: [z.nummer ?? '', z.referentie, SR.STATUS[z.status].label, SR.URGENTIE_LABEL[z.urgentie] ?? '', o.code ?? '', o.naam ?? '', z.type, z.omschrijving, fmt.pakket?.(z.pakketId) ?? '',
+      waarden: [z.nummer ?? '', z.referentie, SR.STATUS[z.status].label, (fmt.urgentie ? fmt.urgentie(z.urgentie) : SR.URGENTIE_LABEL[z.urgentie] ?? ''), o.code ?? '', o.naam ?? '', z.type, z.omschrijving, fmt.pakket?.(z.pakketId) ?? '',
         datumTijd(z.gemeldOp), z.bron === 'kantoor' ? 'Kantoor' : 'Buiten', fmt.naam(z.door), fmt.naam(z.toegewezenAan), z.melding?.opmerking ?? '',
         z.acties.length, datumTijd(l?.storing?.opgelostOp || l?.datum), l ? fmt.resultaat(l.storing?.resultaat) : '', l?.storing?.resultaat !== 'opgelost' ? (l?.vervolg ?? '') : '',
         datumTijd(z.opgelostOp), z.opgelostOp ? doorlooptijdUren(z.gemeldOp, z.opgelostOp) : '', z.uren.manuren || '', z.uren.materieeluren || '', z.uren.totaal || '',

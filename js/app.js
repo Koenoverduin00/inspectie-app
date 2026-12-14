@@ -4004,8 +4004,8 @@ async function dashboard() {
     raming: () => ({ n: euro(maatregelenOpen.reduce((t, m) => t + (Number(m.gebrek.kostenraming) || 0), 0)), href: '#/maatregelen' }),
     inspecties30: () => ({ n: inspecties.filter((i) => i.status === 'afgerond' && String(i.datum) >= grens30 && String(i.datum) <= nu).length, href: '#/inspecties' }),
     objecten: () => ({ n: objecten.length, href: '#/objecten' }),
-    storingenOpen: () => { const n = SR.zaken({ meldingen: meldingenDash, werk: werkzaamheden }).filter((z) => z.status === 'open' || z.status === 'bezig').length; return { n, href: '#/storingen', k: kl(n) }; },
-    storingenDirect: () => { const n = SR.zaken({ meldingen: meldingenDash, werk: werkzaamheden }).filter((z) => (z.status === 'open' || z.status === 'bezig') && z.urgentie === 'direct').length; return { n, href: '#/storingen', k: kl(n, 'slecht') }; },
+    storingenOpen: () => { const n = SR.zaken({ meldingen: meldingenDash, werk: werkzaamheden, urgenties: regUrgenties() }).filter((z) => z.status === 'open' || z.status === 'bezig').length; return { n, href: '#/storingen', k: kl(n) }; },
+    storingenDirect: () => { const n = SR.zaken({ meldingen: meldingenDash, werk: werkzaamheden, urgenties: regUrgenties() }).filter((z) => (z.status === 'open' || z.status === 'bezig') && z.urgentie && SR.urgentieNiveau(z.urgentie, regUrgenties()) === 1).length; return { n, href: '#/storingen', k: kl(n, 'slecht') }; },
     zonderVrijgave: () => { const n = eco.overzicht({ objecten, vrijgaven: vrijgavenDash, pakketten: g.pakketten, datum: nu, status: 'aandacht' }).lijst.length; return { n, href: '#/vrijgaven', k: kl(n) }; },
     doorzetbak: () => { const n = werkpuntenDash.filter((p) => p.status === 'te beoordelen').length; return { n, href: '#/doorzetten', k: kl(n) }; },
   };
@@ -5641,6 +5641,88 @@ async function rapportenPagina() {
     if (s === 'vrijgave') return (await inProject('vrijgaven')).sort((a, b) => datum(b).localeCompare(datum(a)))[0]?.id;
     return (await inProject('inspecties')).filter((i) => rapportSoortVan(i) === s).sort((a, b) => datum(b).localeCompare(datum(a)))[0]?.id;
   };
+  // Urgenties van storingen en gebreken: per contract een eigen lijst (van meest naar minst urgent), los opgeslagen.
+  let urg = SR.urgentiesVan(project).map((u) => ({ ...u }));
+  let urgGewijzigd = false;
+  const tekenUrgenties = () => {
+    const el = app.querySelector('#ur-blok');
+    if (!el) return;
+    const uit = beheer ? '' : 'disabled';
+    el.innerHTML = `<div class="paginakop" style="margin-bottom:.25rem"><h2 style="margin:0">Urgenties storingen en gebreken <small class="zacht">(dit contract)</small></h2>
+        ${beheer ? `<span class="knoppen"><label class="knop klein">${I.excel} Importeren uit Excel<input type="file" id="ur-import" accept=".xlsx,.csv,.txt" hidden></label>
+          <button type="button" class="knop klein" id="ur-plakknop">${I.concept} Plakken uit contract</button>
+          <button type="button" class="knop primair klein" id="ur-opslaan" ${urgGewijzigd ? '' : 'disabled'}>${I.vink} Opslaan</button></span>` : ''}</div>
+      <p><small>Hieruit kies je bij het melden van een storing of gebrek. Van <strong>meest</strong> naar <strong>minst</strong> urgent: de bovenste is de standaard als iemand buiten meldt, de onderste als kantoor iets klaarzet.
+        De meest urgente krijgen een kleur in het register, de onderste niet. ${project.urgenties?.length ? '' : '<strong>Dit project gebruikt nu de standaardurgenties.</strong>'}</small></p>
+      <table class="ur-tabel"><tbody>${urg.map((u, n) => `<tr data-n="${n}"><td class="ur-nr">${n + 1}</td>
+        <td><input data-ur="label" value="${esc(u.label)}" maxlength="40" placeholder="bijv. Spoed" aria-label="Naam urgentie ${n + 1}" ${uit}></td>
+        <td><input data-ur="termijn" value="${esc(u.termijn ?? '')}" maxlength="60" placeholder="termijn, bijv. binnen 4 uur" aria-label="Termijn urgentie ${n + 1}" ${uit}></td>
+        ${beheer ? `<td class="ur-knoppen"><button type="button" class="knop klein" data-ur="op" aria-label="Omhoog" ${n === 0 ? 'disabled' : ''}>↑</button><button type="button" class="knop klein" data-ur="neer" aria-label="Omlaag" ${n === urg.length - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" class="knop klein gevaar" data-ur="weg" aria-label="Urgentie verwijderen" ${urg.length === 1 ? 'disabled' : ''}>${I.kruis}</button></td>` : ''}</tr>`).join('')}</tbody></table>
+      ${beheer ? `<div class="knoppen" style="margin-top:.5rem"><button type="button" class="knop klein" id="ur-bij">＋ Urgentie</button><button type="button" class="knop klein" id="ur-standaard">Standaard herstellen</button></div>
+      <div id="ur-plakvak" hidden><textarea class="ur-plak" id="ur-plaktekst" placeholder="Plak de urgenties uit het contract, één per regel: naam en termijn gescheiden door een tab of puntkomma.&#10;Spoed; binnen 2 uur&#10;Hoog; binnen 24 uur&#10;Normaal; binnen 5 werkdagen&#10;Laag; binnen 4 weken"></textarea>
+        <div class="knoppen"><button type="button" class="knop klein primair" id="ur-plakover">Overnemen</button></div></div>
+      <p><small>Excel of CSV: <strong>kolom A = naam</strong>, <strong>kolom B = termijn</strong>, van meest naar minst urgent (een kopregel mag). Importeren vervangt de lijst; bestaande meldingen met dezelfde naam houden hun urgentie.</small></p>` : ''}`;
+    const knop = () => { const k = el.querySelector('#ur-opslaan'); if (k) k.disabled = !urgGewijzigd; formulierGewijzigd = gewijzigd || urgGewijzigd; };
+    const zetLijst = (nieuw) => { urg = nieuw; urgGewijzigd = true; tekenUrgenties(); };
+    el.querySelector('tbody').addEventListener('input', (e) => {
+      const n = Number(e.target.closest('[data-n]')?.dataset.n);
+      if (!e.target.dataset.ur) return;
+      urg[n] = { ...urg[n], [e.target.dataset.ur]: e.target.value };
+      urgGewijzigd = true; knop();
+    });
+    el.querySelector('tbody').addEventListener('click', (e) => {
+      const k = e.target.closest('button[data-ur]');
+      if (!k) return;
+      const n = Number(k.closest('[data-n]').dataset.n);
+      const l = [...urg];
+      if (k.dataset.ur === 'op' && n > 0) [l[n - 1], l[n]] = [l[n], l[n - 1]];
+      if (k.dataset.ur === 'neer' && n < l.length - 1) [l[n + 1], l[n]] = [l[n], l[n + 1]];
+      if (k.dataset.ur === 'weg') l.splice(n, 1);
+      zetLijst(l);
+    });
+    el.querySelector('#ur-bij')?.addEventListener('click', () => {
+      zetLijst([...urg, { id: SR.nieuweUrgentieId('nieuw', urg), label: '', termijn: '' }]);
+      el.querySelector('tbody tr:last-child input')?.focus();
+    });
+    el.querySelector('#ur-standaard')?.addEventListener('click', () => zetLijst(SR.STANDAARD_URGENTIES.map((u) => ({ ...u }))));
+    el.querySelector('#ur-plakknop')?.addEventListener('click', () => { const v = el.querySelector('#ur-plakvak'); v.hidden = !v.hidden; if (!v.hidden) el.querySelector('#ur-plaktekst').focus(); });
+    const neemOver = (regels, bron) => {
+      const nieuw = SR.urgentiesUitTabel(regels, urg);
+      if (!nieuw.length) return melding(`Geen urgenties gevonden in ${bron}. Zet de naam in de eerste kolom en de termijn in de tweede.`, 'fout');
+      zetLijst(nieuw);
+      melding(`${nieuw.length} urgentie${nieuw.length === 1 ? '' : 's'} overgenomen uit ${bron}. Vergeet niet op te slaan.`);
+    };
+    el.querySelector('#ur-plakover')?.addEventListener('click', () => neemOver(SR.regelsUitTekst(el.querySelector('#ur-plaktekst').value), 'de geplakte tekst'));
+    el.querySelector('#ur-import')?.addEventListener('change', async (e) => {
+      const bestand = e.target.files?.[0];
+      e.target.value = '';
+      if (!bestand) return;
+      try {
+        const [blad] = await leesDecompBestand(bestand);
+        neemOver(blad?.regels ?? [], 'het bestand');
+      } catch (fout) {
+        console.error(fout);
+        melding(`Importeren mislukt: ${fout.message}`, 'fout');
+      }
+    });
+    el.querySelector('#ur-opslaan')?.addEventListener('click', async () => {
+      const schoon = [];
+      for (const u of urg) {
+        const label = String(u.label ?? '').trim();
+        if (!label || schoon.some((x) => x.label.toLowerCase() === label.toLowerCase())) continue;
+        schoon.push({ id: u.id || SR.nieuweUrgentieId(label, schoon), label, termijn: String(u.termijn ?? '').trim() });
+      }
+      if (!schoon.length) return melding('Geef minstens één urgentie een naam.', 'fout');
+      const standaard = JSON.stringify(schoon) === JSON.stringify(SR.STANDAARD_URGENTIES);
+      const p2 = await bewaarActiefProject(() => ({ urgenties: standaard ? [] : schoon }));
+      project.urgenties = p2.urgenties;
+      urg = SR.urgentiesVan(p2).map((u) => ({ ...u }));
+      urgGewijzigd = false; formulierGewijzigd = gewijzigd;
+      melding(standaard ? 'Urgenties opgeslagen (standaard)' : `${schoon.length} urgenties opgeslagen voor dit contract`);
+      tekenUrgenties();
+    });
+  };
   const teken = () => {
     const sj = sjVan(soort);
     const a = sj.algemeen;
@@ -5691,7 +5773,9 @@ async function rapportenPagina() {
           <ol class="rp-blokken">${sj.blokken.map(blokRij).join('')}</ol>
           ${beheer ? `<div class="knoppen"><button type="button" class="knop" id="rp-tekst">＋ Tekstblok</button><button type="button" class="knop" id="rp-herstel">Standaard herstellen</button></div>` : ''}
         </section>
-      </div>`;
+      </div>
+      <section class="kaart" id="ur-blok"></section>`;
+    tekenUrgenties();
     const naamVb = () => { const x = sjVan(soort); app.querySelector('#rp-naamvb').textContent = RP.bestandsnaam(x.algemeen.bestandsnaam, { project: project.code || project.naam, object: 'KW-001', soort: x.titel.split(' ')[0], datum: vandaag(), id: 'a1b2c3d4', uitvoerder: 'J. Jansen' }); };
     naamVb();
     const knopOpslaan = () => { const k = app.querySelector('#rp-opslaan'); if (k) k.disabled = !gewijzigd; formulierGewijzigd = gewijzigd; };
@@ -5882,7 +5966,7 @@ async function plaatsInRegister(koppelingen, punten) {
       await db.bewaar('meldingen', {
         ...(m ?? {}), id: mid, projectId: wp.projectId ?? projectId(), objectId: wp.bron.objectId, type: m?.type || soortVan(wp),
         melding: [mo.maatregel, [mo.bouwdeel, mo.gebrek].filter(Boolean).join(' – '), mo.toelichting].filter(Boolean).join('\n'),
-        referentie: m?.referentie ?? '', gemeldOp: m?.gemeldOp ?? nuLokaal(), urgentie: KP.MELDING_URGENTIE[mo.urgentie] ?? 'normaal',
+        referentie: m?.referentie ?? '', gemeldOp: m?.gemeldOp ?? nuLokaal(), urgentie: SR.passendeUrgentie(KP.MELDING_URGENTIE[mo.urgentie] ?? 'normaal', regUrgenties()),
         toegewezenAan: m?.toegewezenAan ?? '', opmerking: `Uit ${insp ? `${insp.soort || 'inspectie'} van ${datumNL(insp.datum)}` : 'een schouw'} (koppelschema)${wp.besluit?.keuze === 'meerwerk' ? ' · meerwerk' : ''}`,
         door: 'Koppelschema', bron: 'kantoor', vervallen: false, werkpuntId: wp.id, gebrekRef: { inspectieId: wp.bron.inspectieId, gebrekId: wp.bron.gebrekId },
         nummer: m?.nummer || await nieuwRegisterNummer(soortVan(wp)), pakketId: m?.pakketId || wp.bron.pakketId || '',
@@ -7165,7 +7249,7 @@ const mb = (bytes) => `${(bytes / 1048576).toLocaleString('nl-NL', { maximumFrac
 async function fotoOpslagBlok(el) {
   const [fotos, project, wachtrij, records] = await Promise.all([
     db.alle('fotos'), actiefProject(), db.sync.wachtrij(),
-    Promise.all(['inspecties', 'werkzaamheden', 'taken', 'vrijgaven'].map((s) => db.alle(s))).then((x) => x.flat()),
+    Promise.all(['inspecties', 'werkzaamheden', 'taken', 'vrijgaven', 'meldingen'].map((s) => db.alle(s))).then((x) => x.flat()),
   ]);
   const formaat = VAST_FOTOFORMAAT;
   const wachtend = new Set(wachtrij.filter((r) => r.store === 'fotos').map((r) => r.recordId));
@@ -9684,8 +9768,8 @@ async function mobielStart() {
     <span><strong>${esc(x.titel)}</strong><small>${objectNaam(x.object)}</small></span></a></li>`;
 
   // Storingenregister: wat er voor mij klaarstaat (van kantoor of eerder niet opgelost).
-  const regKlaar = SR.voorBuiten(SR.zaken({ meldingen: await inProject('meldingen'), werk: await inProject('werkzaamheden') }), ikEmail());
-  const regDirect = regKlaar.filter((z) => z.urgentie === 'direct').length;
+  const regKlaar = SR.voorBuiten(SR.zaken({ meldingen: await inProject('meldingen'), werk: await inProject('werkzaamheden'), urgenties: regUrgenties() }), ikEmail());
+  const regDirect = regKlaar.filter((z) => SR.urgentieNiveau(z.urgentie, regUrgenties()) === 1).length;
   app.innerHTML = `
     <div class="mstart">
       ${opslagKaart(opslagBevestiging(), { objectMap })}
@@ -10432,10 +10516,12 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
       : objectKeuzeVeld(objecten, w.objectId);
   const storingBanner = zaakMelding || zaakEerder
     ? `<div class="kaart storingbanner zaakbanner">${I.lijst} <strong>${zaakMelding ? 'Klaargezet in het storingenregister' : 'Vervolg op een eerdere registratie'}</strong>
-      ${zaakMelding?.urgentie ? ` <span class="label-status ${zaakMelding.urgentie === 'direct' ? 'verlopen' : 'binnenkort'}">${esc(SR.URGENTIE_LABEL[zaakMelding.urgentie] ?? '')}</span>` : ''}
+      ${zaakMelding?.urgentie ? ` <span class="label-status ${SR.urgentieNiveau(zaakMelding.urgentie, regUrgenties()) === 1 ? 'verlopen' : 'binnenkort'}">${esc(SR.urgentieNaam(zaakMelding.urgentie, regUrgenties()))}</span>` : ''}
       <br><small>${zaakMelding ? `Door ${esc(zaakMelding.door || 'kantoor')}${zaakMelding.gemeldOp ? ` · gemeld ${datumTijdNL(zaakMelding.gemeldOp)}` : ''}${zaakMelding.opmerking ? `<br>${I.taak} ${esc(zaakMelding.opmerking)}` : ''}`
     : `Eerder: ${datumTijdNL(zaakEerder.storing?.opgelostOp) || datumNL(zaakEerder.datum)}${zaakEerder.uitvoerder ? ` door ${esc(zaakEerder.uitvoerder)}` : ''} – ${esc(STORING_RESULTAAT[zaakEerder.storing?.resultaat]?.label ?? '')}${zaakEerder.vervolg ? `: ${esc(zaakEerder.vervolg)}` : ''}`}
-      <br>Melding, referentie en object staan al ingevuld; vul in wat je hebt gedaan.</small></div>`
+      <br>Melding, referentie en object staan al ingevuld; vul in wat je hebt gedaan.</small>
+      ${zaakMelding?.locatie && zaakMelding.locatie.bron !== 'object' && Number.isFinite(Number(zaakMelding.locatie.lat)) ? `<p class="zaakloc">${I.locatie} Precieze plek: <a href="https://www.google.com/maps/search/?api=1&query=${Number(zaakMelding.locatie.lat).toFixed(6)},${Number(zaakMelding.locatie.lng).toFixed(6)}" target="_blank" rel="noopener">${Number(zaakMelding.locatie.lat).toFixed(6)}, ${Number(zaakMelding.locatie.lng).toFixed(6)} ${I.extern}</a></p>` : ''}
+      ${zaakMelding?.fotoIds?.length ? await fotoGalerij(zaakMelding.fotoIds, { titel: "Foto's bij de melding" }) : ''}</div>`
     : `<div class="kaart storingbanner">${I.let} <strong>Storing of gebrek – altijd open</strong>
     <br><small>Hiervoor is geen werkpakket nodig, ook niet ’s nachts. Vink hieronder eventueel de openstaande maatregel aan die je hiermee oplost.</small></div>`;
   const st = w.storing ?? {};
@@ -17801,7 +17887,9 @@ const pakketTekstVan = (pakketten, id) => { const p = id ? pakketten.find((x) =>
 // --- Register op de kaart ------------------------------------------------------
 /** Kleur van een zaak op de kaart: open (naar urgentie), in behandeling, opgelost of vervallen. */
 const zaakKleur = (z) => (z.status === 'opgelost' ? '#1a7f37' : z.status === 'vervallen' ? '#9aa5b1' : z.status === 'bezig' ? '#e8a33d'
-  : z.urgentie === 'direct' ? '#b3261e' : z.urgentie === '24u' ? '#d1452f' : '#e8710a');
+  : { 1: '#b3261e', 2: '#d1452f' }[SR.urgentieNiveau(z.urgentie, regUrgenties())] ?? '#e8710a');
+/** Urgenties van het actieve project (eigen lijst uit het contract, anders de standaard). */
+const regUrgenties = () => SR.urgentiesVan(huidigProject);
 /** Plek van een zaak: de exacte locatie van de melding (bijv. uit het koppelschema), anders het midden van het object. */
 function zaakPlek(z, objectMap) {
   const l = z.melding?.locatie;
@@ -17857,14 +17945,15 @@ async function tekenRegisterKaart(el, { objectMap, popup }) {
   };
 }
 const registerLegenda = () => `<div class="mlegenda reglegenda">
-  <span><i class="regstip" style="background:#b3261e"></i>Open, direct</span><span><i class="regstip" style="background:#e8710a"></i>Open</span>
+  <span><i class="regstip" style="background:#b3261e"></i>Open, meest urgent</span><span><i class="regstip" style="background:#e8710a"></i>Open</span>
   <span><i class="regstip" style="background:#e8a33d"></i>In behandeling</span><span><i class="regstip" style="background:#1a7f37"></i>Opgelost</span><span><i class="regstip" style="background:#9aa5b1"></i>Vervallen</span></div>`;
 
 /** Storingen- en gebrekenregister: kantoor zet meldingen klaar, buiten worden ze opgelost of nieuw gemeld. */
 async function storingenPagina(_, __, { mobiel = false } = {}) {
   let [werk, objecten, meldingen, project, pakketten] = await Promise.all([inProject('werkzaamheden'), inProject('objecten'), inProject('meldingen'), actiefProject(), inProject('werkpakketten')]);
   const objectMap = new Map(objecten.map((o) => [o.id, o]));
-  let alle = SR.zaken({ meldingen, werk });
+  const urgenties = SR.urgentiesVan(project);
+  let alle = SR.zaken({ meldingen, werk, urgenties });
   // Elke storing en elk gebrek een eigen nummer: oude zaken alsnog nummeren, dubbele (offline) rechtzetten.
   const bij = SR.nummersBijwerken(alle, SR.projectAfkorting(project));
   if (bij.length) {
@@ -17875,7 +17964,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
       else { const w = await db.haal('werkzaamheden', id); if (w?.storing) await db.bewaar('werkzaamheden', { ...w, storing: { ...w.storing, nummer }, gewijzigd: nu }); }
     }
     [werk, meldingen] = await Promise.all([inProject('werkzaamheden'), inProject('meldingen')]);
-    alle = SR.zaken({ meldingen, werk });
+    alle = SR.zaken({ meldingen, werk, urgenties });
   }
   const pakketVan = (id) => pakketTekstVan(pakketten, id);
   const ik = ikEmail();
@@ -17885,7 +17974,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
   const oplosHref = (z) => `${mobiel ? '#/m/storing' : '#/storing'}?zaak=${encodeURIComponent(z.id)}${z.objectId ? `&object=${encodeURIComponent(z.objectId)}` : ''}`;
   const regHref = (w) => (mobiel ? `#/m/werk/${esc(w.id)}` : `#/werkzaamheden/${esc(w.id)}`);
   const statusChip = (z) => `<span class="label-status ${SR.STATUS[z.status].klasse}">${SR.STATUS[z.status].label}</span>`;
-  const urgChip = (z) => (z.urgentie && (z.status === 'open' || z.status === 'bezig') ? ` <span class="label-status urg-${esc(z.urgentie)}">${esc(SR.URGENTIE_LABEL[z.urgentie])}</span>` : '');
+  const urgChip = (z) => (z.urgentie && (z.status === 'open' || z.status === 'bezig') ? ` <span class="label-status urg-${SR.urgentieNiveau(z.urgentie, urgenties)}">${esc(SR.urgentieNaam(z.urgentie, urgenties))}</span>` : '');
   const bronTekst = (z) => (z.bron === 'kantoor' ? `${I.lijst} Klaargezet${z.door ? ` door ${esc(naamVan(z.door))}` : ''}` : `${I.locatie} Buiten gemeld${z.door ? ` door ${esc(z.door)}` : ''}`);
 
   if (mobiel) {
@@ -17906,7 +17995,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
           <span class="mregkop">${z.nummer ? `<span class="mregref">${esc(z.nummer)}</span>` : ''}${statusChip(z)}${urgChip(z)}</span>
           <strong>${o ? `${esc(o.code)} – ${esc(o.naam)}` : 'Onbekend object'}</strong>
           <small>${esc(z.type || 'Storing')}${z.gemeldOp ? ` · ${datumTijdNL(z.gemeldOp)}` : ''}</small>
-          <small class="mregtekst">${esc(String(z.omschrijving || '').slice(0, 140))}</small>
+          <small class="mregtekst">${esc(String(z.omschrijving || '').slice(0, 140))}${z.fotoIds?.length ? ` <span class="regfoto">${I.camera} ${z.fotoIds.length}</span>` : ''}</small>
           ${pakketVan(z.pakketId) ? `<small class="zacht">${I.pakket} ${esc(pakketVan(z.pakketId))}</small>` : ''}${z.referentie ? `<small class="zacht">Ref. opdrachtgever: ${esc(z.referentie)}</small>` : ''}
           ${z.laatste ? `<small class="zacht">Laatst: ${datumTijdNL(z.laatsteOp)} – ${esc(STORING_RESULTAAT[z.laatste.storing?.resultaat]?.label ?? '')}${z.laatste.vervolg ? `: ${esc(z.laatste.vervolg)}` : ''}</small>` : ''}
           ${z.toegewezenAan ? `<small class="zacht">${I.gebruiker} ${esc(naamVan(z.toegewezenAan))}</small>` : ''}</span>
@@ -17975,7 +18064,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
     : `<button type="button" class="linkknop refkoppel" data-ref="${esc(z.id)}" title="Referentie van de opdrachtgever koppelen">＋ Ref. opdrachtgever</button>`}</small></td>
       <td>${statusChip(z)}${urgChip(z)}</td>
       <td>${objectNaam(o)}${zaakPlek(z, objectMap) ? ` <button type="button" class="kaartpin" data-regkaart="${esc(z.id)}" title="Op de kaart tonen" aria-label="Op de kaart tonen">${I.locatie}</button>` : ''}<small class="subregel">${esc(z.type || '')}</small></td>
-      <td>${esc(String(z.omschrijving || '').slice(0, 140))}${pakketVan(z.pakketId) ? `<small class="subregel regpakket">${I.pakket} ${esc(pakketVan(z.pakketId))}</small>` : ''}${z.melding?.opmerking ? `<small class="subregel">${I.taak} ${esc(z.melding.opmerking)}</small>` : ''}${z.toegewezenAan ? `<small class="subregel">${I.gebruiker} ${esc(naamVan(z.toegewezenAan))}</small>` : ''}</td>
+      <td>${esc(String(z.omschrijving || '').slice(0, 140))}${z.fotoIds?.length ? ` <span class="regfoto" title="${z.fotoIds.length} foto('s) bij de melding">${I.camera} ${z.fotoIds.length}</span>` : ''}${pakketVan(z.pakketId) ? `<small class="subregel regpakket">${I.pakket} ${esc(pakketVan(z.pakketId))}</small>` : ''}${z.melding?.opmerking ? `<small class="subregel">${I.taak} ${esc(z.melding.opmerking)}</small>` : ''}${z.toegewezenAan ? `<small class="subregel">${I.gebruiker} ${esc(naamVan(z.toegewezenAan))}</small>` : ''}</td>
       <td class="verberg-mobiel nowrap">${z.gemeldOp ? datumTijdNL(z.gemeldOp) : '–'}<small class="subregel">${bronTekst(z)}</small></td>
       <td>${z.acties.length ? z.acties.map((a) => `<a href="${regHref(a)}" class="regactie"><span class="stip" style="background:${STORING_RESULTAAT[a.storing?.resultaat]?.kleur ?? '#8a96a3'}"></span>${datumTijdNL(a.storing?.opgelostOp) || datumNL(a.datum)}${a.uitvoerder ? ` · ${esc(a.uitvoerder)}` : ''} – ${esc(STORING_RESULTAAT[a.storing?.resultaat]?.label ?? '')} ${beoordelingLabel(a)}</a>`).join('') : '<small class="zacht">Nog niets gedaan</small>'}
         ${z.opgelostOp && z.gemeldOp ? `<small class="subregel">opgelost na ${duurTekst(z.gemeldOp, z.opgelostOp)}</small>` : ''}</td>
@@ -18075,7 +18164,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
     const extraVan = (a) => extraWeergave(a, werkDefs).map(({ d: dd, v }) => [dd.label, dd.type === 'foto' ? `${(v ?? []).length} foto('s)` : dd.type === 'bijlage' ? (v ?? []).map((x) => x.naam).join(', ') : velden.toonWaarde(dd, v, datumNL)]);
     const maatregelenVan = (a) => (a.maatregelen ?? []).map((m) => { const g = KP.bevindingen(inspMap.get(m.inspectieId) ?? {}).find((x) => x.id === m.gebrekId) ?? (inspMap.get(m.inspectieId)?.gebreken ?? []).find((x) => x.id === m.gebrekId); return g ? [g.bouwdeel, g.gebrek, KP.maatregelNaam(g)].filter(Boolean).join(' – ') : ''; }).filter(Boolean).join('; ');
     const wb = SX.maakWerkboek(ExcelJS, selectie, { project: project?.naam ?? '', selectie: `${tekstSelectie} – ${selectie.length} stuks` }, {
-      object: (id) => objectMap.get(id), naam: (e) => (e ? naamVan(e) : ''), resultaat: (k) => STORING_RESULTAAT[k]?.label ?? '', pakket: pakketVan,
+      object: (id) => objectMap.get(id), naam: (e) => (e ? naamVan(e) : ''), urgentie: (u) => SR.urgentieNaam(u, urgenties), resultaat: (k) => STORING_RESULTAAT[k]?.label ?? '', pakket: pakketVan,
       beoordeling: (r) => BEOORDELING[beoordelingVan(r)]?.label ?? '', extra: extraVan, maatregelen: maatregelenVan,
       fotos: (a) => [...(a.fotoIds ?? []), ...(a.extraFotoIds ?? [])].length || '',
     }, { registraties: regKeuze });
@@ -18154,7 +18243,16 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
   objecten.sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }));
   const bestaand = id ? await db.haal('meldingen', id) : null;
   if (id && !bestaand) { app.innerHTML = leegKaart('Melding niet gevonden.', '<a class="knop" href="#/storingen">Naar het register</a>'); return; }
-  const m = bestaand ?? { objectId: objectId ?? '', type: 'Storing', melding: '', referentie: '', gemeldOp: nuLokaal(), urgentie: mobiel ? 'direct' : 'normaal', toegewezenAan: '', opmerking: '', pakketId: pakketId ?? '' };
+  const urgenties = SR.urgentiesVan(project);
+  // Nieuw: buiten gemeld = de meest urgente, op kantoor = de minst urgente uit de lijst van het contract.
+  const m = bestaand ?? { objectId: objectId ?? '', type: 'Storing', melding: '', referentie: '', gemeldOp: nuLokaal(), urgentie: (mobiel ? urgenties[0] : urgenties[urgenties.length - 1]).id, toegewezenAan: '', opmerking: '', pakketId: pakketId ?? '' };
+  const urgentieOpties = urgenties.map((u) => [u.id, u.termijn ? `${u.label} (${u.termijn})` : u.label]);
+  // Foto's bij de melding en de exacte plek (bij een lijn of vlak verplicht; bij een punt het punt van het object).
+  const fotos = bestaand?.fotoIds?.length ? await laadFotos(bestaand.fotoIds) : [];
+  const origineleFotos = new Set(bestaand?.fotoIds ?? []);
+  let locatie = m.locatie ?? null;
+  let gekozenObject = m.objectId ?? '';
+  let lKaart = null;
   // Werkpakketten waarin het object zit (het werkpakket waaruit gemeld wordt).
   const pakketOpties = (oid) => pakketten.filter((p) => pakketZichtbaar(p) && (!oid || (p.objecten ?? []).includes(oid) || p.id === m.pakketId))
     .sort((a, b) => metCode(a).localeCompare(metCode(b), 'nl', { numeric: true }));
@@ -18170,7 +18268,9 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
       <textarea id="f-melding" name="melding" maxlength="2000" style="min-height:80px" placeholder="bijv. slagboom gaat niet open, lantaarnpaal brandt niet, losse tegel op het voetpad">${esc(m.melding ?? '')}</textarea></div>
     <div class="veld"><label for="f-pakket">Gemeld vanuit werkpakket</label><select id="f-pakket" name="pakketId">${pakketSelect(m.objectId, m.pakketId ?? '')}</select></div>
     <div class="veld"><label for="f-referentie">Referentie opdrachtgever</label><input id="f-referentie" name="referentie" maxlength="80" autocomplete="off" value="${esc(m.referentie ?? '')}" placeholder="bijv. meldingsnummer of ticket van de opdrachtgever"></div>
-    <div class="veld breed"><label>Urgentie</label>${segment('urgentie', m.urgentie || 'normaal', SR.URGENTIES)}</div>
+    <div class="veld breed wkaartveld" id="f-locatieveld" hidden></div>
+    <div class="veld breed"><label>Foto's</label><div id="f-fotos"></div></div>
+    <div class="veld breed"><label>Urgentie</label>${segment('urgentie', SR.passendeUrgentie(m.urgentie, urgenties), urgentieOpties)}</div>
     ${mobiel ? '' : `<div class="veld"><label for="f-toegewezen">Wie lost het op?</label><select id="f-toegewezen" name="toegewezenAan">${optie('', 'Iedereen (eerste die het oppakt)', m.toegewezenAan)}${leden.map((e) => optie(e, naamVan(e), m.toegewezenAan)).join('')}</select></div>
     <div class="veld breed"><label for="f-opmerking">Instructie voor buiten</label><textarea id="f-opmerking" name="opmerking" maxlength="1000" style="min-height:60px" placeholder="bijv. sleutel bij de beheerder ophalen, melder bellen: 06-…">${esc(m.opmerking ?? '')}</textarea></div>`}`;
   const titel = bestaand ? 'Melding bewerken' : mobiel ? 'Storing of gebrek melden' : 'Storing of gebrek klaarzetten';
@@ -18186,29 +18286,127 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
   const form = app.querySelector('#form');
   koppelObjectKeuze(form, objecten);
   form.addEventListener('input', () => { formulierGewijzigd = true; });
-  // Ander object gekozen: de werkpakketten van dat object.
-  form.addEventListener('change', (e) => {
+
+  // Locatie: punt-object = automatisch dat punt; lijn of vlak = op de kaart aanwijzen (of GPS van het toestel).
+  const locatieNodig = () => { const o = objecten.find((x) => x.id === gekozenObject); return !!o && !HS.objectPunt(o) && !!objectGeometrie(o); };
+  const locTekst = () => (locatie ? `${I.locatie} ${Number(locatie.lat).toFixed(6)}, ${Number(locatie.lng).toFixed(6)} <small class="zacht">${locatie.bron === 'gps' ? `GPS toestel${locatie.nauwkeurigheid ? ` ±${Math.round(locatie.nauwkeurigheid)} m` : ''}` : 'op de kaart gekozen'}</small>`
+    : '<span class="zacht">Nog geen locatie gekozen</span>');
+  const tekenLocatie = async () => {
+    const veld = form.querySelector('#f-locatieveld');
+    lKaart?.remove(); lKaart = null;
+    const o = objecten.find((x) => x.id === gekozenObject);
+    if (!o) { veld.hidden = true; veld.innerHTML = ''; locatie = null; return; }
+    veld.hidden = false;
+    veld.classList.remove('ontbreekt');
+    const punt = HS.objectPunt(o);
+    if (punt) {
+      locatie = { ...punt, bron: 'object' };
+      veld.innerHTML = `<label>Locatie</label><p class="mlocpunt">${I.locatie} Het punt van het object <small class="zacht">${punt.lat.toFixed(6)}, ${punt.lng.toFixed(6)}</small></p>`;
+      return;
+    }
+    if (locatie?.bron === 'object') locatie = null;
+    const geo = objectGeometrie(o);
+    const soort = geo ? (/Line/.test(geo.type) ? 'een lijn' : 'een vlak') : '';
+    veld.innerHTML = `<label class="${geo ? 'vereist' : ''}">Exacte locatie</label>
+      <small>${geo ? `Dit object is ${soort}. Tik op de kaart waar de storing of het gebrek precies zit; de speld kun je verslepen.` : 'Dit object heeft geen ligging. Tik eventueel op de kaart waar het is.'}</small>
+      <div class="wkaart mlockaart" id="f-lockaart" role="application" aria-label="Kaart: tik om de locatie te kiezen"></div>
+      <div class="mlocregel"><span id="f-loccoord">${locTekst()}</span><button type="button" class="knop klein" id="f-locgps">${I.locatie} Mijn locatie gebruiken</button></div>`;
+    const vak = veld.querySelector('#f-lockaart');
+    const L = await laadLeaflet().catch(() => null);
+    if (!L || !vak.isConnected) return;
+    const map = L.map(vak, { scrollWheelZoom: false });
+    lKaart = map;
+    voegAchtergrondToe(L, map);
+    const omtrek = geo ? L.geoJSON({ type: 'Feature', geometry: geo, properties: {} }, { style: { color: '#0b4f6c', weight: 3, fillOpacity: 0.1, interactive: false } }).addTo(map) : null;
+    if (locatie) map.setView([locatie.lat, locatie.lng], 18, { animate: false });
+    else if (omtrek?.getBounds().isValid()) map.fitBounds(omtrek.getBounds(), { padding: [20, 20], maxZoom: 18, animate: false });
+    else map.setView([52.1, 5.1], 8, { animate: false });
+    let speld = null;
+    const zet = (lat, lng, bron, nauwkeurigheid) => {
+      locatie = { lat: Number(lat.toFixed(7)), lng: Number(lng.toFixed(7)), bron, ...(nauwkeurigheid ? { nauwkeurigheid: Math.round(nauwkeurigheid) } : {}) };
+      formulierGewijzigd = true;
+      if (!speld) {
+        speld = L.marker([locatie.lat, locatie.lng], { draggable: true, autoPan: true }).addTo(map);
+        speld.on('dragend', () => { const q = speld.getLatLng(); zet(q.lat, q.lng, 'kaart'); });
+      } else speld.setLatLng([locatie.lat, locatie.lng]);
+      const t = veld.querySelector('#f-loccoord');
+      if (t) t.innerHTML = locTekst();
+      veld.classList.remove('ontbreekt');
+    };
+    if (locatie) {
+      speld = L.marker([locatie.lat, locatie.lng], { draggable: true, autoPan: true }).addTo(map);
+      speld.on('dragend', () => { const q = speld.getLatLng(); zet(q.lat, q.lng, 'kaart'); });
+    }
+    map.on('click', (e) => zet(e.latlng.lat, e.latlng.lng, 'kaart'));
+    veld.querySelector('#f-locgps').onclick = () => {
+      if (!navigator.geolocation) return melding('Dit toestel geeft geen locatie door.', 'fout');
+      melding('Locatie bepalen…');
+      navigator.geolocation.getCurrentPosition((pos) => {
+        if (!vak.isConnected) return;
+        zet(pos.coords.latitude, pos.coords.longitude, 'gps', pos.coords.accuracy);
+        map.setView([locatie.lat, locatie.lng], 18);
+        melding('Locatie van je toestel gebruikt');
+      }, () => melding('Locatie niet beschikbaar. Tik op de kaart om de plek te kiezen.', 'fout'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+    };
+    setTimeout(() => map.invalidateSize(), 50);
+  };
+
+  const toonFotos = () => {
+    form.querySelector('#f-fotos').innerHTML = `<div class="fotos">${fotos.map((f, n) => `<div class="foto"><img src="${esc(f.data)}" alt="Foto ${n + 1}" data-lichtbak>
+      <button type="button" data-foto-weg="${n}" aria-label="Foto verwijderen">×</button>${fotoOnderschrift(f.info ?? FOTO_INFO.get(f.id), { kort: true })}</div>`).join('')}
+      <label class="knop fotoknop">${I.camera} Foto toevoegen<input type="file" accept="image/*" ${mobiel ? 'capture="environment"' : ''} multiple id="f-foto-input"></label></div>`;
+  };
+  toonFotos();
+  form.addEventListener('click', (e) => {
+    const weg = e.target.closest('[data-foto-weg]');
+    if (!weg) return;
+    fotos.splice(Number(weg.dataset.fotoWeg), 1);
+    formulierGewijzigd = true;
+    toonFotos();
+  });
+
+  // Ander object gekozen: de werkpakketten en de locatie van dat object.
+  form.addEventListener('change', async (e) => {
+    if (e.target.id === 'f-foto-input') {
+      if (!e.target.files?.length) return;
+      melding(`${e.target.files.length} foto('s) verwerken…`);
+      try { for (const bestand of [...e.target.files]) fotos.push(await nieuweFoto(bestand)); formulierGewijzigd = true; } catch (fout) { melding(fout.message, 'fout'); }
+      toonFotos();
+      return;
+    }
     if (e.target.name !== 'objectId') return;
     const sel = form.querySelector('#f-pakket');
     const nu2 = sel.value;
     sel.innerHTML = pakketSelect(e.target.value, pakketOpties(e.target.value).some((p) => p.id === nu2) ? nu2 : '');
+    if (e.target.value !== gekozenObject) { gekozenObject = e.target.value; locatie = null; tekenLocatie(); }
   });
+  tekenLocatie();
+
   form.onsubmit = async (e) => {
     e.preventDefault();
     const d = formulierData(form);
     if (!d.objectId) return melding('Kies een object.', 'fout');
     if (!String(d.melding ?? '').trim()) { form.querySelector('#f-melding').focus(); return melding('Beschrijf wat er aan de hand is.', 'fout'); }
+    if (locatieNodig() && !locatie) {
+      const veld = form.querySelector('#f-locatieveld');
+      veld.classList.add('ontbreekt');
+      veld.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return melding('Dit object is een lijn of vlak: tik op de kaart waar het precies zit.', 'fout');
+    }
     const nu = new Date().toISOString();
     const nieuw = {
       ...(bestaand ?? {}), id: bestaand?.id ?? nieuwId(), projectId: bestaand?.projectId ?? projectId(), objectId: d.objectId, type: d.type, melding: String(d.melding).trim(),
-      referentie: String(d.referentie ?? '').trim(), gemeldOp: d.gemeldOp ?? '', urgentie: d.urgentie || 'normaal',
+      referentie: String(d.referentie ?? '').trim(), gemeldOp: d.gemeldOp ?? '', urgentie: d.urgentie || urgenties[urgenties.length - 1].id,
+      locatie: locatie ? { ...locatie } : null, fotoIds: fotos.map((f) => f.id),
       pakketId: d.pakketId ?? '', nummer: bestaand?.nummer || await nieuwRegisterNummer(d.type, d.gemeldOp),
       toegewezenAan: mobiel ? (bestaand?.toegewezenAan ?? '') : (d.toegewezenAan ?? ''), opmerking: mobiel ? (bestaand?.opmerking ?? '') : String(d.opmerking ?? '').trim(),
       door: bestaand?.door ?? (ikEmail() || instelling.lees('inspecteur') || ''), bron: bestaand?.bron ?? (mobiel ? 'buiten' : 'kantoor'),
       aangemaakt: bestaand?.aangemaakt ?? nu, gewijzigd: nu,
     };
+    await bewaarFotoLijsten([fotos], origineleFotos, { meldingId: nieuw.id, projectId: nieuw.projectId, datum: nu });
     await db.bewaar('meldingen', nieuw);
     formulierGewijzigd = false;
+    lKaart?.remove();
     gedaan(bestaand ? 'Melding bijgewerkt' : mobiel ? `Gemeld als ${nieuw.nummer}` : `Klaargezet als ${nieuw.nummer}`, { object: objecten.find((o) => o.id === d.objectId), extra: mobiel ? 'Staat in het register; iemand kan hem nu oplossen.' : 'Staat in het register en op de telefoons.' });
     location.hash = terug;
   };
