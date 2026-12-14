@@ -1179,7 +1179,7 @@ Het register (**Werkpakketten → Storingen en gebreken**, of `#/storingen`) wer
   herstel – de melding blijft open, en je vult in wat er nog nodig is), **Definitief hersteld** (klaar, de melding gaat dicht) of
   **Niet hersteld** (vervolg nodig). Een functioneel herstelde zaak staat in het register en op de kaart in het blauw als
   *Functioneel hersteld*, met de knop *Definitief herstellen*; wie dat doet, ziet bovenaan wat er bij het functionele herstel is
-  gedaan en wat er nog nodig was. Het statusfilter heeft *waarvan functioneel hersteld*. De Excel-export heeft per zaak
+  gedaan en wat er nog nodig was. Het statusfilter heeft de keuze *Functioneel hersteld*. De Excel-export heeft per zaak
   *Functioneel hersteld om* en *Hersteltijd functioneel (uur)* naast *Definitief hersteld om* en *Doorlooptijd definitief (uur)*
   (gemeld → hersteld; ging het meteen definitief, dan is functioneel hetzelfde moment).
 - **Status per zaak**: *Open* (nog niets gedaan), *In behandeling* (wel geregistreerd, maar functioneel of niet hersteld – een volgende

@@ -18046,7 +18046,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
       <span class="tegel goed"><strong>${tel.opgelost}</strong><span>opgelost</span></span></div>
     <div class="filters">
       <input type="search" id="s-zoek" placeholder="Zoek op referentie, object, melding, persoon…" aria-label="Zoeken">
-      <select id="s-status" aria-label="Status">${optie('actief', 'Open en in behandeling', filterStatus)}${optie('', 'Alle', filterStatus)}${Object.entries(SR.STATUS).map(([k, x]) => optie(k, x.label, filterStatus) + (k === 'bezig' ? optie('functioneel', '– waarvan functioneel hersteld', filterStatus) : '')).join('')}</select>
+      <select id="s-status" aria-label="Status">${optie('actief', 'Open en in behandeling', filterStatus)}${optie('', 'Alle', filterStatus)}${Object.entries(SR.STATUS).map(([k, x]) => optie(k, x.label, filterStatus) + (k === 'bezig' ? optie('functioneel', 'Functioneel hersteld', filterStatus) : '')).join('')}</select>
       <select id="s-type" aria-label="Soort"><option value="">Alle soorten</option>${STORING_TYPEN.map((t) => optie(t, t)).join('')}</select>
       <select id="s-bron" aria-label="Herkomst">${optie('', 'Kantoor en buiten')}${optie('kantoor', 'Klaargezet door kantoor')}${optie('veld', 'Buiten gemeld')}</select>
       <div class="segment weergavekeuze" role="radiogroup" aria-label="Weergave"><label><input type="radio" name="regw" value="lijst" ${regWeergave === 'kaart' ? '' : 'checked'}><span>${I.lijst} Lijst</span></label><label><input type="radio" name="regw" value="kaart" ${regWeergave === 'kaart' ? 'checked' : ''}><span>${I.kaart} Kaart</span></label></div>
