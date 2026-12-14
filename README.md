@@ -365,6 +365,8 @@ Er is **geen** optie om een account of project aan te maken, en ook niet om zond
 gebruikers krijgen een uitnodiging van de beheerder (Personen → Uitnodigen); onderaan het scherm staat dat ook.
 Na uitloggen (vanaf elke pagina, pc en telefoon) of een verlopen sessie ga je meteen terug naar dit scherm.
 Na het inloggen kom je altijd eerst op de **projectenpagina**, ook als je via een andere link binnenkwam.
+Zodra het inloggen gelukt is, verdwijnt het blauwe inlogscherm meteen en staat er *Laden…* tot de projectenpagina klaar
+is (eerder bleef het blauwe inlogblok onder de menubalk staan zolang de eerste synchronisatie de pagina ophield; v274).
 Open je daar een project, dan krijg je **geen introductie** als het project al is ingericht.
 - De balk *Project inrichten – volgende stap* verschijnt alleen zolang nog niet alle **verplichte** stappen zijn gedaan, en
   het project nog niet in gebruik is (objecten, werkpakketten en registraties). Optionele stappen blijven te vinden in

@@ -507,6 +507,8 @@ async function toonRoute() {
   document.body.classList.toggle('inlogscherm', inlog);
   document.documentElement.classList.remove('vooraf-inlog');
   if (inlog) { inlogScherm(); return; }
+  // Kom je van het inlog- of wachtwoordscherm, dan dat blauwe blok niet laten staan terwijl de pagina laadt.
+  if (app.querySelector(':scope > .inlog')) app.innerHTML = '<p class="laden">Laden…</p>';
   if (!route) {
     // Meestal: de pagina komt uit een nieuwere versie van de app die nog niet volledig geladen is.
     app.innerHTML = `<div class="kaart leeg"><h1>Pagina niet gevonden</h1>
@@ -8828,6 +8830,8 @@ function inlogScherm(modus = 'in', bericht = '') {
       }
       await sync.inloggen(adres, ww.value);
       document.body.classList.remove('inlogscherm');
+      // Het blauwe inlogblok meteen weghalen: de projectenpagina kan even duren (de eerste synchronisatie loopt dan al).
+      app.innerHTML = '<p class="laden">Laden…</p>';
       melding('Ingelogd');
       // Na inloggen altijd eerst de projectenpagina.
       if (location.hash !== '#/projecten') location.hash = '#/projecten'; else router();
