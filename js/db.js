@@ -2,8 +2,8 @@
 // Wijzigingen aan objecten, inspecties en foto's worden in een wachtrij gezet
 // zodat ze naar de server kunnen worden gesynchroniseerd zodra er verbinding is.
 const DB_NAAM = 'inspectie-app';
-const DB_VERSIE = 11; // 8: index op projectId, zodat een pagina alleen het eigen project leest; 9: werkpunten (koppelschema); 10: blokken; 11: decomposities apart
-export const STORES = ['projecten', 'lagen', 'objecten', 'inspecties', 'werkzaamheden', 'taken', 'werkpakketten', 'overgeslagen', 'vrijgaven', 'meldingen', 'werkpunten', 'fotos'];
+const DB_VERSIE = 12; // 8: index op projectId, zodat een pagina alleen het eigen project leest; 9: werkpunten (koppelschema); 10: blokken; 11: decomposities apart; 12: areaalverschillen
+export const STORES = ['projecten', 'lagen', 'objecten', 'inspecties', 'werkzaamheden', 'taken', 'werkpakketten', 'overgeslagen', 'vrijgaven', 'meldingen', 'werkpunten', 'areaalverschillen', 'fotos'];
 const WACHTRIJ = 'wachtrij';
 // Leeskopie in blokken (zie leesProject): alleen voor stores waar een project heel veel records kan hebben.
 const BLOKKEN = 'blokken';

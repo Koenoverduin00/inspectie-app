@@ -12,7 +12,8 @@ bedrijf hoort.
 
 Tot slot een tweede, verse ronde met update 016 (veiligheid): eerst wordt de Supabase-standaard nagebootst (functies
 ook voor `anon`), `veiligheidscontrole.sql` moet dat zien, na 016 (twee keer) moet de controle overal OK geven en
-moeten alle beveiligingstests van 013, 014 en 015 nog steeds slagen.
+moeten alle beveiligingstests van 013, 014 en 015 nog steeds slagen. Update 022 (areaalverschillen) draait in beide
+rondes twee keer, met `022_areaalverschillen_test.sql` (zelfde scheiding per bedrijf en project als werklocaties).
 
 ```bash
 export PGTEST=/var/tmp/pgtest

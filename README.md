@@ -862,6 +862,38 @@ dat hij daar meer taken kan doen.
   zichtbaar (filter op werkpakket of soort werk, of *alleen te doen*), dan verdwijnt de teller, zodat de kaart niet
   vervuilt.
 
+## Areaalverschillen (GIS, objecten en decompositie)
+
+Buiten klopt niet altijd met de areaalgegevens: een bank is weggehaald, een gazon is bloemrijk grasland geworden, er
+staat een meerpaal die niet in GIS staat, of een bouwdeel in de decompositie heeft een verkeerde naam of hoeveelheid.
+Zo'n **areaalverschil** leg je vast in de app, legt de beheerder (bijv. jaarlijks met een importsheet) voor aan de
+opdrachtgever, en na akkoord verwerkt de app het in de gegevens.
+
+**Melden** (knop *Afwijking melden*; ook voor de buitendienst):
+
+- **Bij een object**: op de objectpagina, in het venster bij een object op de kaart (Objecten & GIS) en op de telefoon
+  (*Klopt niet met de kaart*).
+- **In de decompositie**: kies een onderdeel → *Afwijking melden*. Hoort het onderdeel bij een GIS-object, dan kun je
+  ook gegevens van dat object melden. In de boom staat een driehoekje met het aantal open verschillen.
+- **Op de kaart**: *Ontbrekend object melden* (Objecten & GIS → lagenpaneel, of het register): tik de plek aan.
+
+Soorten: *niet aanwezig in het veld*, *ontbreekt in de areaalgegevens*, *gegevens wijken af* (kies het gegeven, de app
+toont de huidige waarde, jij vult de juiste in), *ligging of vorm wijkt af* en *indeling decompositie wijkt af*. Bij elke
+melding: toelichting, foto's, eventueel de plek (GPS of kaart) en of het verschil door eigen werkzaamheden is ontstaan.
+
+**Register** (Objecten → *Areaalverschillen*): tellers per status, zoeken en filteren (soort, GIS /
+decompositie / plek), een kaart met alle open verschillen, en **Excel (importsheet)**: één regel per verschil met
+nummer, status, objectcode, decompositiepad, gegeven oud → nieuw, plek (ook in RD), toelichting en het verloop. Daarmee
+lever je de verschillen aan bij de opdrachtgever.
+
+**Verloop**: *gemeld* → *voorgelegd aan opdrachtgever* (met kenmerk) → *akkoord* of *afgewezen* (reden verplicht) →
+*verwerkt*. Bij *verwerken* past de app zelf aan wat kan: een gegeven of kenmerk van het GIS-object, of naam, code,
+omschrijving, hoeveelheid of eenheid van het onderdeel in de decompositie (die wordt dan een concept). Een ontbrekend
+of verdwenen object en een andere ligging pas je zelf aan in GIS of decompositie; daarna zet je het verschil op
+*Markeren als verwerkt*.
+Elke stap staat met datum en naam in het verloop. Verschillen zijn ook zichtbaar op de objectpagina en als laag op de
+GIS-kaart (paarse stippen). De functie staat onder Instellingen → Functies (*Areaalverschillen*, groep Assets).
+
 ## Objecten uit scope van het contract halen
 
 Valt een object niet meer onder het contract, dan haal je het **uit scope**. Het blijft in het register met zijn
@@ -947,6 +979,10 @@ De app heeft meerdere lagen beveiliging; elke laag wordt automatisch getest.
   `api_taken`, project met rapportinstellingen, pakket, ronde, object, de registraties die de uitkomst bepalen en de
   overslaanmelding) voor het taakrapport als PDF (Edge Function `taak-pdf`, zie *Taakrapport als PDF* bij de API).
   Zelfde rechten als de andere API-functies. Getest in `supabase/tests/021_api_test.sql`.
+- **Update 022** (`supabase/022_areaalverschillen.sql`): tabel `areaalverschillen` (zie *Areaalverschillen*), met
+  dezelfde toegangsregels als werklocaties (alleen het eigen bedrijf en project). Getest in
+  `supabase/tests/022_areaalverschillen_test.sql`. Zonder deze update werkt de app gewoon; de verschillen blijven dan
+  alleen op het toestel.
 - **Zelf controleren**: plak `supabase/veiligheidscontrole.sql` in Supabase → SQL Editor → Run (alleen lezen). Elke regel hoort *OK*
   te zijn: RLS op alle tabellen, geen regels voor niet-ingelogden of "iedereen alles", geen open functies, vaste search_path,
   fotomap privé, API-sleutels afgeschermd.

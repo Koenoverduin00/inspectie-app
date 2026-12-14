@@ -45,6 +45,7 @@ import * as PV from './planningversie.js';
 import * as GR from './groepering.js';
 import * as OT from './objecttabel.js';
 import * as SC from './scope.js';
+import * as AV from './areaal.js';
 import * as RP from './rapport.js';
 import * as TR from './taakrapport.js';
 import * as FT from './feitjes.js';
@@ -124,6 +125,7 @@ const ROUTES = [
   [/^\/objecten$/, 'objecten', objectenLijst],
   [/^\/objecten\/nieuw$/, 'objecten', () => objectFormulier()],
   [/^\/objecten\/scope$/, 'objecten', scopeOverzicht],
+  [/^\/objecten\/areaal$/, 'objecten', areaalRegister],
   [/^\/objecten\/([^/]+)\/bewerken$/, 'objecten', objectFormulier],
   [/^\/objecten\/([^/]+)$/, 'objecten', async (id) => {
     await objectDetail(id);
@@ -1136,10 +1138,12 @@ async function decompositiePagina(_, q) {
   let idx = D.index(knopen);
   const objecten = (await inProject('objecten')).sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
   const scores = D.laatsteBouwdeelScores(await inProject('inspecties'));
+  let avLijst = areaalAan() ? await inProject('areaalverschillen') : [];
+  let avPer = AV.openPer(avLijst).knoop;
   if (!nogHier()) return;
   const metGeom = objecten.filter((o) => objectGeometrie(o));
   const voorObject = q?.get('object') ? objecten.find((o) => o.id === q.get('object')) : null;
-  let gekozen = voorObject?.decomp && idx.perId.has(voorObject.decomp) ? voorObject.decomp : null;
+  let gekozen = voorObject?.decomp && idx.perId.has(voorObject.decomp) ? voorObject.decomp : (q?.get('knoop') && idx.perId.has(q.get('knoop')) ? q.get('knoop') : null);
   const open = new Set(knopen.length <= 80 ? knopen.filter((k) => k.niveau !== 'bouwdeel').map((k) => k.id) : []);
   const openPad = (id) => D.pad(idx, id).forEach((k) => { if (k.id !== id) open.add(k.id); });
   if (gekozen) openPad(gekozen);
@@ -1285,6 +1289,7 @@ async function decompositiePagina(_, q) {
           ${k.hoeveelheid !== '' && k.hoeveelheid != null ? `<small class="dk-hv">${esc(k.hoeveelheid)} ${esc(k.eenheid ?? '')}</small>` : ''}
           ${s ? `<span class="score klein" style="background:${CONDITIES[s.score].kleur}" title="Laatste conditie ${datumNL(s.datum)}">${s.score}</span>` : ''}
           ${n ? `<span class="dk-gis" title="${n} GIS-object(en) gekoppeld">${I.kaart}${n}</span>` : ''}
+          ${avPer.get(k.id) ? `<span class="dk-av" title="${avPer.get(k.id)} open areaalverschil${avPer.get(k.id) === 1 ? '' : 'len'}">${I.let}${avPer.get(k.id)}</span>` : ''}
         </div>
         ${kids.length && isOpen ? `<ul>${kids.filter((c) => !zichtbaar || zichtbaar.has(c.id)).map(rij).join('')}</ul>` : ''}</li>`;
     };
@@ -1345,7 +1350,13 @@ async function decompositiePagina(_, q) {
       <div class="knoppen" style="margin:.5rem 0">
         <button type="button" class="knop klein" data-actie="bewerk">${I.concept} Bewerken</button>
         ${D.KIND_NIVEAU[k.niveau] ? `<button type="button" class="knop klein" data-actie="kind">＋ ${D.NIVEAU_LABEL[D.KIND_NIVEAU[k.niveau]]} eronder</button>` : ''}
+        ${areaalAan() ? `<button type="button" class="knop klein" data-actie="areaal" data-fn="areaal" title="Klopt dit onderdeel niet met de werkelijkheid buiten? Leg het verschil vast voor de opdrachtgever">${I.let} Afwijking melden</button>` : ''}
         <button type="button" class="knop klein gevaar" data-actie="verwijder">${I.verwijder} Verwijderen</button></div>
+      ${(() => {
+    const eigenAv = avLijst.filter((av) => !av.verwijderd && av.knoopId === k.id).sort((a, b) => String(b.nummer).localeCompare(String(a.nummer), 'nl', { numeric: true }));
+    return eigenAv.length ? `<div class="dk-avlijst" data-fn="areaal"><small><strong>Areaalverschillen</strong> · <a href="#/objecten/areaal">register</a></small>
+        <ul>${eigenAv.map((av) => `<li><button type="button" class="linkknop" data-avdetail="${esc(av.id)}">${esc(av.nummer)}</button> ${avWat(av)} ${avStatusChip(av)}</li>`).join('')}</ul></div>` : '';
+  })()}
       <p style="margin:.4rem 0">${k.niveau === 'bouwdeel'
     ? `Krijgt een conditiescore bij inspectie.${s ? ` Laatste: ${scoreLabel(s.score)} op <a href="#/inspecties/${esc(s.inspectieId)}">${datumNL(s.datum)}</a>.` : ' Nog niet geïnspecteerd.'}`
     : `Inspectie op een hieraan gekoppeld GIS-object scoort de ${bd.length} bouwde${bd.length === 1 ? 'el' : 'len'} eronder.`}
@@ -1781,6 +1792,17 @@ async function decompositiePagina(_, q) {
     }
     if (actie === 'bewerk') { bewerk = { modus: 'bewerk', id: gekozen }; return tekenSelectie(); }
     if (actie === 'kind') { bewerk = { modus: 'nieuw', ouder: gekozen }; return tekenSelectie(); }
+    const avd = e.target.closest('[data-avdetail]');
+    if (actie === 'areaal' || avd) {
+      const gewijzigd = avd ? await areaalDetail(avLijst.find((x) => x.id === avd.dataset.avdetail)) : await areaalDialoog({ knoop: idx.perId.get(gekozen) });
+      if (!gewijzigd) return;
+      // Een verwerkt verschil kan de decompositie hebben aangepast: dan de hele pagina opnieuw.
+      if (avd && huidigProject?.decompositie?.knopen !== knopen) return decompositiePagina(_, new URLSearchParams({ knoop: gekozen }));
+      avLijst = await inProject('areaalverschillen');
+      avPer = AV.openPer(avLijst).knoop;
+      tekenBoom();
+      return tekenSelectie();
+    }
     if (actie === 'verwijder') {
       const k = idx.perId.get(gekozen);
       const { knopen: rest, weg } = D.verwijderKnoop(knopen, gekozen);
@@ -3198,7 +3220,7 @@ function bepaalGps(doel, klaar, { knop = null, stil = false } = {}) {
  * Kaartvenster om een plek aan te tikken (bijv. als je achteraf invult en niet meer op locatie bent).
  * Toont het object ter oriëntatie; geeft { lat, lng } of null bij annuleren.
  */
-async function kiesOpKaart({ huidig = null, objectId = '' } = {}) {
+async function kiesOpKaart({ huidig = null, objectId = '', uitleg = 'Tik op de plek van het gebrek.' } = {}) {
   let L;
   try { L = await laadLeaflet(); } catch (fout) { melding(fout.message, 'fout'); return null; }
   const o = objectId ? await db.haal('objecten', objectId) : null;
@@ -3207,7 +3229,7 @@ async function kiesOpKaart({ huidig = null, objectId = '' } = {}) {
     const d = document.createElement('dialog');
     d.className = 'dialoog kaartkies';
     d.innerHTML = `<h2>Locatie op de kaart</h2>
-      <p><small>Tik op de plek van het gebrek. Je kunt de punaise daarna nog verslepen.${o ? ` Het object (${esc(o.code)}) is oranje omlijnd.` : ''}</small></p>
+      <p><small>${esc(uitleg)} Je kunt de punaise daarna nog verslepen.${o ? ` Het object (${esc(o.code)}) is oranje omlijnd.` : ''}</small></p>
       <div class="kaartkies-kaart"></div>
       <p class="kaartkies-tekst"><small>Nog geen plek gekozen.</small></p>
       <div class="formvoet"><button class="knop" type="button" data-weg>Annuleren</button>
@@ -3403,6 +3425,7 @@ function toonEigenschappen(o, { laag = '', status = null, extra = '', knoppen = 
       ${kenmerken.length ? `<table class="eig-tabel" data-eigkenmerken>${kenmerken.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>` : '<p class="leeg">Geen GIS-kenmerken.</p>'}
     </div>
     <div class="knoppen eig-knoppen"><a class="knop" href="#/objecten/${esc(o.id)}">Object openen</a>
+      ${areaalAan() && !isOpdrachtgever() && !o.decompXY ? `<button type="button" class="knop" data-eigareaal data-fn="areaal" title="Klopt dit object niet met de werkelijkheid buiten?">${I.let} Afwijking melden</button>` : ''}
       ${knoppen.map((k, n) => `<button type="button" class="knop${k.primair ? ' primair' : ''}" data-eigknop="${n}">${k.tekst}</button>`).join('')}</div>`;
   document.body.append(d);
   d.showModal();
@@ -3412,6 +3435,7 @@ function toonEigenschappen(o, { laag = '', status = null, extra = '', knoppen = 
     if (e.target === d || e.target.closest('[data-weg]') || e.target.closest('a[href]')) { sluit(); return; }
     const k = e.target.closest('[data-eigknop]');
     if (k) { sluit(); knoppen[Number(k.dataset.eigknop)].actie(); }
+    if (e.target.closest('[data-eigareaal]')) { sluit(); areaalDialoog({ object: o }); }
   });
   d.querySelector('[data-eigzoek]')?.addEventListener('input', (e) => {
     const q = e.target.value.trim().toLowerCase();
@@ -4892,6 +4916,7 @@ async function objectenLijst() {
   let weergave = instelling.lees('objectWeergave') === 'kaart' ? 'kaart' : 'lijst';
   const typen = [...new Set(objecten.map((o) => o.type).filter(Boolean))].sort();
   const lagen = await inProject('lagen');
+  const avOpen = areaalAan() ? AV.tellingen(await inProject('areaalverschillen')).open : 0;
   const kanKiezen = magBeheren() && !isMobiel();
   // Kleur op de kaart: standaard de laagkleur (geen voortgang of oordeel), zelf te kiezen.
   let objKleurOp = ['laag', 'type', 'oordeel'].includes(instelling.lees('objectKleurOp')) ? instelling.lees('objectKleurOp') : 'laag';
@@ -4943,6 +4968,7 @@ async function objectenLijst() {
       <div><h1>Objecten</h1><p>${objecten.length} geregistreerde objecten in het areaal.</p></div>
       <div class="knoppen">
         ${alleObjecten.some((o) => o.scopeLog?.length) ? `<a class="knop" href="#/objecten/scope">${I.lijst} Scopewijzigingen</a>` : ''}
+        ${areaalAan() ? `<a class="knop" href="#/objecten/areaal" title="Verschillen tussen buiten en de areaalgegevens (GIS en decompositie)">${I.let} Areaalverschillen${avOpen ? ` <span class="teller">${avOpen}</span>` : ''}</a>` : ''}
         <button class="knop" id="export">CSV exporteren</button>
         <a class="knop primair" href="#/objecten/nieuw">+ Object registreren</a>
       </div>
@@ -6709,6 +6735,331 @@ async function scopeOverzicht() {
 }
 
 // ---------------------------------------------------------------------------
+// Areaalverschillen: verschillen tussen buiten en de areaalgegevens (GIS-objecten en decompositie) vastleggen,
+// voorleggen aan de opdrachtgever en na akkoord verwerken. Logica in js/areaal.js.
+// ---------------------------------------------------------------------------
+const areaalAan = () => Boolean(huidigProject) && FN.aan(huidigProject, 'areaal');
+const avStatusChip = (av) => `<span class="label-status ${AV.STATUSSEN[av.status ?? 'gemeld']?.kleur ?? ''}">${esc(AV.STATUSSEN[av.status ?? 'gemeld']?.label ?? av.status)}</span>`;
+const avWaar = (av) => (av.objectId ? `<strong>${esc(av.objectCode || '')}</strong> ${esc(av.objectNaam || '')}` : '')
+  + (av.knoopId ? `${av.objectId ? '<br>' : ''}${niveauChip(av.knoopNiveau)} <small>${esc(av.knoopPad || `${av.knoopCode} ${av.knoopNaam}`)}</small>` : '')
+  + (!av.objectId && !av.knoopId ? `${I.punaise} <small>Plek op de kaart</small>` : '');
+const avWat = (av) => `<span class="avsoort">${esc(AV.SOORTEN[av.soort]?.kort ?? av.soort)}</span>`
+  + (av.soort === 'gegevens' ? ` <small><strong>${esc(av.veldLabel || '')}</strong>: <s>${esc(av.huidig || '(leeg)')}</s> → <strong>${esc(av.voorgesteld)}</strong></small>` : '')
+  + (av.omschrijving ? `<small class="avtoel">${esc(av.omschrijving)}</small>` : '');
+
+/** Plek van een verschil op de kaart: eigen plek, anders het midden van het object. */
+function avPlek(av, objectMap) {
+  if (Number.isFinite(av.lat) && Number.isFinite(av.lng)) return [av.lat, av.lng];
+  const o = av.objectId ? objectMap.get(av.objectId) : null;
+  const g = o ? objectGeometrie(o) : null;
+  const m = g ? (g.type === 'Point' ? g.coordinates : gis.middelpunt(g)) : null;
+  return m ? [m[1], m[0]] : null;
+}
+
+/**
+ * Venster om een areaalverschil te melden, bij een object, een onderdeel van de decompositie en/of een plek.
+ * Geeft het opgeslagen record, of null bij annuleren.
+ */
+async function areaalDialoog({ object = null, knoop = null, plek = null, soort = '' } = {}) {
+  if (isOpdrachtgever()) return null;
+  const idx = decompIndex();
+  if (!knoop && object && idx) knoop = D.knoopIdsVan(object).map((id) => idx.perId.get(id)).find(Boolean) ?? null;
+  const soorten = Object.entries(AV.SOORTEN).filter(([k]) => (object || knoop ? true : k === 'nieuw') && (k !== 'indeling' || knoop));
+  const st = { soort: soort && soorten.some(([k]) => k === soort) ? soort : (soorten.length === 1 ? soorten[0][0] : ''), plek: plek ? { ...plek } : null, fotos: [] };
+  const kenmerken = Object.keys(object?.kenmerken ?? {}).filter((k) => typeof object.kenmerken[k] !== 'object').sort((a, b) => a.localeCompare(b, 'nl'));
+  const veldOpties = `<option value="">– kies –</option>
+    ${object ? `<optgroup label="GIS-object">${Object.entries(AV.OBJECT_VELDEN).map(([k, l]) => optie(k, l)).join('')}</optgroup>` : ''}
+    ${kenmerken.length ? `<optgroup label="GIS-kenmerken">${kenmerken.map((k) => optie(`kenmerk:${k}`, k)).join('')}</optgroup>` : ''}
+    ${knoop ? `<optgroup label="Decompositie: ${esc(D.NIVEAU_LABEL[knoop.niveau])} ${esc(knoop.code || knoop.naam)}">${Object.entries(AV.KNOOP_VELDEN).map(([k, l]) => optie(`knoop:${k}`, l)).join('')}</optgroup>` : ''}`;
+  const d = document.createElement('dialog');
+  d.className = 'dialoog areaaldialoog';
+  d.innerHTML = `<form method="dialog" novalidate>
+    <h2>${I.let} Areaalverschil melden</h2>
+    <p class="avwaar"><small>${object ? `Object <strong>${esc(object.code)}</strong> ${esc(object.naam ?? '')}` : ''}${knoop ? `${object ? '<br>' : ''}Decompositie: ${niveauChip(knoop.niveau)} ${esc(D.padTekst(idx, knoop.id))}` : ''}
+      ${!object && !knoop ? 'Iets wat buiten aanwezig is, maar niet in de areaalgegevens staat.' : ''}</small></p>
+    <fieldset class="avsoorten"><legend class="vereist">Wat wijkt af?</legend>
+      ${soorten.map(([k, s]) => `<label class="avsoortkeuze"><input type="radio" name="av-soort" value="${k}" ${st.soort === k ? 'checked' : ''}>
+        <span><strong>${esc(s.label)}</strong><small>${esc(s.uitleg)}</small></span></label>`).join('')}</fieldset>
+    <div class="velden" id="av-gegevens" hidden>
+      <div class="veld"><label for="av-veld" class="vereist">Welk gegeven?</label><select id="av-veld">${veldOpties}</select><small id="av-huidig"></small></div>
+      <div class="veld"><label for="av-nieuw" class="vereist">Juiste waarde</label><input id="av-nieuw" maxlength="200" autocomplete="off"></div>
+    </div>
+    <div class="velden">
+      <div class="veld breed"><label for="av-oms" id="av-oms-label">Toelichting</label><textarea id="av-oms" rows="3" maxlength="1000" placeholder="Wat zie je buiten? Bijv. bank is verwijderd, gazon is nu bloemrijk grasland, extra meerpaal aan de kopse kant."></textarea></div>
+      <div class="veld"><label for="av-oorzaak">Ontstaan door</label><select id="av-oorzaak">${Object.entries(AV.OORZAKEN).map(([k, l]) => optie(k, l, 'bestaand')).join('')}</select></div>
+      <div class="veld" id="av-plekveld"><label>Plek</label>
+        <div class="knoppen" style="margin:0"><button type="button" class="knop klein" data-avgps>${I.gps} Mijn locatie</button>
+          <button type="button" class="knop klein" data-avkaart>${I.kaart} Op de kaart kiezen</button></div>
+        <small id="av-pleklabel"></small></div>
+      <div class="veld breed"><label for="av-foto">Foto's</label>
+        <label class="knop klein" style="align-self:flex-start">${I.camera} Foto toevoegen<input type="file" id="av-foto" accept="image/*" multiple hidden></label>
+        <small id="av-fototel"></small></div>
+    </div>
+    <div class="formvoet"><button type="button" class="knop" data-avnee>Annuleren</button>
+      <button type="submit" class="knop primair">${I.vink} Melden</button></div></form>`;
+  document.body.append(d);
+  const $ = (s) => d.querySelector(s);
+  const teken = () => {
+    $('#av-gegevens').hidden = st.soort !== 'gegevens';
+    $('#av-oms-label').classList.toggle('vereist', st.soort !== 'gegevens');
+    const veld = $('#av-veld').value;
+    $('#av-huidig').innerHTML = veld ? `Nu: <strong>${esc(AV.huidigeWaarde(veld, { object, knoop }) || '(leeg)')}</strong>` : '';
+    $('#av-plekveld').hidden = !(st.soort === 'nieuw' || st.soort === 'ligging' || st.plek);
+    $('#av-pleklabel').innerHTML = st.plek ? `${I.locatie} ${st.plek.lat.toFixed(6)}, ${st.plek.lng.toFixed(6)}${st.plek.nauwkeurigheid ? ` (± ${st.plek.nauwkeurigheid} m)` : ''}` : (st.soort === 'nieuw' && !object && !knoop ? 'Kies de plek (verplicht).' : 'Optioneel: de juiste plek.');
+    $('#av-fototel').textContent = st.fotos.length ? `${st.fotos.length} foto${st.fotos.length === 1 ? '' : "'s"} toegevoegd` : '';
+  };
+  teken();
+  d.addEventListener('change', async (e) => {
+    if (e.target.name === 'av-soort') st.soort = e.target.value;
+    if (e.target.id === 'av-foto') {
+      for (const f of [...e.target.files]) { try { st.fotos.push(await maakFoto(f)); } catch { melding('Deze foto kan niet worden gelezen.', 'fout'); } }
+      e.target.value = '';
+    }
+    teken();
+  });
+  d.querySelector('[data-avgps]').onclick = (e) => { const doel = {}; bepaalGps(doel, () => { st.plek = { lat: doel.lat, lng: doel.lng, nauwkeurigheid: doel.nauwkeurigheid }; teken(); }, { knop: e.currentTarget }); };
+  d.querySelector('[data-avkaart]').onclick = async () => {
+    const p = await kiesOpKaart({ huidig: st.plek, objectId: object?.id ?? '', uitleg: 'Tik op de juiste plek.' });
+    if (p) { st.plek = p; teken(); }
+  };
+  d.showModal();
+  const resultaat = await new Promise((klaar) => {
+    d.querySelector('[data-avnee]').onclick = () => klaar(null);
+    d.addEventListener('cancel', (e) => { e.preventDefault(); klaar(null); });
+    d.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const lijst = await inProject('areaalverschillen');
+      const op = new Date().toISOString();
+      const r = AV.maak({
+        soort: st.soort, omschrijving: $('#av-oms').value, oorzaak: $('#av-oorzaak').value, veld: $('#av-veld').value, voorgesteld: $('#av-nieuw').value,
+        ...(st.plek ? { lat: st.plek.lat, lng: st.plek.lng, nauwkeurigheid: st.plek.nauwkeurigheid } : {}),
+      }, { lijst, object, knoop, knoopPad: knoop && idx ? D.padTekst(idx, knoop.id) : '', id: nieuwId(), projectId: projectId(), op, door: ikEmail(), naam: accountNaam() || ikEmail() || instelling.lees('inspecteur') || '' });
+      if (r.fout) { melding(r.fout, 'fout'); return; }
+      const fotoIds = [];
+      for (const data of st.fotos) {
+        const id = nieuwId();
+        await db.bewaar('fotos', { id, projectId: projectId(), data, soort: 'areaal', datum: op });
+        fotoIds.push(id);
+      }
+      const record = { ...r.record, fotoIds };
+      await db.bewaar('areaalverschillen', record);
+      klaar(record);
+    };
+  });
+  d.close(); d.remove();
+  if (resultaat) gedaan(`Areaalverschil ${resultaat.nummer} gemeld`, { extra: `${AV.SOORTEN[resultaat.soort].label}. Een beheerder legt het voor aan de opdrachtgever en verwerkt het na akkoord.` });
+  return resultaat;
+}
+
+/** Past een 'gegevens'-verschil toe in GIS of decompositie. Geeft een korte omschrijving, of null als het niet lukte. */
+async function pasAreaalToe(av) {
+  if (av.veld.startsWith('knoop:')) {
+    const p = await actiefProject();
+    const knopen = p.decompositie?.knopen ?? [];
+    const k = knopen.find((x) => x.id === av.knoopId);
+    if (!k) { melding('Dit onderdeel staat niet meer in de decompositie.', 'fout'); return null; }
+    const nu = String(k[av.veld.slice(6)] ?? '');
+    if (nu !== String(av.huidig ?? '') && !(await bevestig(`De waarde is intussen veranderd (nu "${nu || 'leeg'}", bij melden "${av.huidig || 'leeg'}"). Toch "${av.voorgesteld}" invullen?`))) return null;
+    const r = D.pasKnoopAan(knopen, k.id, AV.knoopWijziging(av));
+    if (r.fout) { melding(r.fout, 'fout'); return null; }
+    const nieuw = { ...p, decompositie: { ...(p.decompositie ?? {}), knopen: r.knopen, aangepast: new Date().toISOString() }, gewijzigd: new Date().toISOString() };
+    await db.bewaar('projecten', nieuw);
+    huidigProject = nieuw;
+    return `Decompositie: ${av.veldLabel} van ${k.code || k.naam} → ${av.voorgesteld} (concept; maak de decompositie daarna definitief)`;
+  }
+  const o = await db.haal('objecten', av.objectId);
+  if (!o) { melding('Dit object bestaat niet meer.', 'fout'); return null; }
+  const nu = AV.huidigeWaarde(av.veld, { object: o });
+  if (nu !== String(av.huidig ?? '') && !(await bevestig(`De waarde is intussen veranderd (nu "${nu || 'leeg'}", bij melden "${av.huidig || 'leeg'}"). Toch "${av.voorgesteld}" invullen?`))) return null;
+  await db.bewaar('objecten', AV.pasToeOpObject(av, o));
+  return `GIS: ${av.veldLabel} van ${o.code} → ${av.voorgesteld}`;
+}
+
+/** Detailvenster van één verschil, met de vervolgstappen voor beheerders. Geeft true als er iets is gewijzigd. */
+async function areaalDetail(av) {
+  const objectMap = new Map((await inProject('objecten')).map((o) => [o.id, o]));
+  const beheer = magBeheren();
+  const status = av.status ?? 'gemeld';
+  const plek = avPlek(av, objectMap);
+  const rd = Number.isFinite(av.lat) ? BV.wgs84NaarRd(av.lng, av.lat) : null;
+  const STAP = {
+    voorgelegd: [I.door, 'Voorleggen aan opdrachtgever'], akkoord: [I.vink, 'Akkoord opdrachtgever'], afgewezen: [I.kruis, 'Afgewezen'],
+    gemeld: [I.vernieuw, status === 'afgewezen' ? 'Heropenen' : 'Terug naar gemeld'], verwerkt: [I.gereed, AV.kanToepassen(av) ? 'Verwerken: toepassen in de gegevens' : 'Markeren als verwerkt'],
+  };
+  const stappen = beheer ? (AV.OVERGANGEN[status] ?? []).map((s) => (s === 'akkoord' && status === 'verwerkt' ? [s, [I.vernieuw, 'Verwerking terugdraaien naar akkoord']] : s === 'voorgelegd' && status === 'akkoord' ? [s, [I.vernieuw, 'Terug naar voorgelegd']] : [s, STAP[s]])) : [];
+  const d = document.createElement('dialog');
+  d.className = 'dialoog areaaldetail';
+  d.innerHTML = `<div class="paginakop" style="margin:0 0 .5rem"><div><h2 style="margin:0">${esc(av.nummer)} · ${esc(AV.SOORTEN[av.soort]?.label ?? av.soort)}</h2>
+      <small>${avStatusChip(av)}</small></div><button type="button" class="knop klein" data-weg aria-label="Sluiten">${I.kruis}</button></div>
+    <dl class="gegevens">
+      ${av.objectId ? `<dt>GIS-object</dt><dd>${objectMap.has(av.objectId) ? `<a href="#/objecten/${esc(av.objectId)}">${esc(av.objectCode)}</a>` : esc(av.objectCode)} ${esc(av.objectNaam || '')}</dd>` : ''}
+      ${av.knoopId ? `<dt>Decompositie</dt><dd>${niveauChip(av.knoopNiveau)} ${esc(av.knoopPad || av.knoopNaam || '')}${beheer && FN.aan(huidigProject, 'decompositie') && decompIndex()?.perId.has(av.knoopId) ? ` · <a href="#/decompositie?knoop=${encodeURIComponent(av.knoopId)}">tonen</a>` : ''}</dd>` : ''}
+      ${av.soort === 'gegevens' ? `<dt>${esc(av.veldLabel)}</dt><dd><s>${esc(av.huidig || '(leeg)')}</s> → <strong>${esc(av.voorgesteld)}</strong></dd>` : ''}
+      ${av.omschrijving ? `<dt>Toelichting</dt><dd style="white-space:pre-wrap">${esc(av.omschrijving)}</dd>` : ''}
+      <dt>Ontstaan door</dt><dd>${esc(AV.OORZAKEN[av.oorzaak] ?? '–')}</dd>
+      ${Number.isFinite(av.lat) ? `<dt>Plek</dt><dd>${av.lat.toFixed(6)}, ${av.lng.toFixed(6)}${av.nauwkeurigheid ? ` (± ${av.nauwkeurigheid} m)` : ''}${rd ? ` · RD ${rd[0].toFixed(2)}, ${rd[1].toFixed(2)}` : ''}</dd>` : ''}
+      <dt>Gemeld</dt><dd>${datumNL(String(av.gemeld).slice(0, 10))} door ${esc(av.gemeldNaam || av.gemeldDoor || '–')}</dd>
+    </dl>
+    <div data-avfotos></div>
+    ${plek ? '<div class="avkaartje" data-avkaartje></div>' : ''}
+    <h3>Verloop</h3>
+    <ol class="avhistorie">${(av.historie ?? []).map((h) => `<li><strong>${esc(AV.STATUSSEN[h.status]?.label ?? h.status)}</strong> <small>${datumNL(String(h.op).slice(0, 10))}${h.naam || h.door ? ` · ${esc(h.naam || h.door)}` : ''}</small>
+      ${h.toelichting ? `<small class="avtoel">${esc(h.toelichting)}</small>` : ''}</li>`).join('')}</ol>
+    ${av.voorgelegd?.kenmerk ? `<p><small>Kenmerk voorlegging: <strong>${esc(av.voorgelegd.kenmerk)}</strong></small></p>` : ''}
+    ${av.verwerkt?.hoe ? `<p><small>Verwerkt: ${esc(av.verwerkt.hoe)}</small></p>` : ''}
+    ${stappen.length ? `<div class="veld"><label for="avd-toel">Toelichting bij de volgende stap</label><input id="avd-toel" maxlength="300" placeholder="Bijv. kenmerk van de voorlegging, besluit of reden van afwijzen"></div>
+      <div class="knoppen avstappen">${stappen.map(([s, [ico, tekst]]) => `<button type="button" class="knop${s === 'verwerkt' || (s === 'akkoord' && status !== 'verwerkt') ? ' primair' : s === 'afgewezen' ? ' gevaar' : ''}" data-avstap="${s}">${ico} ${tekst}</button>`).join('')}</div>` : ''}
+    <div class="knoppen" style="justify-content:space-between;margin-top:.75rem">
+      ${beheer || (status === 'gemeld' && av.gemeldDoor && av.gemeldDoor === ikEmail()) ? `<button type="button" class="knop gevaar klein" data-avweg>${I.verwijder} Verwijderen</button>` : '<span></span>'}
+      <button type="button" class="knop" data-weg>Sluiten</button></div>`;
+  document.body.append(d);
+  d.showModal();
+  if (av.fotoIds?.length) fotoGalerij(av.fotoIds, { titel: "Foto's" }).then((h) => { const el = d.querySelector('[data-avfotos]'); if (el) el.innerHTML = h; });
+  if (plek) {
+    laadLeaflet().then((L) => {
+      const el = d.querySelector('[data-avkaartje]');
+      if (!el || !d.open) return;
+      const map = L.map(el, { zoomControl: true });
+      voegAchtergrondToe(L, map);
+      const o = av.objectId ? objectMap.get(av.objectId) : null;
+      const g = o ? objectGeometrie(o) : null;
+      const laag = g ? L.geoJSON(g, { style: { color: '#e07b00', weight: 2, fillOpacity: 0.15 }, pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 8, color: '#e07b00' }), interactive: false }).addTo(map) : null;
+      if (Number.isFinite(av.lat)) L.circleMarker([av.lat, av.lng], { radius: 9, color: '#fff', weight: 2, fillColor: '#c2185b', fillOpacity: 1 }).addTo(map);
+      const grens = laag?.getBounds();
+      if (grens?.isValid()) {
+        if (Number.isFinite(av.lat)) grens.extend([av.lat, av.lng]);
+        map.fitBounds(grens, { padding: [20, 20], maxZoom: 19 });
+      } else map.setView(plek, 18);
+      setTimeout(() => map.invalidateSize(), 50);
+    }).catch(() => {});
+  }
+  return new Promise((klaar) => {
+    const sluit = (gewijzigd) => { d.close(); d.remove(); klaar(gewijzigd); };
+    d.addEventListener('cancel', (e) => { e.preventDefault(); sluit(false); });
+    d.addEventListener('click', async (e) => {
+      if (e.target === d || e.target.closest('[data-weg]')) { sluit(false); return; }
+      if (e.target.closest('a[href]')) { sluit(false); return; }
+      if (e.target.closest('[data-avweg]')) {
+        if (!(await bevestig(`Areaalverschil ${av.nummer} verwijderen?`))) return;
+        await db.bewaar('areaalverschillen', { ...av, verwijderd: true, gewijzigd: new Date().toISOString() });
+        melding(`${av.nummer} verwijderd`);
+        sluit(true);
+        return;
+      }
+      const knop = e.target.closest('[data-avstap]');
+      if (!knop) return;
+      const naar = knop.dataset.avstap;
+      const toelichting = d.querySelector('#avd-toel')?.value.trim() ?? '';
+      let hoe = '';
+      if (naar === 'verwerkt' && AV.kanToepassen(av)) {
+        if (!(await bevestig(`${av.veldLabel} wordt "${av.voorgesteld}" in ${av.veld.startsWith('knoop:') ? 'de decompositie' : `object ${av.objectCode}`}. Doorgaan?`))) return;
+        hoe = await pasAreaalToe(av);
+        if (!hoe) return;
+      }
+      const r = AV.zetStatus(av, naar, { door: ikEmail(), naam: accountNaam() || ikEmail(), toelichting, kenmerk: naar === 'voorgelegd' ? toelichting : '', hoe: hoe || (naar === 'verwerkt' ? toelichting : '') });
+      if (r.fout) { melding(r.fout, 'fout'); return; }
+      await db.bewaar('areaalverschillen', r.record);
+      melding(`${av.nummer}: ${AV.STATUSSEN[naar].label.toLowerCase()}`);
+      sluit(true);
+    });
+  });
+}
+
+/** Registerpagina: alle areaalverschillen van het project, met filters, kaart, vervolgstappen en export. */
+async function areaalRegister(_, q) {
+  const [lijst, objecten, lagen] = await Promise.all([inProject('areaalverschillen'), inProject('objecten'), inProject('lagen')]);
+  const objectMap = new Map(objecten.map((o) => [o.id, o]));
+  const t = AV.tellingen(lijst);
+  const f = { status: q?.get('status') ?? (t.open ? 'open' : ''), soort: '', bron: '', zoek: q?.get('zoek') ?? '' };
+  const tegel = (status, label, n, klasse = '') => `<button type="button" class="tegel ${klasse}${f.status === status ? ' actief' : ''}" data-avtegel="${status}"><strong>${n}</strong><span>${label}</span></button>`;
+  app.innerHTML = `<div class="paginakop"><div><p><a href="#/objecten">← Objecten</a></p><h1>Areaalverschillen</h1>
+      <p>Verschillen tussen de werkelijkheid buiten en de areaalgegevens (GIS-objecten en decompositie). Leg ze vast, leg ze voor aan de
+        opdrachtgever (bijv. jaarlijks met een importsheet) en verwerk ze na akkoord. Melden kan bij een object, op de kaart en in de decompositie.</p></div>
+      <div class="knoppen"><button class="knop" id="av-plek">${I.punaise} Ontbrekend object melden</button>
+        <button class="knop" id="av-export" ${t.totaal ? '' : 'disabled'}>${I.excel} Excel (importsheet)</button></div></div>
+    <div class="tegels klein avtegels">${tegel('open', 'open', t.open, t.open ? 'let' : '')}${tegel('gemeld', 'gemeld', t.gemeld)}${tegel('voorgelegd', 'voorgelegd', t.voorgelegd)}
+      ${tegel('akkoord', 'akkoord, nog verwerken', t.akkoord, t.akkoord ? 'let' : '')}${tegel('verwerkt', 'verwerkt', t.verwerkt, 'goed')}${tegel('afgewezen', 'afgewezen', t.afgewezen)}${tegel('', 'alle', t.totaal)}</div>
+    <div class="filters">
+      <input type="search" id="av-zoek" placeholder="Zoek op nummer, code, naam of toelichting…" value="${esc(f.zoek)}" autocomplete="off">
+      <select id="av-soort">${optie('', 'Alle soorten')}${Object.entries(AV.SOORTEN).map(([k, s]) => optie(k, s.label)).join('')}</select>
+      <select id="av-bron">${optie('', 'GIS, decompositie en plek')}${optie('gis', 'Bij een GIS-object')}${optie('decompositie', 'Bij de decompositie')}${optie('plek', 'Alleen een plek')}</select>
+    </div>
+    <div class="kaart" style="padding:0"><div class="tabelhouder"><table class="avtabel"><thead><tr><th>Nummer</th><th>Waar</th><th>Wat</th><th class="verberg-mobiel">Ontstaan door</th><th class="verberg-mobiel">Gemeld</th><th>Status</th></tr></thead>
+      <tbody id="av-rijen"></tbody></table></div></div>
+    <section class="kaart" style="padding:.5rem"><div id="av-kaart" class="kaartvlak" style="height:420px"></div>
+      <p style="margin:.4rem .25rem 0"><small>Verschillen met een plek of bij een GIS-object met een ligging. Paars = eigen plek, oranje = midden van het object.</small></p></section>`;
+  let kaartLaag = null;
+  let kaart = null;
+  let L = null;
+  const teken = () => {
+    const rijen = AV.filter(lijst, f);
+    app.querySelector('#av-rijen').innerHTML = rijen.map((av) => `<tr class="klikbaar" data-av="${esc(av.id)}"><td><strong>${esc(av.nummer)}</strong></td><td>${avWaar(av)}</td><td>${avWat(av)}</td>
+      <td class="verberg-mobiel"><small>${av.oorzaak === 'werkzaamheden' ? 'Werkzaamheden' : 'Bestaande situatie'}</small></td>
+      <td class="verberg-mobiel"><small>${datumNL(String(av.gemeld).slice(0, 10))}<br>${esc(av.gemeldNaam || '')}</small></td><td>${avStatusChip(av)}</td></tr>`).join('')
+      || `<tr><td colspan="6" class="leeg">${t.totaal ? 'Geen verschillen met deze filters.' : 'Nog geen areaalverschillen gemeld. Meld ze bij een object (knop Afwijking melden), op de kaart of in de decompositie.'}</td></tr>`;
+    app.querySelectorAll('[data-avtegel]').forEach((b) => b.classList.toggle('actief', b.dataset.avtegel === f.status));
+    if (kaart && L) {
+      kaartLaag?.remove();
+      const punten = rijen.map((av) => [av, avPlek(av, objectMap)]).filter(([, p]) => p);
+      kaartLaag = L.featureGroup(punten.map(([av, p]) => L.circleMarker(p, { radius: 9, color: '#fff', weight: 2, fillOpacity: 0.95, fillColor: Number.isFinite(av.lat) ? '#c2185b' : '#e07b00' })
+        .bindTooltip(`${av.nummer} · ${AV.SOORTEN[av.soort]?.kort ?? ''}`).on('click', async () => { if (await areaalDetail(av)) areaalRegister(_, new URLSearchParams({ status: f.status })); }))).addTo(kaart);
+      if (punten.length) kaart.fitBounds(kaartLaag.getBounds(), { padding: [30, 30], maxZoom: 17 });
+    }
+  };
+  teken();
+  laadLeaflet().then((Lf) => {
+    const el = app.querySelector('#av-kaart');
+    if (!el?.isConnected) return;
+    L = Lf;
+    kaart = L.map(el, {});
+    el.leafletKaart = kaart;
+    voegAchtergrondToe(L, kaart);
+    kaart.setView(laatstePositie ? [laatstePositie[1], laatstePositie[0]] : [52.1, 5.1], laatstePositie ? 15 : 8);
+    teken();
+  }).catch(() => {});
+  app.querySelector('.avtegels').addEventListener('click', (e) => { const b = e.target.closest('[data-avtegel]'); if (b) { f.status = b.dataset.avtegel; teken(); } });
+  app.querySelector('#av-zoek').addEventListener('input', (e) => { f.zoek = e.target.value; teken(); });
+  app.querySelector('#av-soort').addEventListener('change', (e) => { f.soort = e.target.value; teken(); });
+  app.querySelector('#av-bron').addEventListener('change', (e) => { f.bron = e.target.value; teken(); });
+  app.querySelector('#av-rijen').addEventListener('click', async (e) => {
+    if (e.target.closest('a[href]')) return;
+    const r = e.target.closest('[data-av]');
+    const av = r && lijst.find((x) => x.id === r.dataset.av);
+    if (av && await areaalDetail(av)) areaalRegister(_, new URLSearchParams({ status: f.status }));
+  });
+  app.querySelector('#av-plek').onclick = async () => {
+    const p = await kiesOpKaart({ uitleg: 'Tik op de plek van het object dat niet in de areaalgegevens staat.' });
+    if (p && await areaalDialoog({ plek: p, soort: 'nieuw' })) areaalRegister(_, q);
+  };
+  app.querySelector('#av-export').onclick = async () => {
+    const idx = decompIndex();
+    const ExcelJS = await PX.laadExcelJS();
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Areaalverschillen');
+    ws.addRow(AV.EXPORT_KOLOMMEN).font = { bold: true };
+    const lagenNaam = new Map(lagen.map((l) => [l.id, l.naam]));
+    for (const r of AV.exportRegels(AV.filter(lijst, f), { pad: (id) => (idx ? D.pad(idx, id) : []), laagNaam: (id) => lagenNaam.get(id) ?? '', naarRd: BV.wgs84NaarRd })) ws.addRow(r);
+    ws.columns.forEach((c, i) => { c.width = [10, 12, 18, 28, 26, 11, 16, 16, 16, 28, 40, 18, 16, 28, 18, 20, 20, 50, 12, 12, 24, 12, 18, 12, 30, 12][i] ?? 16; });
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: AV.EXPORT_KOLOMMEN.length } };
+    const project = await actiefProject();
+    download(`areaalverschillen-${String(project?.naam ?? 'project').replace(/[^\w-]+/g, '_')}-${vandaag()}.xlsx`, await wb.xlsx.writeBuffer(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  };
+}
+
+/** Blok op de objectpagina met de verschillen van dit object (en de onderdelen eraan). */
+function areaalBlok(lijst, o) {
+  const ids = new Set(D.knoopIdsVan(o));
+  const eigen = (lijst ?? []).filter((av) => !av.verwijderd && (av.objectId === o.id || (av.knoopId && ids.has(av.knoopId))))
+    .sort((a, b) => String(b.nummer).localeCompare(String(a.nummer), 'nl', { numeric: true }));
+  if (!eigen.length) return '';
+  return `<section class="kaart" id="avblok" data-fn="areaal"><div class="paginakop" style="margin-bottom:.5rem"><h2 style="margin:0">Areaalverschillen</h2>
+      <a class="knop klein" href="#/objecten/areaal">${I.lijst} Register</a></div>
+    <div class="tabelhouder"><table><tbody>${eigen.map((av) => `<tr class="klikbaar" data-av="${esc(av.id)}"><td><strong>${esc(av.nummer)}</strong></td><td>${avWat(av)}</td>
+      <td><small>${datumNL(String(av.gemeld).slice(0, 10))}</small></td><td>${avStatusChip(av)}</td></tr>`).join('')}</tbody></table></div></section>`;
+}
+
+// ---------------------------------------------------------------------------
 // Logboek per object: de volledige onderhouds- en inspectiegeschiedenis als tijdlijn
 // ---------------------------------------------------------------------------
 const LOG_SOORTEN = {
@@ -6914,12 +7265,14 @@ async function objectDetail(id) {
   const dKnopen = dIdx ? D.knoopIdsVan(o).map((x) => dIdx.perId.get(x)).filter(Boolean) : [];
   const dKnoop = dKnopen[0] ?? null;
   const dBouwdelen = dIdx ? D.bouwdelenVanObject(dIdx, o) : [];
+  const avLijst = areaalAan() ? await inProject('areaalverschillen') : [];
 
   app.innerHTML = `
     <div class="paginakop">
       <div><p><a href="#/objecten">← Objecten</a></p><h1>${esc(o.code)} – ${esc(o.naam)}</h1><p>${esc(o.type)}${o.materiaal ? ` · ${esc(o.materiaal)}` : ''}</p></div>
       <div class="knoppen">
         <a class="knop" href="#/objecten/${esc(id)}/bewerken">Bewerken</a>
+        ${areaalAan() && !isOpdrachtgever() ? `<button class="knop" id="avmeld" data-fn="areaal" title="Klopt dit object niet met de werkelijkheid buiten? Leg het verschil vast voor de opdrachtgever">${I.let} Afwijking melden</button>` : ''}
         ${magBeheren() ? (SC.scopeStatus(o, vandaag()) === 'in' ? `<button class="knop" id="uitscope" title="Het object valt niet meer onder het contract: het gaat uit alle werk- en inspectiepakketten">${I.overslaan} Uit scope halen</button>`
     : `<button class="knop" id="inscope">${I.start} ${SC.scopeStatus(o, vandaag()) === 'gepland' ? 'Uit scope halen annuleren' : 'Weer in scope'}</button>`) : ''}
         <button class="knop gevaar" id="verwijder">Verwijderen</button>
@@ -6972,6 +7325,7 @@ async function objectDetail(id) {
         </dl>
       </section>
     </div>
+    ${areaalBlok(avLijst, o)}
     <section class="kaart">
       <h2>Inspectiehistorie</h2>
       ${eigen.length ? `<div class="tabelhouder"><table>
@@ -7011,6 +7365,12 @@ async function objectDetail(id) {
         </tbody></table></div></section>` : ''}`;
 
   app.querySelector('#uitscope')?.addEventListener('click', async () => { if (await uitScopeDialoog([o])) router(); });
+  app.querySelector('#avmeld')?.addEventListener('click', async () => { if (await areaalDialoog({ object: o })) router(); });
+  app.querySelector('#avblok')?.addEventListener('click', async (e) => {
+    const r = e.target.closest('[data-av]');
+    const av = r && avLijst.find((x) => x.id === r.dataset.av);
+    if (av && await areaalDetail(av)) router();
+  });
   if (heeftLocatie) toonOmgevingInfo(app.querySelector('#omgeving-info'), o);
   app.querySelector('#inscope')?.addEventListener('click', async () => { if (await inScopeDialoog(o)) router(); });
   app.querySelector('#verwijder').onclick = async () => {
@@ -9575,7 +9935,9 @@ async function mobielLocatie(objectId, q = new URLSearchParams()) {
     ? `<li class="loctussenkop">${I.vink} Afgemeld <small>in de oorspronkelijke volgorde</small></li>` : ''}${regel(x)}`).join('')}</ul>` : '<p class="mleeg">Dit object zit in geen actieve ronde voor jou.</p>'}
     <div class="knoppen mpakketknoppen">
       ${lat != null ? `<a class="knop" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}" target="_blank" rel="noopener">${I.navigeer} Navigeer erheen</a>` : ''}
-      <a class="knop" href="#/m/kaart">${I.kaart} Naar de kaart</a></div>`;
+      <a class="knop" href="#/m/kaart">${I.kaart} Naar de kaart</a>
+      ${areaalAan() && !o.decompXY ? `<button class="knop" type="button" id="m-avmeld" data-fn="areaal" title="Klopt het object niet met wat je buiten ziet?">${I.let} Klopt niet met de kaart</button>` : ''}</div>`;
+  app.querySelector('#m-avmeld')?.addEventListener('click', () => areaalDialoog({ object: o }));
 
   const ronde = (sleutel) => lijst.find((x) => `${x.v.id}:${x.v.rondeId}` === sleutel);
   app.querySelector('.loclijst')?.addEventListener('click', async (e) => {
@@ -14405,7 +14767,8 @@ async function kaart() {
     app.innerHTML = leegKaart('Kaart & GIS is alleen beschikbaar voor beheerders.', '<a class="knop" href="#/">Naar het dashboard</a>');
     return;
   }
-  const [objecten, lagen] = await Promise.all([inProject('objecten'), inProject('lagen')]);
+  const [objecten, lagen, avAlle] = await Promise.all([inProject('objecten'), inProject('lagen'), areaalAan() ? inProject('areaalverschillen') : []]);
+  const avOpen = avAlle.filter(AV.isOpen);
   const groepen = [
     ...lagen.map((l) => ({ id: l.id, naam: l.naam, kleur: l.kleur, laag: l, objecten: objecten.filter((o) => o.laagId === l.id) })),
     { id: '', naam: 'Losse objecten', kleur: '#0b4f6c', objecten: objecten.filter((o) => !o.laagId || !lagen.some((l) => l.id === o.laagId)) },
@@ -14421,6 +14784,7 @@ async function kaart() {
       <div><h1>Kaart &amp; GIS</h1><p>Areaal: ${matenTekst(totaal, opKaart.length)}${opKaart.length < objecten.length ? ` (${objecten.length - opKaart.length} objecten zonder geometrie)` : ''}.</p></div>
       <div class="knoppen"><button type="button" class="knop" data-kaartopmaak title="Opmaak van te doen, gedaan en overgeslagen op alle kaarten">${I.instellingen} Opmaak te doen / gedaan</button>
       <button class="knop" type="button" data-iw-export title="Ingewonnen punten, lijnen en vlakken uit de formulieren als GeoJSON, Excel of KML">${I.kaart} Ingewonnen gegevens exporteren</button>
+      ${areaalAan() ? `<a class="knop" href="#/objecten/areaal" data-fn="areaal" title="Verschillen tussen buiten en de areaalgegevens">${I.let} Areaalverschillen${avOpen.length ? ` <span class="teller">${avOpen.length}</span>` : ''}</a>` : ''}
       ${magBeheren() ? `<a class="knop ${lagen.length ? '' : 'primair'}" href="#/gis/importeren">${I.kaart} GIS inladen</a>` : ''}</div>
     </div>
     <div class="kaartindeling">
@@ -14442,6 +14806,10 @@ async function kaart() {
               <a class="knop klein" href="#/gis/importeren?laag=${esc(g.id)}" title="Nieuwere versie van het bestand inladen; koppelingen blijven">${I.vernieuw}</a>
               <button class="knop klein gevaar" data-laag-weg="${esc(g.id)}" aria-label="Laag verwijderen" title="Laag verwijderen">${I.verwijder}</button></div>` : ''}
           </div>`).join('') : '<p class="leeg">Nog geen lagen. Laad een GIS-bestand in.</p>'}
+        ${areaalAan() ? `<div class="laagregel avlaag" data-fn="areaal"><label><input type="checkbox" id="avlaag" ${avOpen.length ? 'checked' : ''}>
+            <span class="kleurvak" style="background:#c2185b;border-radius:50%"></span>
+            <span class="laagtekst"><strong>Areaalverschillen</strong><small>${avOpen.length} open · klik op een object en kies <em>Afwijking melden</em></small></span></label>
+            <div class="laagknoppen"><button type="button" class="knop klein" id="avplek" title="Iets wat buiten staat maar niet in GIS of decompositie">${I.punaise} Ontbrekend object melden</button></div></div>` : ''}
         ${komgrensBlok(objecten)}
       </aside>
     </div>`;
@@ -14494,6 +14862,24 @@ async function kaart() {
   }
   // Niet wachten: de kaart tekent zich zodra de bibliotheek binnen is.
   const kaartBelofte = tekenGisKaart(app.querySelector('#kaart'), { groepen, kleur: (o) => schema.kleur(o), groepVan });
+  if (areaalAan()) {
+    app.querySelector('#avplek')?.addEventListener('click', async () => {
+      const p = await kiesOpKaart({ uitleg: 'Tik op de plek van het object dat niet in de areaalgegevens staat.' });
+      if (p && await areaalDialoog({ plek: p, soort: 'nieuw' })) router();
+    });
+    // Open verschillen als punten op de kaart (eigen plek, of het midden van het object).
+    kaartBelofte.then(async (k) => {
+      if (!k?.map) return;
+      const L = await laadLeaflet();
+      const objectMap = new Map(objecten.map((o) => [o.id, o]));
+      const laag = L.featureGroup(avOpen.map((av) => [av, avPlek(av, objectMap)]).filter(([, p]) => p)
+        .map(([av, p]) => L.circleMarker(p, { radius: 8, color: '#fff', weight: 2, fillColor: '#c2185b', fillOpacity: 0.95, pane: 'markerPane' })
+          .bindTooltip(`${av.nummer} · ${AV.SOORTEN[av.soort]?.kort ?? ''}`).on('click', async () => { if (await areaalDetail(av)) router(); })));
+      const zet = () => { if (app.querySelector('#avlaag')?.checked) laag.addTo(k.map); else laag.remove(); };
+      app.querySelector('#avlaag')?.addEventListener('change', zet);
+      zet();
+    });
+  }
   app.querySelector('#kleurop').onchange = async (e) => {
     instelling.schrijf('kaartKleurOp', e.target.value);
     schema = kleurSchema(e.target.value);
@@ -14524,8 +14910,18 @@ async function tekenGisKaart(el, { groepen, kleur, groepVan }) {
       <small>${esc(o.type || '')}${groepVan.get(o.id)?.laag ? ` · laag ${esc(groepVan.get(o.id).naam)}` : ''}${o.geometrie ? ` · ${geometrieInfo(o)}` : ''}</small>
       ${k.length ? `<table class="popuptabel">${k.slice(0, 12).map(([n, v]) => `<tr><th>${esc(n)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
         ${k.length > 12 ? `<small>+ ${k.length - 12} kenmerken</small><br>` : ''}` : '<br>'}
-      <a href="#/objecten/${esc(o.id)}">Object openen</a>`;
+      <a href="#/objecten/${esc(o.id)}">Object openen</a>
+      ${areaalAan() && !o.decompXY ? ` · <button type="button" class="linkknop" data-avobject="${esc(o.id)}" data-fn="areaal">${I.let} Afwijking melden</button>` : ''}`;
   };
+  map.on('popupopen', (e) => {
+    const b = e.popup.getElement()?.querySelector('[data-avobject]');
+    if (!b) return;
+    b.addEventListener('click', async () => {
+      map.closePopup();
+      const o = groepen.flatMap((g) => g.objecten).find((x) => x.id === b.dataset.avobject);
+      if (o && await areaalDialoog({ object: o })) router();
+    });
+  });
   const stijl = (o, punt = false) => {
     const k = kleur(o);
     return { color: punt ? '#fff' : k, weight: 2, fillColor: k, fillOpacity: punt ? 1 : 0.4 };
@@ -14577,6 +14973,7 @@ async function tekenGisKaart(el, { groepen, kleur, groepVan }) {
     };
   });
   return {
+    map,
     herkleur() {
       kaartlagen.forEach((laag) => laag.eachLayer((l) => {
         const o = laag.objectMap.get(l.feature.properties.id);

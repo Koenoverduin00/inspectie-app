@@ -39,6 +39,9 @@ export const FUNCTIES = [
   { id: 'decompositie', naam: 'Decompositie', groep: 'Assets',
     uitleg: 'Beheerobject → element → bouwdeel; GIS-objecten koppelen en afmelden per element of beheerobject.',
     routes: [/^\/decompositie$/] },
+  { id: 'areaal', naam: 'Areaalverschillen', groep: 'Assets',
+    uitleg: 'Verschillen tussen buiten en de areaalgegevens (GIS en decompositie) melden, voorleggen aan de opdrachtgever en na akkoord verwerken.',
+    routes: [/^\/objecten\/areaal$/] },
   { id: 'eisen', naam: 'Eisen en eisendossier', groep: 'Assets',
     uitleg: 'Prestatie-eisen per object of beheerobject en een eisendossier met de toetsing.',
     routes: [/^\/eisen(\/|$)/] },
@@ -67,6 +70,7 @@ export const VERBERG = {
   koppelschema: ['a[href^="#/koppelschema"]', 'a[href^="#/doorzetten"]'],
   scope: ['a[href^="#/objecten/scope"]', '#uitscope', '#sel-scope'],
   decompositie: ['a[href^="#/decompositie"]'],
+  areaal: ['a[href^="#/objecten/areaal"]'],
   eisen: ['a[href^="#/eisen"]'],
   ecologie: ['a[href^="#/vrijgave"]', 'a[href^="#/m/vrijgave"]', '[data-nav="vrijgaven"]'],
   bvc: ['a[href^="#/bvc"]', 'a[href^="#/m/bvc"]'],
@@ -93,7 +97,7 @@ export function keuze(lijst) {
 /** Startkeuzes bij een nieuw project. */
 export const VOORKEUZES = {
   basis: { naam: 'Basis', uitleg: 'Alleen de basis. Uitgebreide functies zet je later aan als je ze nodig hebt.', aan: [] },
-  beheer: { naam: 'Beheer en onderhoud', uitleg: 'Basis plus planning, werk op afroep, storingenregister, koppelschema en scopebeheer.', aan: ['planning', 'storingen', 'koppelschema', 'scope', 'afroep'] },
+  beheer: { naam: 'Beheer en onderhoud', uitleg: 'Basis plus planning, werk op afroep, storingenregister, koppelschema, scopebeheer en areaalverschillen.', aan: ['planning', 'storingen', 'koppelschema', 'scope', 'afroep', 'areaal'] },
   alles: { naam: 'Alles', uitleg: 'Alle functies aan.', aan: FUNCTIES.map((f) => f.id) },
 };
 
