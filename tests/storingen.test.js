@@ -182,3 +182,20 @@ test('twee smaken herstel: functioneel (zaak blijft open) en definitief', () => 
   assert.equal(S.statusLabel(z), 'In behandeling');
   assert.equal(z.functioneelOp, '');
 });
+
+test('register: kolomvolgorde opschonen en kolommen verplaatsen', () => {
+  const alle = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(S.kolomVolgorde(null, alle), alle);
+  assert.deepEqual(S.kolomVolgorde(['c', 'x', 'a', 'c'], alle), ['c', 'a', 'b', 'd'], 'onbekend weg, dubbel weg, nieuw achteraan');
+  assert.deepEqual(S.verplaatsKolom(alle, 'a', 'c'), ['b', 'c', 'a', 'd'], 'naar rechts: achter het doel');
+  assert.deepEqual(S.verplaatsKolom(alle, 'd', 'b'), ['a', 'd', 'b', 'c'], 'naar links: voor het doel');
+  assert.deepEqual(S.verplaatsKolom(alle, 'a', 'a'), alle);
+  assert.deepEqual(S.verplaatsKolom(alle, 'a', 'zz'), alle);
+});
+
+test('melding met meer objecten: hoofdobject eerst, geen dubbele', () => {
+  const [z] = S.zaken({ meldingen: [{ id: 'm', objectId: 'o1', extraObjectIds: ['o2', 'o1', 'o3'] }], werk: [] });
+  assert.deepEqual(z.objectIds, ['o1', 'o2', 'o3']);
+  const [z2] = S.zaken({ meldingen: [{ id: 'm', objectId: 'o1' }], werk: [] });
+  assert.deepEqual(z2.objectIds, ['o1']);
+});

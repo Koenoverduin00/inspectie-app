@@ -10524,6 +10524,7 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
       <br><small>${zaakMelding ? `Door ${esc(zaakMelding.door || 'kantoor')}${zaakMelding.gemeldOp ? ` · gemeld ${datumTijdNL(zaakMelding.gemeldOp)}` : ''}${zaakMelding.opmerking ? `<br>${I.taak} ${esc(zaakMelding.opmerking)}` : ''}`
     : `Eerder: ${datumTijdNL(zaakEerder.storing?.opgelostOp) || datumNL(zaakEerder.datum)}${zaakEerder.uitvoerder ? ` door ${esc(zaakEerder.uitvoerder)}` : ''} – ${esc(STORING_RESULTAAT[zaakEerder.storing?.resultaat]?.label ?? '')}${zaakEerder.vervolg ? `: ${esc(zaakEerder.vervolg)}` : ''}`}
       <br>Melding, referentie en object staan al ingevuld; vul in wat je hebt gedaan.</small>
+      ${zaakMelding?.extraObjectIds?.length ? `<p class="zaakloc">${I.lagen} Ook betrokken: ${zaakMelding.extraObjectIds.map((id) => objecten.find((o) => o.id === id)).filter(Boolean).map((o) => `<strong>${esc(o.code)}</strong> ${esc(o.naam)}`).join(' · ')}</p>` : ''}
       ${zaakMelding && functioneelEerder ? `<p class="zaakloc"><span class="label-status functioneel">Functioneel hersteld</span> ${datumTijdNL(functioneelEerder.storing.opgelostOp) || datumNL(functioneelEerder.datum)}${functioneelEerder.uitvoerder ? ` door ${esc(functioneelEerder.uitvoerder)}` : ''}${functioneelEerder.omschrijving ? `: ${esc(functioneelEerder.omschrijving)}` : ''}${functioneelEerder.vervolg ? `<br>${I.taak} Nog nodig voor definitief herstel: <strong>${esc(functioneelEerder.vervolg)}</strong>` : ''}</p>` : ''}
       ${zaakMelding?.locatie && zaakMelding.locatie.bron !== 'object' && Number.isFinite(Number(zaakMelding.locatie.lat)) ? `<p class="zaakloc">${I.locatie} Precieze plek: <a href="https://www.google.com/maps/search/?api=1&query=${Number(zaakMelding.locatie.lat).toFixed(6)},${Number(zaakMelding.locatie.lng).toFixed(6)}" target="_blank" rel="noopener">${Number(zaakMelding.locatie.lat).toFixed(6)}, ${Number(zaakMelding.locatie.lng).toFixed(6)} ${I.extern}</a></p>` : ''}
       ${zaakMelding?.fotoIds?.length ? await fotoGalerij(zaakMelding.fotoIds, { titel: "Foto's bij de melding" }) : ''}</div>`
@@ -18003,7 +18004,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
     const o = objectMap.get(z.objectId);
     return `<li><a href="${oplosHref(z)}" class="mregel-link"><span>
           <span class="mregkop">${z.nummer ? `<span class="mregref">${esc(z.nummer)}</span>` : ''}${statusChip(z)}${urgChip(z)}</span>
-          <strong>${o ? `${esc(o.code)} – ${esc(o.naam)}` : 'Onbekend object'}</strong>
+          <strong>${o ? `${esc(o.code)} – ${esc(o.naam)}` : 'Onbekend object'}</strong>${z.objectIds.length > 1 ? `<small class="zacht">＋ ${z.objectIds.length - 1} object${z.objectIds.length > 2 ? 'en' : ''}: ${esc(z.objectIds.slice(1).map((id) => objectMap.get(id)?.code).filter(Boolean).join(', '))}</small>` : ''}
           <small>${esc(z.type || 'Storing')}${z.gemeldOp ? ` · ${datumTijdNL(z.gemeldOp)}` : ''}</small>
           <small class="mregtekst">${esc(String(z.omschrijving || '').slice(0, 140))}${z.fotoIds?.length ? ` <span class="regfoto">${I.camera} ${z.fotoIds.length}</span>` : ''}</small>
           ${pakketVan(z.pakketId) ? `<small class="zacht">${I.pakket} ${esc(pakketVan(z.pakketId))}</small>` : ''}${z.referentie ? `<small class="zacht">Ref. opdrachtgever: ${esc(z.referentie)}</small>` : ''}
@@ -18043,53 +18044,169 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
     <div class="tegels klein">
       <span class="tegel let"><strong>${tel.open}</strong><span>open</span></span>
       <span class="tegel"><strong>${tel.bezig}</strong><span>in behandeling</span></span>
-      <span class="tegel goed"><strong>${tel.opgelost}</strong><span>opgelost</span></span></div>
+      <span class="tegel goed"><strong>${tel.opgelost}</strong><span>definitief hersteld</span></span></div>
     <div class="filters">
       <input type="search" id="s-zoek" placeholder="Zoek op referentie, object, melding, persoon…" aria-label="Zoeken">
       <select id="s-status" aria-label="Status">${optie('actief', 'Open en in behandeling', filterStatus)}${optie('', 'Alle', filterStatus)}${Object.entries(SR.STATUS).map(([k, x]) => optie(k, x.label, filterStatus) + (k === 'bezig' ? optie('functioneel', 'Functioneel hersteld', filterStatus) : '')).join('')}</select>
-      <select id="s-type" aria-label="Soort"><option value="">Alle soorten</option>${STORING_TYPEN.map((t) => optie(t, t)).join('')}</select>
       <select id="s-bron" aria-label="Herkomst">${optie('', 'Kantoor en buiten')}${optie('kantoor', 'Klaargezet door kantoor')}${optie('veld', 'Buiten gemeld')}</select>
+      <button type="button" class="knop" id="s-wis" hidden>${I.kruis} Filters wissen</button>
+      <button type="button" class="knop" id="s-kolommen" title="Kolommen verplaatsen, tonen of verbergen">${I.kolommen} Kolommen</button>
       <div class="segment weergavekeuze" role="radiogroup" aria-label="Weergave"><label><input type="radio" name="regw" value="lijst" ${regWeergave === 'kaart' ? '' : 'checked'}><span>${I.lijst} Lijst</span></label><label><input type="radio" name="regw" value="kaart" ${regWeergave === 'kaart' ? 'checked' : ''}><span>${I.kaart} Kaart</span></label></div>
     </div>
+    <p class="zacht regfilterinfo" id="s-telling"></p>
     <div id="s-kaartblok" ${regWeergave === 'kaart' ? '' : 'hidden'}><div class="kaart regkaart" id="s-kaart"><p class="leeg">Kaart laden…</p></div>${registerLegenda()}<p class="zacht" id="s-zonder"></p></div>
     <div class="kaart" id="s-lijstblok" style="padding:0" ${regWeergave === 'kaart' ? 'hidden' : ''}><div class="tabelhouder"><table class="registertabel">
-      <thead><tr><th>Nummer</th><th>Status</th><th>Object</th><th>Melding</th><th class="verberg-mobiel">Gemeld</th><th>Acties</th><th class="verberg-mobiel">Uren</th><th></th></tr></thead>
+      <thead id="s-kop"></thead>
       <tbody id="s-rijen"></tbody></table></div></div>`;
-  const f = ['s-zoek', 's-status', 's-type', 's-bron'].map((x) => app.querySelector(`#${x}`));
+  const f = ['s-zoek', 's-status', 's-bron'].map((x) => app.querySelector(`#${x}`));
+  // Kolommen: elk met kop, cel en (optioneel) een filter in de filterrij. Volgorde en zichtbaarheid per apparaat.
+  const objectenVan = (z) => (z.objectIds?.length ? z.objectIds : [z.objectId]).map((id) => objectMap.get(id)).filter(Boolean);
+  const uniekeWaarden = (fn) => [...new Set(alle.flatMap((z) => [fn(z)].flat()))].filter(Boolean).sort((a, b) => String(a).localeCompare(String(b), 'nl', { numeric: true }));
+  const bevat = (tekst, v) => zoekTermen(v).every((t) => String(tekst ?? '').toLowerCase().includes(t));
+  const KOL = [
+    { id: 'nummer', kop: 'Nummer', filter: { tekst: 'Nummer of ref.' }, test: (z, v) => bevat(`${z.nummer} ${z.referentie}`, v), klasse: 'regref',
+      cel: (z) => `<strong class="regnummer">${esc(z.nummer || '–')}</strong>
+        <small class="subregel">${z.referentie ? `Ref. opdrachtgever: ${esc(z.referentie)} <button type="button" class="refknop" data-ref="${esc(z.id)}" title="Referentie opdrachtgever wijzigen" aria-label="Referentie opdrachtgever wijzigen">${I.concept}</button>`
+    : `<button type="button" class="linkknop refkoppel" data-ref="${esc(z.id)}" title="Referentie van de opdrachtgever koppelen">＋ Ref. opdrachtgever</button>`}</small>` },
+    { id: 'status', kop: 'Status', cel: (z) => statusChip(z) },
+    { id: 'urgentie', kop: 'Urgentie', filter: { keuzes: urgenties.map((u) => [u.id, u.label]) }, test: (z, v) => z.urgentie === v, cel: (z) => urgChip(z).trim() || '<small class="zacht">–</small>' },
+    { id: 'object', kop: 'Object', filter: { tekst: 'Code of naam' }, test: (z, v) => bevat(objectenVan(z).map((o) => `${o.code} ${o.naam}`).join(' '), v), klasse: 'regobject',
+      cel: (z) => { const os = objectenVan(z); return `${objectNaam(os[0] ?? objectMap.get(z.objectId))}${zaakPlek(z, objectMap) ? ` <button type="button" class="kaartpin" data-regkaart="${esc(z.id)}" title="Op de kaart tonen" aria-label="Op de kaart tonen">${I.locatie}</button>` : ''}${os.length > 1 ? `<small class="subregel regmeer" title="${esc(os.slice(1).map((o) => `${o.code} – ${o.naam}`).join('\n'))}">＋ ${os.length - 1} object${os.length > 2 ? 'en' : ''}: ${esc(os.slice(1, 4).map((o) => o.code).join(', '))}${os.length > 4 ? ', …' : ''}</small>` : ''}`; } },
+    { id: 'soort', kop: 'Soort', filter: { keuzes: STORING_TYPEN.map((t) => [t, t]) }, test: (z, v) => z.type === v, cel: (z) => esc(z.type || '–') },
+    { id: 'melding', kop: 'Melding', filter: { tekst: 'Zoek in melding' }, test: (z, v) => bevat(`${z.omschrijving} ${z.melding?.opmerking ?? ''}`, v), klasse: 'regmelding',
+      cel: (z) => `${esc(String(z.omschrijving || '').slice(0, 140))}${z.fotoIds?.length ? ` <span class="regfoto" title="${z.fotoIds.length} foto('s) bij de melding">${I.camera} ${z.fotoIds.length}</span>` : ''}${z.melding?.opmerking ? `<small class="subregel">${I.taak} ${esc(z.melding.opmerking)}</small>` : ''}` },
+    { id: 'pakket', kop: 'Werkpakket', filter: { keuzes: () => uniekeWaarden((z) => pakketVan(z.pakketId)).map((x) => [x, x]) }, test: (z, v) => pakketVan(z.pakketId) === v,
+      cel: (z) => (pakketVan(z.pakketId) ? `<span class="regpakket">${esc(pakketVan(z.pakketId))}</span>` : '<small class="zacht">–</small>') },
+    { id: 'gemeld', kop: 'Gemeld', filter: { tekst: 'dd-mm-jjjj of naam' }, test: (z, v) => bevat(`${datumTijdNL(z.gemeldOp)} ${z.door} ${naamVan(z.door)} ${z.bron === 'kantoor' ? 'klaargezet kantoor' : 'buiten gemeld'}`, v), klasse: 'nowrap',
+      cel: (z) => `${z.gemeldOp ? datumTijdNL(z.gemeldOp) : '–'}<small class="subregel">${bronTekst(z)}</small>` },
+    { id: 'wie', kop: 'Wie lost op', filter: { keuzes: () => [['-', 'Iedereen'], ...uniekeWaarden((z) => z.toegewezenAan).map((e) => [e, naamVan(e)])] }, test: (z, v) => (v === '-' ? !z.toegewezenAan : z.toegewezenAan === v),
+      cel: (z) => (z.toegewezenAan ? `${I.gebruiker} ${esc(naamVan(z.toegewezenAan))}` : '<small class="zacht">Iedereen</small>') },
+    { id: 'acties', kop: 'Registraties', filter: { tekst: 'Uitvoerder of wat gedaan' }, test: (z, v) => bevat(z.acties.map((a) => `${a.uitvoerder} ${a.omschrijving} ${STORING_RESULTAAT[a.storing?.resultaat]?.label ?? ''}`).join(' '), v),
+      cel: (z) => `${z.acties.length ? z.acties.map((a) => `<a href="${regHref(a)}" class="regactie"><span class="stip" style="background:${STORING_RESULTAAT[a.storing?.resultaat]?.kleur ?? '#8a96a3'}"></span>${datumTijdNL(a.storing?.opgelostOp) || datumNL(a.datum)}${a.uitvoerder ? ` · ${esc(a.uitvoerder)}` : ''} – ${esc(STORING_RESULTAAT[a.storing?.resultaat]?.kort ?? '')} ${beoordelingLabel(a)}</a>`).join('') : '<small class="zacht">Nog niets gedaan</small>'}
+        ${z.opgelostOp && z.gemeldOp ? `<small class="subregel">definitief na ${duurTekst(z.gemeldOp, z.opgelostOp)}</small>` : ''}` },
+    { id: 'uren', kop: 'Uren', klasse: 'nowrap', cel: (z) => (z.uren.totaal ? `${String(z.uren.totaal).replace('.', ',')} u` : '–') },
+  ];
+  const kolStand = (() => { try { return JSON.parse(localStorage.getItem('inspectie-app:regKolommen') || 'null'); } catch { return null; } })();
+  let kolVolgorde = SR.kolomVolgorde(kolStand?.volgorde, KOL.map((k) => k.id));
+  let kolVerborgen = new Set((kolStand?.verborgen ?? []).filter((id) => KOL.some((k) => k.id === id)));
+  const bewaarKolommen = () => { try { localStorage.setItem('inspectie-app:regKolommen', JSON.stringify({ volgorde: kolVolgorde, verborgen: [...kolVerborgen] })); } catch { /* geen opslag */ } };
+  const zichtbaar = () => kolVolgorde.filter((id) => !kolVerborgen.has(id)).map((id) => KOL.find((k) => k.id === id));
+  const kolFilter = Object.fromEntries(KOL.filter((k) => k.filter).map((k) => [k.id, '']));
+  const tekenKop = () => {
+    const kols = zichtbaar();
+    app.querySelector('#s-kop').innerHTML = `<tr>${kols.map((k) => `<th draggable="true" data-kol="${k.id}" title="Sleep om de kolom te verplaatsen"><span class="kolgreep" aria-hidden="true">⋮⋮</span>${esc(k.kop)}</th>`).join('')}<th></th></tr>
+      <tr class="ib-filterrij">${kols.map((k) => {
+        if (!k.filter) return '<th></th>';
+        const v = kolFilter[k.id];
+        if (k.filter.tekst) return `<th><input type="search" class="ib-kf" data-kf="${k.id}" value="${esc(v)}" placeholder="${esc(k.filter.tekst)}" aria-label="Filter ${esc(k.kop)}"></th>`;
+        const keuzes = typeof k.filter.keuzes === 'function' ? k.filter.keuzes() : k.filter.keuzes;
+        return `<th><select class="ib-kf" data-kf="${k.id}" aria-label="Filter ${esc(k.kop)}"><option value="">Alle</option>${keuzes.map(([w, l]) => optie(w, l, v)).join('')}</select></th>`;
+      }).join('')}<th></th></tr>`;
+  };
   const pastFilter = (z) => {
-    const [zoek, status, type, bron] = f.map((x) => x.value);
+    const [zoek, status, bron] = f.map((x) => x.value);
     const termen = zoekTermen(zoek);
     return (status === 'actief' ? (z.status === 'open' || z.status === 'bezig') : status === 'functioneel' ? z.herstel === 'functioneel' : !status || z.status === status)
-      && (!type || z.type === type) && (!bron || z.bron === bron)
-      && termen.every((t) => `${z.nummer} ${pakketVan(z.pakketId)} ${objectMap.get(z.objectId)?.code} ${objectMap.get(z.objectId)?.naam} ${z.omschrijving} ${z.referentie} ${naamVan(z.toegewezenAan)} ${z.door} ${z.acties.map((a) => `${a.uitvoerder} ${a.omschrijving}`).join(' ')}`.toLowerCase().includes(t));
+      && (!bron || z.bron === bron)
+      && KOL.every((k) => !k.filter || !kolFilter[k.id] || k.test(z, kolFilter[k.id]))
+      && termen.every((t) => `${z.nummer} ${pakketVan(z.pakketId)} ${objectenVan(z).map((o) => `${o.code} ${o.naam}`).join(' ')} ${z.omschrijving} ${z.referentie} ${naamVan(z.toegewezenAan)} ${z.door} ${z.acties.map((a) => `${a.uitvoerder} ${a.omschrijving}`).join(' ')}`.toLowerCase().includes(t));
   };
   const toon = () => {
     const rijen = alle.filter(pastFilter);
+    const kols = zichtbaar();
+    const kolFilterAan = Object.values(kolFilter).some(Boolean);
+    app.querySelector('#s-wis').hidden = !kolFilterAan && !f[0].value && !f[2].value && f[1].value === 'actief';
+    app.querySelector('#s-telling').textContent = `${rijen.length} van ${alle.length} storingen en gebreken`;
     app.querySelector('#s-rijen').innerHTML = rijen.length ? rijen.map((z) => {
-      const o = objectMap.get(z.objectId);
       const actief = z.status === 'open' || z.status === 'bezig';
-      return `<tr class="reg-${z.status}">
-      <td class="regref"><strong class="regnummer">${esc(z.nummer || '–')}</strong>
-        <small class="subregel">${z.referentie ? `Ref. opdrachtgever: ${esc(z.referentie)} <button type="button" class="refknop" data-ref="${esc(z.id)}" title="Referentie opdrachtgever wijzigen" aria-label="Referentie opdrachtgever wijzigen">${I.concept}</button>`
-    : `<button type="button" class="linkknop refkoppel" data-ref="${esc(z.id)}" title="Referentie van de opdrachtgever koppelen">＋ Ref. opdrachtgever</button>`}</small></td>
-      <td>${statusChip(z)}${urgChip(z)}</td>
-      <td>${objectNaam(o)}${zaakPlek(z, objectMap) ? ` <button type="button" class="kaartpin" data-regkaart="${esc(z.id)}" title="Op de kaart tonen" aria-label="Op de kaart tonen">${I.locatie}</button>` : ''}<small class="subregel">${esc(z.type || '')}</small></td>
-      <td>${esc(String(z.omschrijving || '').slice(0, 140))}${z.fotoIds?.length ? ` <span class="regfoto" title="${z.fotoIds.length} foto('s) bij de melding">${I.camera} ${z.fotoIds.length}</span>` : ''}${pakketVan(z.pakketId) ? `<small class="subregel regpakket">${I.pakket} ${esc(pakketVan(z.pakketId))}</small>` : ''}${z.melding?.opmerking ? `<small class="subregel">${I.taak} ${esc(z.melding.opmerking)}</small>` : ''}${z.toegewezenAan ? `<small class="subregel">${I.gebruiker} ${esc(naamVan(z.toegewezenAan))}</small>` : ''}</td>
-      <td class="verberg-mobiel nowrap">${z.gemeldOp ? datumTijdNL(z.gemeldOp) : '–'}<small class="subregel">${bronTekst(z)}</small></td>
-      <td>${z.acties.length ? z.acties.map((a) => `<a href="${regHref(a)}" class="regactie"><span class="stip" style="background:${STORING_RESULTAAT[a.storing?.resultaat]?.kleur ?? '#8a96a3'}"></span>${datumTijdNL(a.storing?.opgelostOp) || datumNL(a.datum)}${a.uitvoerder ? ` · ${esc(a.uitvoerder)}` : ''} – ${esc(STORING_RESULTAAT[a.storing?.resultaat]?.label ?? '')} ${beoordelingLabel(a)}</a>`).join('') : '<small class="zacht">Nog niets gedaan</small>'}
-        ${z.opgelostOp && z.gemeldOp ? `<small class="subregel">opgelost na ${duurTekst(z.gemeldOp, z.opgelostOp)}</small>` : ''}</td>
-      <td class="verberg-mobiel nowrap">${z.uren.totaal ? `${String(z.uren.totaal).replace('.', ',')} u` : '–'}</td>
+      return `<tr class="reg-${z.status}">${kols.map((k) => `<td${k.klasse ? ` class="${k.klasse}"` : ''}>${k.cel(z)}</td>`).join('')}
       <td class="regknoppen">${actief && mag('storing') ? `<a class="knop klein primair" href="${oplosHref(z)}">${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>` : ''}
         ${z.melding && z.status !== 'opgelost' ? `<a class="knop klein" href="#/storingen/${esc(z.id)}/bewerken">Bewerken</a>` : ''}
         ${z.melding && z.status === 'open' ? `<button type="button" class="knop klein" data-vervallen="${esc(z.id)}" title="Bijv. dubbel gemeld of niet meer nodig">Vervallen</button>` : ''}
         ${z.status === 'vervallen' ? `<button type="button" class="knop klein" data-heropen="${esc(z.id)}">Heropenen</button>` : ''}</td></tr>`;
     }).join('')
-      : `<tr><td colspan="8" class="leeg">${alle.length ? 'Niets gevonden met deze filters.' : 'Nog geen storingen of gebreken. Zet er een klaar of los er buiten een op.'}</td></tr>`;
+      : `<tr><td colspan="${kols.length + 1}" class="leeg">${alle.length ? 'Niets gevonden met deze filters.' : 'Nog geen storingen of gebreken. Zet er een klaar of los er buiten een op.'}</td></tr>`;
   };
+  // Veel kolommen: de lijst mag de volle breedte gebruiken.
+  document.body.classList.add('ib-breed');
+  const kop = app.querySelector('#s-kop');
+  kop.addEventListener('input', (e) => {
+    const k = e.target.dataset.kf;
+    if (!k) return;
+    kolFilter[k] = e.target.value;
+    toon(); toonKaart();
+  });
+  // Kolommen verslepen: kop op een andere kop laten vallen.
+  let gesleept = null;
+  kop.addEventListener('dragstart', (e) => {
+    const th = e.target.closest?.('th[data-kol]');
+    if (!th) return;
+    gesleept = th.dataset.kol;
+    th.classList.add('sleept');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', gesleept);
+  });
+  kop.addEventListener('dragover', (e) => {
+    const th = e.target.closest?.('th[data-kol]');
+    if (!th || !gesleept) return;
+    e.preventDefault();
+    kop.querySelectorAll('.kolerop').forEach((x) => x.classList.remove('kolerop'));
+    th.classList.add('kolerop');
+  });
+  kop.addEventListener('dragend', () => { gesleept = null; kop.querySelectorAll('.sleept, .kolerop').forEach((x) => x.classList.remove('sleept', 'kolerop')); });
+  kop.addEventListener('drop', (e) => {
+    const th = e.target.closest?.('th[data-kol]');
+    if (!th || !gesleept) return;
+    e.preventDefault();
+    kolVolgorde = SR.verplaatsKolom(kolVolgorde, gesleept, th.dataset.kol);
+    gesleept = null;
+    bewaarKolommen(); tekenKop(); toon();
+  });
+  app.querySelector('#s-kolommen').addEventListener('click', async () => {
+    const d = document.createElement('dialog');
+    d.className = 'dialoog';
+    const lijst = () => kolVolgorde.map((id, n) => { const k = KOL.find((x) => x.id === id); return `<li class="kolregel" data-kol="${id}">
+      <label class="vink"><input type="checkbox" data-zien="${id}" ${kolVerborgen.has(id) ? '' : 'checked'}><span>${esc(k.kop)}</span></label>
+      <span class="knoppen"><button type="button" class="knop klein" data-kolop="${id}" aria-label="${esc(k.kop)} omhoog" ${n === 0 ? 'disabled' : ''}>↑</button><button type="button" class="knop klein" data-kolneer="${id}" aria-label="${esc(k.kop)} omlaag" ${n === kolVolgorde.length - 1 ? 'disabled' : ''}>↓</button></span></li>`; }).join('');
+    d.innerHTML = `<form method="dialog" novalidate><h2>${I.kolommen} Kolommen</h2>
+      <p><small>Vink aan wat je wilt zien en zet de kolommen in de volgorde die jij wilt (van links naar rechts). Je kunt een kolom ook in de tabel aan de kop verslepen. Dit wordt op dit apparaat onthouden.</small></p>
+      <ul class="kollijst" id="kl-lijst">${lijst()}</ul>
+      <div class="formvoet"><button type="button" class="knop" id="kl-standaard">Standaard</button><button class="knop primair" value="ok">Klaar</button></div></form>`;
+    document.body.append(d);
+    const ververs = () => { d.querySelector('#kl-lijst').innerHTML = lijst(); bewaarKolommen(); tekenKop(); toon(); };
+    d.addEventListener('click', (e) => {
+      const op = e.target.closest('[data-kolop]'); const neer = e.target.closest('[data-kolneer]');
+      if (!op && !neer) return;
+      const id = (op ?? neer).dataset[op ? 'kolop' : 'kolneer'];
+      const n = kolVolgorde.indexOf(id);
+      const doel = kolVolgorde[n + (op ? -1 : 1)];
+      if (!doel) return;
+      kolVolgorde = SR.verplaatsKolom(kolVolgorde, id, doel);
+      ververs();
+      d.querySelector(`[data-${op ? 'kolop' : 'kolneer'}="${id}"]:not([disabled])`)?.focus();
+    });
+    d.addEventListener('change', (e) => {
+      const id = e.target.dataset.zien;
+      if (!id) return;
+      if (e.target.checked) kolVerborgen.delete(id);
+      else if (zichtbaar().length > 1) { kolVerborgen.add(id); if (id in kolFilter) kolFilter[id] = ''; } else e.target.checked = true;
+      ververs();
+    });
+    d.querySelector('#kl-standaard').addEventListener('click', () => { kolVolgorde = KOL.map((k) => k.id); kolVerborgen = new Set(); ververs(); });
+    d.addEventListener('close', () => d.remove(), { once: true });
+    d.showModal();
+  });
+  app.querySelector('#s-wis').addEventListener('click', () => {
+    for (const k of Object.keys(kolFilter)) kolFilter[k] = '';
+    f[0].value = ''; f[2].value = ''; f[1].value = 'actief';
+    instelling.schrijf('regStatus', 'actief');
+    tekenKop(); toon(); toonKaart();
+  });
+  tekenKop();
   // Kaart: dezelfde filters als de lijst.
   let regKaart = null;
   const popupPc = (z) => { const o = objectMap.get(z.objectId); const actief = z.status === 'open' || z.status === 'bezig';
-    return `${z.nummer ? `<small class="zacht">${esc(z.nummer)}${z.referentie ? ` · ref. ${esc(z.referentie)}` : ''}</small><br>` : ''}<strong>${o ? `${esc(o.code)} – ${esc(o.naam)}` : 'Onbekend object'}</strong><br>${statusChip(z)}${urgChip(z)}
+    return `${z.nummer ? `<small class="zacht">${esc(z.nummer)}${z.referentie ? ` · ref. ${esc(z.referentie)}` : ''}</small><br>` : ''}<strong>${o ? `${esc(o.code)} – ${esc(o.naam)}` : 'Onbekend object'}</strong>${z.objectIds.length > 1 ? `<br><small>＋ ${esc(z.objectIds.slice(1).map((id) => objectMap.get(id)?.code).filter(Boolean).join(', '))}</small>` : ''}<br>${statusChip(z)}${urgChip(z)}
       <br><small>${esc(z.type || '')}${z.gemeldOp ? ` · ${datumTijdNL(z.gemeldOp)}` : ''} · ${bronTekst(z)}</small><br><small>${esc(String(z.omschrijving || '').slice(0, 200))}</small>${pakketVan(z.pakketId) ? `<br><small>${I.pakket} ${esc(pakketVan(z.pakketId))}</small>` : ''}
       <div class="popupknoppen">${actief && mag('storing') ? `<a class="knop klein primair" href="${oplosHref(z)}">${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>` : ''}${z.melding && z.status !== 'opgelost' ? `<a class="knop klein" href="#/storingen/${esc(z.id)}/bewerken">Bewerken</a>` : ''}${o ? `<a class="knop klein" href="#/objecten/${esc(o.id)}">Object</a>` : ''}</div>`; };
   const toonKaart = async () => {
@@ -18263,6 +18380,8 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
   let locatie = m.locatie ?? null;
   let gekozenObject = m.objectId ?? '';
   let lKaart = null;
+  // Meer objecten bij één melding (uitzondering, bijv. één kabelbreuk die meerdere lantaarnpalen raakt).
+  let extra = (m.extraObjectIds ?? []).filter((x) => x && x !== m.objectId);
   // Werkpakketten waarin het object zit (het werkpakket waaruit gemeld wordt).
   const pakketOpties = (oid) => pakketten.filter((p) => pakketZichtbaar(p) && (!oid || (p.objecten ?? []).includes(oid) || p.id === m.pakketId))
     .sort((a, b) => metCode(a).localeCompare(metCode(b), 'nl', { numeric: true }));
@@ -18272,6 +18391,7 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
   const naamVan = (e) => project?.ledenInfo?.[e]?.naam || e;
   const velden = `
     ${objectKeuzeVeld(objecten, m.objectId)}
+    <div class="veld breed meerobjecten" id="f-meerveld"></div>
     <div class="veld"><label for="f-stype" class="vereist">Wat is het?</label><select id="f-stype" name="type">${STORING_TYPEN.map((x) => optie(x, x, m.type)).join('')}</select></div>
     <div class="veld"><label for="f-gemeld">Gemeld / ontdekt om</label><input id="f-gemeld" name="gemeldOp" type="datetime-local" value="${esc(m.gemeldOp ?? '')}"></div>
     <div class="veld breed"><label for="f-melding" class="vereist">Wat is er aan de hand?</label>
@@ -18361,6 +18481,35 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
     setTimeout(() => map.invalidateSize(), 50);
   };
 
+  const tekenMeer = () => {
+    const el = form.querySelector('#f-meerveld');
+    extra = extra.filter((x) => x !== gekozenObject && objecten.some((o) => o.id === x));
+    if (!extra.length) {
+      el.innerHTML = `<button type="button" class="linkknop" data-meer-kies="zoek">＋ Meer objecten bij deze melding</button>
+        <small class="zacht">Alleen nodig als één storing of gebrek meerdere objecten raakt.</small>`;
+      return;
+    }
+    el.innerHTML = `<label>Ook betrokken objecten <span class="teller">${extra.length}</span></label>
+      <div class="meerchips">${extra.map((id) => { const o = objecten.find((x) => x.id === id); return `<span class="meerchip"><strong>${esc(o.code)}</strong> ${esc(o.naam)}
+        <button type="button" data-meer-weg="${esc(id)}" aria-label="${esc(o.code)} weghalen">×</button></span>`; }).join('')}</div>
+      <div class="knoppen"><button type="button" class="knop klein" data-meer-kies="zoek">${I.lijst} ＋ Object</button><button type="button" class="knop klein" data-meer-kies="kaart">${I.kaart} Op kaart</button></div>
+      <small class="zacht">De registratie bij het oplossen gaat over het hoofdobject hierboven; deze objecten staan in het register bij de melding.</small>`;
+  };
+  tekenMeer();
+  form.addEventListener('click', async (e) => {
+    const kies = e.target.closest('[data-meer-kies]');
+    const weg = e.target.closest('[data-meer-weg]');
+    if (weg) { extra = extra.filter((x) => x !== weg.dataset.meerWeg); formulierGewijzigd = true; tekenMeer(); return; }
+    if (!kies) return;
+    if (!gekozenObject) return melding('Kies eerst het (hoofd)object.', 'fout');
+    const id = await kiesObject(objecten, { modus: kies.dataset.meerKies });
+    if (!id) return;
+    if (id === gekozenObject || extra.includes(id)) return melding('Dit object staat al bij de melding.');
+    extra.push(id);
+    formulierGewijzigd = true;
+    tekenMeer();
+  });
+
   const toonFotos = () => {
     form.querySelector('#f-fotos').innerHTML = `<div class="fotos">${fotos.map((f, n) => `<div class="foto"><img src="${esc(f.data)}" alt="Foto ${n + 1}" data-lichtbak>
       <button type="button" data-foto-weg="${n}" aria-label="Foto verwijderen">×</button>${fotoOnderschrift(f.info ?? FOTO_INFO.get(f.id), { kort: true })}</div>`).join('')}
@@ -18388,7 +18537,7 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
     const sel = form.querySelector('#f-pakket');
     const nu2 = sel.value;
     sel.innerHTML = pakketSelect(e.target.value, pakketOpties(e.target.value).some((p) => p.id === nu2) ? nu2 : '');
-    if (e.target.value !== gekozenObject) { gekozenObject = e.target.value; locatie = null; tekenLocatie(); }
+    if (e.target.value !== gekozenObject) { gekozenObject = e.target.value; locatie = null; tekenLocatie(); tekenMeer(); }
   });
   tekenLocatie();
 
@@ -18407,7 +18556,7 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
     const nieuw = {
       ...(bestaand ?? {}), id: bestaand?.id ?? nieuwId(), projectId: bestaand?.projectId ?? projectId(), objectId: d.objectId, type: d.type, melding: String(d.melding).trim(),
       referentie: String(d.referentie ?? '').trim(), gemeldOp: d.gemeldOp ?? '', urgentie: d.urgentie || urgenties[urgenties.length - 1].id,
-      locatie: locatie ? { ...locatie } : null, fotoIds: fotos.map((f) => f.id),
+      locatie: locatie ? { ...locatie } : null, fotoIds: fotos.map((f) => f.id), extraObjectIds: extra.filter((x) => x !== d.objectId),
       pakketId: d.pakketId ?? '', nummer: bestaand?.nummer || await nieuwRegisterNummer(d.type, d.gemeldOp),
       toegewezenAan: mobiel ? (bestaand?.toegewezenAan ?? '') : (d.toegewezenAan ?? ''), opmerking: mobiel ? (bestaand?.opmerking ?? '') : String(d.opmerking ?? '').trim(),
       door: bestaand?.door ?? (ikEmail() || instelling.lees('inspecteur') || ''), bron: bestaand?.bron ?? (mobiel ? 'buiten' : 'kantoor'),

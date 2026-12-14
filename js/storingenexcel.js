@@ -17,7 +17,7 @@ export function doorlooptijdUren(van, tot) {
   return Math.round(((b - a) / 3600000) * 10) / 10;
 }
 
-export const ZAAK_KOLOMMEN = [['Nummer', 15], ['Referentie opdrachtgever', 18], ['Status', 14], ['Urgentie', 13], ['Objectcode', 13], ['Object', 26], ['Soort', 14],
+export const ZAAK_KOLOMMEN = [['Nummer', 15], ['Referentie opdrachtgever', 18], ['Status', 14], ['Urgentie', 13], ['Objectcode', 13], ['Object', 26], ['Ook betrokken objecten', 26], ['Soort', 14],
   ['Melding', 44], ['Gemeld vanuit werkpakket', 30], ['Gemeld om', 16, 'dt'], ['Herkomst', 12], ['Gemeld / klaargezet door', 22], ['Toegewezen aan', 20], ['Instructie', 30],
   ['Registraties', 11], ['Laatste registratie', 16, 'dt'], ['Laatste resultaat', 24], ['Vervolg nodig', 30],
   ['Functioneel hersteld om', 16, 'dt'], ['Hersteltijd functioneel (uur)', 13, 'getal'], ['Definitief hersteld om', 16, 'dt'],
@@ -45,7 +45,7 @@ export function rijen(zaken, fmt, { registraties = 'alle' } = {}) {
     const o = fmt.object(z.objectId) ?? {};
     const l = z.laatste;
     zaakRijen.push({
-      waarden: [z.nummer ?? '', z.referentie, SR.statusLabel(z), (fmt.urgentie ? fmt.urgentie(z.urgentie) : SR.URGENTIE_LABEL[z.urgentie] ?? ''), o.code ?? '', o.naam ?? '', z.type, z.omschrijving, fmt.pakket?.(z.pakketId) ?? '',
+      waarden: [z.nummer ?? '', z.referentie, SR.statusLabel(z), (fmt.urgentie ? fmt.urgentie(z.urgentie) : SR.URGENTIE_LABEL[z.urgentie] ?? ''), o.code ?? '', o.naam ?? '', (z.objectIds ?? []).slice(1).map((id) => fmt.object(id)?.code).filter(Boolean).join(', '), z.type, z.omschrijving, fmt.pakket?.(z.pakketId) ?? '',
         datumTijd(z.gemeldOp), z.bron === 'kantoor' ? 'Kantoor' : 'Buiten', fmt.naam(z.door), fmt.naam(z.toegewezenAan), z.melding?.opmerking ?? '',
         z.acties.length, datumTijd(l?.storing?.opgelostOp || l?.datum), l ? fmt.resultaat(l.storing?.resultaat) : '', l?.storing?.resultaat !== 'opgelost' ? (l?.vervolg ?? '') : '',
         datumTijd(z.functioneelOp), z.functioneelOp ? doorlooptijdUren(z.gemeldOp, z.functioneelOp) : '',

@@ -46,6 +46,11 @@ test('Melding: locatie bij lijn of vlak verplicht, punt automatisch, foto en urg
   assert.equal(segment.find((x) => x[1])[0], pr.urgenties[2].id, 'kantoor: standaard de minst urgente');
   assert.match(await P.textContent('#f-locatieveld'), /tik op de kaart/i);
   await P.fill('#f-melding', 'Leuning los');
+  // Uitzondering: nog een object bij deze melding.
+  const derde = (await lokaal(P, 'objecten')).filter((x) => x.projectId === project.id && x.id !== lijn.id && x.id !== punt.id)[0];
+  await P.click('[data-meer-kies="zoek"]');
+  await P.click(`[data-kies="${derde.id}"]`);
+  await P.waitForSelector('.meerchip');
   await P.click('#form button[type=submit]');
   await P.waitForSelector('#f-locatieveld.ontbreekt');
   assert.equal((await lokaal(P, 'meldingen')).length, 0, 'niet opgeslagen zonder locatie');
@@ -65,11 +70,35 @@ test('Melding: locatie bij lijn of vlak verplicht, punt automatisch, foto en urg
   assert.equal(m.fotoIds.length, 1);
   assert.ok((await lokaal(P, 'fotos')).some((f) => f.id === m.fotoIds[0] && f.meldingId === m.id), 'foto bewaard bij de melding');
   assert.equal(m.urgentie, pr.urgenties[0].id);
+  assert.deepEqual(m.extraObjectIds, [derde.id]);
   // In het register: naam van de contract-urgentie in de rode chip, en het fototeken.
   await P.waitForSelector('.registertabel .label-status.urg-1');
   assert.match(await P.textContent('.registertabel .label-status.urg-1'), /Spoed/);
   assert.match(await P.textContent('.registertabel'), /1/);
   assert.ok(await P.$('.registertabel .regfoto'));
+  assert.match(await P.textContent('.registertabel .regmeer'), new RegExp(derde.code));
+  // Kolomfilter: object (ook het extra object telt) en urgentie.
+  await P.fill('[data-kf=object]', derde.code);
+  await P.waitForFunction(() => document.querySelectorAll('#s-rijen tr.reg-open').length === 1);
+  await P.fill('[data-kf=object]', 'bestaat-niet-xyz');
+  await P.waitForSelector('#s-rijen td.leeg');
+  await P.click('#s-wis');
+  await P.waitForFunction(() => document.querySelectorAll('#s-rijen tr.reg-open').length === 1 && !document.querySelector('[data-kf=object]').value);
+  // Kolommen verplaatsen (via het menu) en onthouden.
+  const koppen = () => P.$$eval('#s-kop th[data-kol]', (t) => t.map((x) => x.dataset.kol));
+  assert.equal((await koppen())[0], 'nummer');
+  await P.click('#s-kolommen');
+  await P.click('[data-kolneer="nummer"]');
+  await P.uncheck('[data-zien="uren"]');
+  await P.click('.dialoog button[value=ok]');
+  assert.deepEqual((await koppen()).slice(0, 2), ['status', 'nummer']);
+  assert.ok(!(await koppen()).includes('uren'));
+  // Slepen: 'melding' naar de eerste plek.
+  await P.dragAndDrop('#s-kop th[data-kol=melding]', '#s-kop th[data-kol=status]');
+  assert.equal((await koppen())[0], 'melding');
+  await P.reload();
+  await P.waitForSelector('#s-kop th[data-kol]');
+  assert.equal((await koppen())[0], 'melding', 'volgorde onthouden');
 
   // Puntobject: locatie automatisch het punt, geen kaart.
   await P.goto(`${server.url}/#/storingen/nieuw?object=${encodeURIComponent(punt.id)}`);

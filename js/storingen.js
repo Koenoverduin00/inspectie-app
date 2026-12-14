@@ -151,6 +151,7 @@ function maak(id, bron, m, acties) {
     pakketId: m.pakketId || acties.map((a) => a.werkpakketId).find(Boolean) || '',
     gemeldOp: m.gemeldOp || '', urgentie: m.urgentie || '', toegewezenAan: m.toegewezenAan || '', door: m.door || '',
     locatie: m.locatie ?? null, fotoIds: m.fotoIds ?? [],
+    objectIds: [...new Set([m.objectId, ...(m.extraObjectIds ?? [])].filter(Boolean))],
     acties, laatste, laatsteOp: laatste ? moment(laatste) : '', status,
     opgelostOp: status === 'opgelost' ? moment(laatste) : '',
     // Functioneel hersteld: het eerste moment dat het weer werkte (ook als dat meteen definitief was).
@@ -229,5 +230,23 @@ export function nummersBijwerken(zaken, afkorting) {
     uit.push({ id: z.id, nummer });
     gezien.add(nummer);
   }
+  return uit;
+}
+
+// ---------------------------------------------------------------------------
+// Kolommen van het register: volgorde per apparaat (onbekende weg, nieuwe achteraan) en verplaatsen.
+/** Opgeslagen volgorde opschonen tegen de kolommen die er nu zijn. */
+export function kolomVolgorde(opgeslagen, alle) {
+  const bekend = (Array.isArray(opgeslagen) ? opgeslagen : []).filter((id, n, l) => alle.includes(id) && l.indexOf(id) === n);
+  return [...bekend, ...alle.filter((id) => !bekend.includes(id))];
+}
+
+/** Kolom `id` op de plek van `doel` zetten (de rest schuift op). */
+export function verplaatsKolom(volgorde, id, doel) {
+  if (id === doel || !volgorde.includes(id) || !volgorde.includes(doel)) return [...volgorde];
+  // Naar rechts: achter het doel; naar links: ervoor.
+  const naar = volgorde.indexOf(doel);
+  const uit = volgorde.filter((x) => x !== id);
+  uit.splice(naar, 0, id);
   return uit;
 }

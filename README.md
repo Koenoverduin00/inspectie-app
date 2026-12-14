@@ -1175,6 +1175,16 @@ Het register (**Werkpakketten → Storingen en gebreken**, of `#/storingen`) wer
   je wat voor jou (of voor iedereen) klaarstaat; **Oplossen** opent het storingsformulier met object, melding, referentie en de
   instructie al ingevuld. Buiten kun je ook **nieuw** iets doen: *Storing of gebrek oplossen* (direct oplossen) of *Alleen melden –
   later oplossen* (komt als open melding in het register).
+- **Filteren en kolommen (pc)**: onder de kolomkoppen staat een filterrij: nummer/referentie, urgentie, object (ook de extra
+  objecten), soort, melding, werkpakket, gemeld (datum of naam), wie lost op en registraties. Bovenaan blijven zoeken, status en
+  herkomst; *Filters wissen* zet alles terug en er staat hoeveel van het totaal je ziet. **Kolommen verplaatsen**: sleep een kolomkop
+  naar een andere plek, of gebruik *Kolommen* (volgorde met ↑ ↓ en kolommen tonen of verbergen; *Standaard* zet het terug). De
+  indeling wordt per apparaat onthouden. Het register gebruikt de volle schermbreedte.
+- **Meer objecten bij één melding** (uitzondering, geen standaard): in het meldingsformulier staat onder het object de link
+  *＋ Meer objecten bij deze melding*, bijv. als één kabelbreuk meerdere lantaarnpalen raakt. De extra objecten staan als chips
+  (met × om weg te halen) en zijn te kiezen via zoeken of de kaart. In het register staat *＋ N objecten: codes* onder het
+  hoofdobject, het objectfilter en zoeken vinden ook de extra objecten, en de Excel-export heeft de kolom *Ook betrokken
+  objecten*. Wie de melding oplost, ziet de betrokken objecten bovenaan; de registratie gaat over het hoofdobject.
 - **Twee smaken herstel**: bij het oplossen kies je **Functioneel hersteld** (het werkt weer, maar er volgt nog een definitief
   herstel – de melding blijft open, en je vult in wat er nog nodig is), **Definitief hersteld** (klaar, de melding gaat dicht) of
   **Niet hersteld** (vervolg nodig). Een functioneel herstelde zaak staat in het register en op de kaart in het blauw als
