@@ -62,6 +62,8 @@ import * as SF from './sqlfilter.js';
 import * as TY from './inspectietypen.js';
 import { I, ico } from './iconen.js';
 import { takenLijst, sorteerTaken, objectGeometrie, PRIORITEITEN } from './taken.js';
+// Eén vaste sorteerder (Nederlands, cijfers als getal): veel sneller dan localeCompare met opties bij elke vergelijking.
+const NL_NUM = new Intl.Collator('nl', { numeric: true });
 
 const HOOFD_APP = document.getElementById('app');
 /** De plek waar pagina's in tekenen. Tijdelijk een ander element bij inPaneel (inbox: registratie rechts naast de lijst). */
@@ -600,22 +602,43 @@ window.addEventListener('beforeunload', (e) => {
 async function laadAlles() {
   const [objecten, inspecties, werkzaamheden] = await Promise.all([inProject('objecten'), inProject('inspecties'), inProject('werkzaamheden')]);
   werkzaamheden.sort((a, b) => String(b.datum).localeCompare(String(a.datum)) || String(b.gewijzigd).localeCompare(String(a.gewijzigd)));
-  objecten.sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }));
+  objecten.sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
   inspecties.sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
   const objectMap = new Map(objecten.map((o) => [o.id, o]));
   const status = new Map(objecten.map((o) => [o.id, objectStatus(o, inspecties)]));
   return { objecten, inspecties, werkzaamheden, objectMap, status };
 }
 
+/**
+ * Afgeronde inspecties per object en per bouwdeel, nieuwste eerst (één keer per lijst inspecties). Zo hoeft
+ * objectStatus niet voor elk van de duizenden objecten alle inspecties af te lopen.
+ */
+const statusIndexCache = new WeakMap();
+function statusIndex(inspecties) {
+  let idx = statusIndexCache.get(inspecties);
+  if (idx && idx.n === inspecties.length) return idx;
+  const afgerond = inspecties.filter((i) => i.status === 'afgerond').sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+  const perObject = new Map();
+  const perBouwdeel = new Map();
+  afgerond.forEach((i, n) => {
+    if (!perObject.has(i.objectId)) perObject.set(i.objectId, n);
+    for (const b of i.bouwdelen ?? []) if (!b.nietGeinspecteerd && !perBouwdeel.has(b.id)) perBouwdeel.set(b.id, n);
+  });
+  idx = { afgerond, perObject, perBouwdeel, n: inspecties.length };
+  statusIndexCache.set(inspecties, idx);
+  return idx;
+}
+
 function objectStatus(object, inspecties) {
   // Een GIS-object dat aan een bouwdeel is gekoppeld, telt ook inspecties mee die dat bouwdeel scoorden.
-  const bds = D.knoopIdsVan(object).filter((id) => decompIndex()?.perId.get(id)?.niveau === 'bouwdeel');
+  const di = decompIndex();
+  const bds = di ? D.knoopIdsVan(object).filter((id) => di.perId.get(id)?.niveau === 'bouwdeel') : [];
   const bd = bds.length ? bds : null;
-  const dekt = (i) => i.objectId === object.id || (bd && (i.bouwdelen ?? []).some((b) => bd.includes(b.id) && !b.nietGeinspecteerd));
   const conditieVan = (i) => (TY.oordeelVan(i) ? null : D.perBouwdeel(i) ? (bd ? Math.max(0, ...bd.map((id) => laatsteScores(inspecties).get(id)?.score ?? 0)) || null : null) : inspectieScore(i));
-  const laatste = inspecties
-    .filter((i) => dekt(i) && i.status === 'afgerond')
-    .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
+  // De nieuwste afgeronde inspectie van dit object of van een van zijn bouwdelen.
+  const si = statusIndex(inspecties);
+  const posities = [si.perObject.get(object.id), ...(bd ?? []).map((id) => si.perBouwdeel.get(id))].filter((n) => n !== undefined);
+  const laatste = posities.length ? si.afgerond[Math.min(...posities)] : undefined;
   const bvk = laatste?.bvc && !laatste.bvc.niet ? laatste.bvc.bvk : null;
   // Geen inspectie-interval per object meer: wanneer er geïnspecteerd wordt, volgt uit de werkpakketten (rondes).
   // Alleen de BVC geeft zelf een volgende controle (protocol); die tonen we bij de boom, maar het wordt geen taak.
@@ -878,7 +901,7 @@ async function eisDossier(q) {
   const rondeLijst = pk ? rondesVan(pk) : [];
   const rondeId = rondeLijst.some((r) => r.id === q?.get('ronde')) ? q.get('ronde') : '';
   const rd = rondeId ? rondeLijst.find((r) => r.id === rondeId) : null;
-  const contractstukken = [...new Set(lijst.map((e) => e.bron).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
+  const contractstukken = [...new Set(lijst.map((e) => e.bron).filter(Boolean))].sort((a, b) => NL_NUM.compare(a, b));
   const bron = contractstukken.includes(q?.get('bron')) ? q.get('bron') : '';
   const regs = EI.selectie(alle, { van, tot, pakketten: pakketId ? [pakketId] : [], ronde: rondeId, standaardRonde: STANDAARD_RONDE });
   const d = EI.dossier({ eisen: bron ? lijst.filter((e) => e.bron === bron) : lijst, defs: project.velden ?? [], registraties: regs, van, tot });
@@ -931,7 +954,7 @@ async function eisDossier(q) {
       <div><p><a href="#/eisen">← Eisbibliotheek</a></p><h1>Verificatiedossier</h1></div>
       <form class="filters" id="ed-periode">
         <label>Werkpakket <select id="ed-pakket"><option value="">Alle werkpakketten</option>${[...pakketten.values()].filter((p) => !p.verwijderd)
-    .sort((a, b) => metCode(a).localeCompare(metCode(b), 'nl', { numeric: true })).map((p) => optie(p.id, metCode(p), pakketId)).join('')}</select></label>
+    .sort((a, b) => NL_NUM.compare(metCode(a), metCode(b))).map((p) => optie(p.id, metCode(p), pakketId)).join('')}</select></label>
         ${pk && rondeLijst.length > 1 ? `<label>Ronde <select id="ed-ronde"><option value="">Alle rondes</option>${rondeLijst.map((r) => optie(r.id, `R${r.nummer ?? 1} ${r.naam ?? ''}`.trim(), rondeId)).join('')}</select></label>` : ''}
         ${contractstukken.length ? `<label>Contractstuk <select id="ed-bron"><option value="">Alle contractstukken</option>${contractstukken.map((b) => optie(b, b, bron)).join('')}</select></label>` : ''}
         <label>Periode <select id="ed-jaar">${jaarOpties}${optie('eigen', 'Eigen periode…', jaar ? '' : 'eigen')}${optie('alles', 'Alle jaren', jaar)}</select></label>
@@ -1072,7 +1095,7 @@ function bindSqlFilterBlok(blok, { waarden, huidig, zet }) {
   bewSel.addEventListener('change', onthoud);
   const vulWaarden = () => {
     const uniek = [...new Set(waarden(veldSel.value).filter((x) => x !== undefined && x !== null && String(x).trim() !== '').map(String))]
-      .sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
+      .sort((a, b) => NL_NUM.compare(a, b));
     blok.querySelector('datalist').innerHTML = uniek.slice(0, 300).map((x) => `<option value="${esc(x)}"></option>`).join('');
     waardeIn.placeholder = uniek.length ? `bijv. ${uniek[0].slice(0, 30)}` : 'typ een waarde';
   };
@@ -1105,7 +1128,7 @@ async function decompositiePagina(_, q) {
   if (!project) { app.innerHTML = leegKaart('Kies eerst een project.'); return; }
   let knopen = project.decompositie?.knopen ?? [];
   let idx = D.index(knopen);
-  const objecten = (await inProject('objecten')).sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }));
+  const objecten = (await inProject('objecten')).sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
   const scores = D.laatsteBouwdeelScores(await inProject('inspecties'));
   const metGeom = objecten.filter((o) => objectGeometrie(o));
   const voorObject = q?.get('object') ? objecten.find((o) => o.id === q.get('object')) : null;
@@ -1547,7 +1570,7 @@ async function decompositiePagina(_, q) {
     const z = D.bouwdelenZonderGis(knopen, na, xy.x && xy.y ? xy : null);
     const ouders = (k) => D.pad(idx, k.id).slice(0, -1).filter((x) => x.niveau !== 'systeemdeel').map((x) => esc(x.code || x.naam)).join(' › ');
     const zonderVlak = [...z.metXY.map((x) => ({ knoop: x.knoop, positie: x.positie })), ...z.zonderXY.map((k) => ({ knoop: k, positie: null }))]
-      .sort((a, b) => String(a.knoop.code).localeCompare(String(b.knoop.code), 'nl', { numeric: true }));
+      .sort((a, b) => NL_NUM.compare(String(a.knoop.code), String(b.knoop.code)));
     const xyWaarde = (k, kol) => (kol ? esc(String(k.kenmerken?.[kol] ?? '')) || '<span class="zacht">leeg</span>' : '');
     const kolOpties = (gekozen) => `${optie('', 'Automatisch herkennen', gekozen)}${bdKolommen.map(([h, v]) => optie(h, `${h}  (bijv. ${String(v).slice(0, 18)})`, gekozen)).join('')}`;
     const kaartKnop = (id, n) => (n ? `<button type="button" class="linkknop" data-dv-kaart="${id}">${I.kaart} Toon op kaart</button>` : '');
@@ -2372,7 +2395,7 @@ async function bewaarInBibliotheek({ type, velden: typeVelden }, { item = null }
 function kiesEisenDialoog({ titel, uitleg = '', eisen, al = new Set(), gebruikt = new Set(), voorgekozen = [], naam = null, bezet = [], knop = 'Toevoegen' }) {
   return new Promise((resolve) => {
     const gekozen = new Set(voorgekozen.filter((n) => !al.has(EI.sleutel(n))));
-    const bronnen = [...new Set(eisen.map((e) => e.bron).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
+    const bronnen = [...new Set(eisen.map((e) => e.bron).filter(Boolean))].sort((a, b) => NL_NUM.compare(a, b));
     const d = document.createElement('dialog');
     d.className = 'dialoog eiskiezer';
     d.innerHTML = `<form method="dialog" novalidate>
@@ -2440,7 +2463,7 @@ function eisVelden(eisen, nummers, { formulier, verplicht = true, perBron = fals
   const gekozen = eisen.filter((e) => nummers.includes(e.nummer));
   const uit = [];
   let vorige = null;
-  const volgorde = perBron ? [...gekozen].sort((a, b) => String(a.bron ?? '').localeCompare(String(b.bron ?? ''), 'nl', { numeric: true })) : gekozen;
+  const volgorde = perBron ? [...gekozen].sort((a, b) => NL_NUM.compare(String(a.bron ?? ''), String(b.bron ?? ''))) : gekozen;
   for (const e of volgorde) {
     if (perBron && (e.bron ?? '') !== vorige) {
       vorige = e.bron ?? '';
@@ -4755,7 +4778,7 @@ async function laadDemo() {
  */
 function kenmerkFilters(el, { basis, opWijzig }) {
   let regels = [{ kenmerk: '', waarde: '' }];
-  const sorteer = (a, b) => a.localeCompare(b, 'nl', { numeric: true });
+  const sorteer = (a, b) => NL_NUM.compare(a, b);
   const teken = () => {
     const alle = basis();
     el.innerHTML = regels.map((r, n) => {
@@ -4810,7 +4833,7 @@ function kenmerkFilters(el, { basis, opWijzig }) {
 /** Objecten toevoegen aan een bestaand werkpakket (keuzevenster). */
 async function objectenNaarPakket(ids) {
   const pakketten = (await inProject('werkpakketten')).filter((p) => !p.gesloten && pakketStatus(p) !== 'afgerond')
-    .sort((a, b) => String(a.naam).localeCompare(String(b.naam), 'nl', { numeric: true }));
+    .sort((a, b) => NL_NUM.compare(String(a.naam), String(b.naam)));
   if (!pakketten.length) { melding('Er is nog geen lopend werkpakket. Kies "Nieuw werkpakket met selectie".', 'fout'); return false; }
   const d = document.createElement('dialog');
   d.className = 'dialoog breed';
@@ -6040,8 +6063,8 @@ const kanDoel = (p) => heeftSoort(p, 'werk') && pakketZichtbaar(p);
 async function koppelschemaPagina() {
   const [project, pakketten, punten, inspecties] = await Promise.all([actiefProject(), inProject('werkpakketten'), inProject('werkpunten'), inProject('inspecties')]);
   const beheer = magBeheren();
-  const bronnen = pakketten.filter(kanBron).sort((a, b) => metCode(a).localeCompare(metCode(b), 'nl', { numeric: true }));
-  const doelen = pakketten.filter(kanDoel).sort((a, b) => metCode(a).localeCompare(metCode(b), 'nl', { numeric: true }));
+  const bronnen = pakketten.filter(kanBron).sort((a, b) => NL_NUM.compare(metCode(a), metCode(b)));
+  const doelen = pakketten.filter(kanDoel).sort((a, b) => NL_NUM.compare(metCode(a), metCode(b)));
   const koppelingen = project.koppelingen ?? [];
   const tel = KP.tellingen(punten);
   let bronKeuze = null;
@@ -6369,7 +6392,7 @@ async function doorzetbakPagina(_, q = new URLSearchParams()) {
   const rondeNaam = (wp) => { const p = pm.get(wp.doel?.pakketId); const r = p ? rondesVan(p).find((x) => x.id === wp.doel?.rondeId) : null; return r ? `R${r.nummer} ${r.naam}` : ''; };
   const lijst = () => punten.filter((p) => (status === 'alles' || p.status === status) && (!relatie || p.koppelingId === relatie)
     && (!zoek || `${om.get(p.bron.objectId)?.code ?? ''} ${om.get(p.bron.objectId)?.naam ?? ''} ${p.momentopname?.maatregel ?? ''} ${p.momentopname?.gebrek ?? ''}`.toLowerCase().includes(zoek)))
-    .sort((a, b) => KP.urgentieRang(a.momentopname?.urgentie) - KP.urgentieRang(b.momentopname?.urgentie) || String(om.get(a.bron.objectId)?.code ?? '').localeCompare(String(om.get(b.bron.objectId)?.code ?? ''), 'nl', { numeric: true }));
+    .sort((a, b) => KP.urgentieRang(a.momentopname?.urgentie) - KP.urgentieRang(b.momentopname?.urgentie) || NL_NUM.compare(String(om.get(a.bron.objectId)?.code ?? ''), String(om.get(b.bron.objectId)?.code ?? '')));
   const tel = (s) => punten.filter((p) => (s === 'alles' || p.status === s) && (!relatie || p.koppelingId === relatie)).length;
   // Waarom staat iets (nog) niet in de doorzetbak? Per relatie de bevindingen die worden tegengehouden.
   const diagnoseHtml = () => {
@@ -7445,7 +7468,7 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
   if (!id && calamiteit && !mag('incident')) return geenRecht('incident');
   if (!id && !calamiteit && !mag('inspectie')) return geenRecht('inspectie');
   if (!id && !pakketId && !calamiteit) return inspectiepakketKiezer(objectId, { mobiel, taakId });
-  const objecten = (await inProject('objecten')).sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }));
+  const objecten = (await inProject('objecten')).sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
   const bestaand = id ? await db.haal('inspecties', id) : null;
   if (id && !bestaand) {
     app.innerHTML = leegKaart('Inspectie niet gevonden.', `<a class="knop" href="${mobiel ? '#/' : '#/inspecties'}">Terug</a>`);
@@ -8206,7 +8229,7 @@ async function externSjabloon() {
   u.getColumn(1).width = 26; u.getColumn(2).width = 10; u.getColumn(3).width = 90;
   const ob = wb.addWorksheet('Objecten en bouwdelen');
   ob.addRow(['Objectcode', 'Objectnaam', 'Bouwdeelcode', 'Bouwdeel']).font = { bold: true };
-  for (const o of [...objecten].sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }))) {
+  for (const o of [...objecten].sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)))) {
     const bd = bouwdelenVanObject(o, idx);
     if (!bd.length) ob.addRow([o.code, o.naam ?? '', '', '']);
     for (const b of bd) ob.addRow([o.code, o.naam ?? '', b.code ?? '', b.naam]);
@@ -9117,7 +9140,7 @@ async function mobielKaart() {
       const lijstEl = d.querySelector('#mf-pk');
       if (!lijstEl) return;
       const termen = zoekTermen(zoek);
-      const alle = [...mm.pakketten.values()].sort((a, b) => metCode(a).localeCompare(metCode(b), 'nl', { numeric: true }));
+      const alle = [...mm.pakketten.values()].sort((a, b) => NL_NUM.compare(metCode(a), metCode(b)));
       const passend = alle.filter(soortPast);
       const tonen = passend.filter((pk) => termen.every((t) => `${metCode(pk)} ${pk.rondes.map((v) => v.rondeNaam ?? '').join(' ')}`.toLowerCase().includes(t)));
       lijstEl.innerHTML = tonen.length ? tonen.map((pk) => `<label class="mfpk ${c.sel.has(pk.id) ? 'aan' : ''}"><input type="checkbox" value="${esc(pk.id)}" ${c.sel.has(pk.id) ? 'checked' : ''}>
@@ -9357,7 +9380,7 @@ async function mobielKaart() {
     if (!el) return;
     const v = gekozenPk.size === 1 ? pakketten.get([...gekozenPk][0]) : gekozenPk.size ? { naam: `${gekozenPk.size} werkpakketten` } : null;
     const items = inBeeld().map(({ o }) => ({ o, d: dv.van(o) }))
-      .sort((a, b) => (a.d ? 0 : 1) - (b.d ? 0 : 1) || dv.label(a.o).localeCompare(dv.label(b.o), 'nl') || String(a.o.code).localeCompare(String(b.o.code), 'nl', { numeric: true }));
+      .sort((a, b) => (a.d ? 0 : 1) - (b.d ? 0 : 1) || dv.label(a.o).localeCompare(dv.label(b.o), 'nl') || NL_NUM.compare(String(a.o.code), String(b.o.code)));
     const zonder = items.filter((x) => !x.d).length;
     el.innerHTML = `<details ${gekozenPk.size ? 'open' : ''}><summary><strong>${I.lijst} Bouwdelen${v ? ` in ${wpNaam(v)}` : ''}</strong>
         <small>${items.length - zonder} van ${items.length} objecten gekoppeld${dv.versie ? ` · decompositie v${dv.versie}` : ''}</small></summary>
@@ -9842,7 +9865,7 @@ async function mobielVrijgaven(_, q = new URLSearchParams()) {
   const ik = sync.sessie()?.gebruiker?.email ?? '';
   // Werkpakketten om op te filteren: eerst die met "vrijgave vereist", dan de rest (alleen lopende, voor mij).
   const pakketten = g.pakketten.filter((p) => p.status !== 'afgerond' && pakketVoorMij(p, ik))
-    .sort((a, b) => Number(Boolean(b.vrijgaveVereist)) - Number(Boolean(a.vrijgaveVereist)) || String(a.code || a.naam).localeCompare(String(b.code || b.naam), 'nl', { numeric: true }));
+    .sort((a, b) => Number(Boolean(b.vrijgaveVereist)) - Number(Boolean(a.vrijgaveVereist)) || NL_NUM.compare(String(a.code || a.naam), String(b.code || b.naam)));
   const sleutel = `ffFilter:${projectId()}`;
   let keuze = { pakket: '', status: '', weergave: 'lijst' };
   try { keuze = { ...keuze, ...JSON.parse(instelling.lees(sleutel, '') || '{}') }; } catch { /* standaard */ }
@@ -10033,7 +10056,7 @@ function afstandTekst(m) {
 async function objectKiezer(doel) {
   const objecten = (await inProject('objecten'))
     .filter((o) => o.status !== 'Gesloopt' && SC.scopeStatus(o, vandaag()) !== 'uit')
-    .sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }));
+    .sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
   const titel = { werk: 'Registratie werkzaamheden', inspectie: 'Schouw & inspectie', bvc: 'Boomveiligheidscontrole', vrijgave: 'Flora & fauna vrijgave' }[doel];
   const vrijgaven = doel === 'vrijgave' || doel === 'werk' ? await inProject('vrijgaven') : [];
   const bomen = objecten.filter((o) => /^Boom|beplanting/i.test(o.type ?? ''));
@@ -10381,7 +10404,7 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
   if (!id && !storing && !mag('werk')) return geenRecht('werk');
   if (!id && !pakketId && !storing) return werkpakketKiezer(objectId, { mobiel, taakId, maatregel });
   const [objecten, inspecties] = await Promise.all([inProject('objecten'), inProject('inspecties')]);
-  objecten.sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }));
+  objecten.sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
   const bestaand = id ? await db.haal('werkzaamheden', id) : null;
   const terug = mobiel ? '#/' : bestaand ? `#/werkzaamheden/${esc(id)}` : (objectId ? `#/objecten/${esc(objectId)}` : '#/werkzaamheden');
   if (id && !bestaand) {
@@ -10963,7 +10986,7 @@ async function actiefProject() {
 
 async function zichtbareProjecten() {
   return (await db.alle('projecten')).filter((p) => !p.verwijderd && !isBibliotheek(p) && inHuidigBedrijf(p))
-    .sort((a, b) => String(a.naam).localeCompare(String(b.naam), 'nl', { numeric: true }));
+    .sort((a, b) => NL_NUM.compare(String(a.naam), String(b.naam)));
 }
 
 const magBeheren = () => sync.rol() === 'beheerder';
@@ -13880,7 +13903,7 @@ async function exporteerMsProject() {
   const g = await pakketGegevens();
   const taken = await inProject('taken');
   const naamVan = (e) => project.ledenInfo?.[e]?.naam || e;
-  const pakketLijst = g.pakketten.filter((p) => !p.verwijderd).sort((x, y) => metCode(x).localeCompare(metCode(y), 'nl', { numeric: true }));
+  const pakketLijst = g.pakketten.filter((p) => !p.verwijderd).sort((x, y) => NL_NUM.compare(metCode(x), metCode(y)));
   const nu = vandaag();
   const jaar = Number(nu.slice(0, 4));
   const kwartaal = Math.floor((Number(nu.slice(5, 7)) - 1) / 3);
@@ -14165,10 +14188,12 @@ function areaalMaten(objecten) {
   let vlak = 0; let lijn = 0; let punten = 0;
   for (const o of objecten) {
     const g = objectGeometrie(o);
-    const soort = gis.soortGeometrie(g);
-    if (soort === 'vlak') vlak += gis.oppervlakte(g);
-    else if (soort === 'lijn') lijn += gis.lengte(g);
-    else if (soort === 'punt') punten += 1;
+    if (!g) continue;
+    // Oppervlakte en lengte via objectMaat: per geometrie onthouden (de geometrie blijft hetzelfde zolang het object niet wijzigt).
+    const m = objectMaat(o);
+    if (m.soort === 'vlak') vlak += m.maat;
+    else if (m.soort === 'lijn') lijn += m.maat;
+    else if (gis.soortGeometrie(g) === 'punt') punten += 1;
   }
   return { vlak, lijn, punten };
 }
@@ -14350,7 +14375,7 @@ async function kaart() {
       : (o) => { const v = o.kenmerken?.[modus.slice(2)]; return v === undefined || v === null || v === '' ? '(leeg)' : String(v); };
     const aantallen = new Map();
     for (const o of opKaart) aantallen.set(waardeVan(o), (aantallen.get(waardeVan(o)) ?? 0) + 1);
-    const gesorteerd = [...aantallen.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'nl', { numeric: true }));
+    const gesorteerd = [...aantallen.entries()].sort((a, b) => b[1] - a[1] || NL_NUM.compare(String(a[0]), String(b[0])));
     const top = gesorteerd.slice(0, CATEGORIEKLEUREN.length - 1);
     const kleuren = new Map(top.map(([w], i) => [w, CATEGORIEKLEUREN[i]]));
     const overig = gesorteerd.slice(top.length).reduce((t, [, n]) => t + n, 0);
@@ -15179,7 +15204,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
       .filter(({ rondes }) => rondes.length)
       .sort((a, c) => {
         const eerste = (x2) => Math.min(...x2.rondes.map((r) => PL.dagNr(r.start) ?? 1e9));
-        return eerste(a) - eerste(c) || String(a.p.code || a.p.naam).localeCompare(String(c.p.code || c.p.naam), 'nl', { numeric: true });
+        return eerste(a) - eerste(c) || NL_NUM.compare(String(a.p.code || a.p.naam), String(c.p.code || c.p.naam));
       });
     const nietGepland = pakketten.reduce((t, { p, rondes }) => t + (isAfroep(p) ? 0 : rondes.filter((r) => !r.start).length), 0);
     const afroepPakketten = g.pakketten.filter((p) => isAfroep(p) && p.status !== 'afgerond');
@@ -16161,7 +16186,7 @@ async function voortgangsOverzicht(q) {
 
 async function taakFormulier(id, q = new URLSearchParams()) {
   const [objecten, project] = await Promise.all([inProject('objecten'), actiefProject()]);
-  objecten.sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }));
+  objecten.sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
   const bestaand = id ? await db.haal('taken', id) : null;
   if (id && !bestaand) {
     app.innerHTML = leegKaart('Taak niet gevonden.', '<a class="knop" href="#/planning">Terug</a>');
@@ -17493,7 +17518,7 @@ async function pakketGegevens() {
   const regel = voortgangRegel(await actiefProject());
   const volgorde = { actief: 0, gepland: 1, afgerond: 2 };
   for (const p of pakketten) p.status = pakketStatus(p);
-  pakketten.sort((a, b) => (volgorde[a.status] ?? 3) - (volgorde[b.status] ?? 3) || String(a.naam).localeCompare(String(b.naam), 'nl', { numeric: true }));
+  pakketten.sort((a, b) => (volgorde[a.status] ?? 3) - (volgorde[b.status] ?? 3) || NL_NUM.compare(String(a.naam), String(b.naam)));
   // Per ronde een 'weergave' met eigen voortgang; per pakket het totaal over de rondes.
   const views = new Map();
   const rondeVoortgang = new Map();
@@ -18063,7 +18088,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
   const f = ['s-zoek', 's-status', 's-bron'].map((x) => app.querySelector(`#${x}`));
   // Kolommen: elk met kop, cel en (optioneel) een filter in de filterrij. Volgorde en zichtbaarheid per apparaat.
   const objectenVan = (z) => (z.objectIds?.length ? z.objectIds : [z.objectId]).map((id) => objectMap.get(id)).filter(Boolean);
-  const uniekeWaarden = (fn) => [...new Set(alle.flatMap((z) => [fn(z)].flat()))].filter(Boolean).sort((a, b) => String(a).localeCompare(String(b), 'nl', { numeric: true }));
+  const uniekeWaarden = (fn) => [...new Set(alle.flatMap((z) => [fn(z)].flat()))].filter(Boolean).sort((a, b) => NL_NUM.compare(String(a), String(b)));
   const bevat = (tekst, v) => zoekTermen(v).every((t) => String(tekst ?? '').toLowerCase().includes(t));
   const KOL = [
     { id: 'nummer', kop: 'Nummer', filter: { tekst: 'Nummer of ref.' }, test: (z, v) => bevat(`${z.nummer} ${z.referentie}`, v), klasse: 'regref',
@@ -18369,7 +18394,7 @@ function referentieKoppelen(z, object) {
 /** Een storing of gebrek klaarzetten (kantoor) of buiten alleen melden (later oplossen). */
 async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId = null } = {}) {
   const [objecten, project, pakketten] = await Promise.all([inProject('objecten'), actiefProject(), inProject('werkpakketten')]);
-  objecten.sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }));
+  objecten.sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
   const bestaand = id ? await db.haal('meldingen', id) : null;
   if (id && !bestaand) { app.innerHTML = leegKaart('Melding niet gevonden.', '<a class="knop" href="#/storingen">Naar het register</a>'); return; }
   const urgenties = SR.urgentiesVan(project);
@@ -18386,7 +18411,7 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
   let extra = (m.extraObjectIds ?? []).filter((x) => x && x !== m.objectId);
   // Werkpakketten waarin het object zit (het werkpakket waaruit gemeld wordt).
   const pakketOpties = (oid) => pakketten.filter((p) => pakketZichtbaar(p) && (!oid || (p.objecten ?? []).includes(oid) || p.id === m.pakketId))
-    .sort((a, b) => metCode(a).localeCompare(metCode(b), 'nl', { numeric: true }));
+    .sort((a, b) => NL_NUM.compare(metCode(a), metCode(b)));
   const pakketSelect = (oid, gekozen) => `${optie('', 'Geen (los gemeld)', gekozen)}${pakketOpties(oid).map((p) => optie(p.id, metCode(p), gekozen)).join('')}`;
   const terug = mobiel ? '#/m/storingen' : '#/storingen';
   const leden = (project?.leden ?? []).map((x) => String(x).toLowerCase()).filter((e) => project?.ledenInfo?.[e]?.rol !== 'opdrachtgever');
@@ -19937,7 +19962,7 @@ async function gebrekenhistorie(pakketId, q = new URLSearchParams()) {
   if (!pr) { app.innerHTML = leegKaart('Werkpakket niet gevonden.', '<a class="knop" href="#/werkpakketten">Terug</a>'); return; }
   const code = (oid) => g.objectMap.get(oid)?.code ?? '?';
   const reeksen = GH.historie(g.inspecties, pr).sort((a, b) => ({ open: 0 }[a.status] ?? 1) - ({ open: 0 }[b.status] ?? 1)
-    || String(code(a.objectId)).localeCompare(String(code(b.objectId)), 'nl', { numeric: true }) || String(a.eerste.datum).localeCompare(String(b.eerste.datum)));
+    || NL_NUM.compare(String(code(a.objectId)), String(code(b.objectId))) || String(a.eerste.datum).localeCompare(String(b.eerste.datum)));
   const t = GH.samenvatting(reeksen);
   const STATUS = { open: ['Open', 'binnenkort'], hersteld: ['Hersteld', 'afgerond'], vervallen: ['Niet meer van toepassing', ''] };
   const rondeTekst = (m) => `${m.ronde ? `R${m.ronde}` : '–'} <small class="zacht">${m.datum ? datumNL(m.datum) : ''}</small>`;
@@ -20298,8 +20323,8 @@ async function exporteerUitkomsten({ voorPakket = null } = {}) {
       ...(keuze.over ? g.overgeslagen.filter((o) => keuze.ids.has(o.pakketId) && inPeriode(o.op))
         .map((r) => ({ soort: 'overgeslagen', r, pakket: perId.get(r.pakketId), ronde: rondeVan(perId.get(r.pakketId), r.rondeId), object: g.objectMap.get(r.objectId) })) : []),
     ].filter((x) => x.pakket && x.object)
-      .sort((a, b) => String(a.pakket.naam).localeCompare(String(b.pakket.naam), 'nl', { numeric: true }) || (Number(a.ronde?.nummer) || 0) - (Number(b.ronde?.nummer) || 0)
-        || String(a.object.code).localeCompare(String(b.object.code), 'nl', { numeric: true }) || String(a.r.datum ?? a.r.op).localeCompare(String(b.r.datum ?? b.r.op)));
+      .sort((a, b) => NL_NUM.compare(String(a.pakket.naam), String(b.pakket.naam)) || (Number(a.ronde?.nummer) || 0) - (Number(b.ronde?.nummer) || 0)
+        || NL_NUM.compare(String(a.object.code), String(b.object.code)) || String(a.r.datum ?? a.r.op).localeCompare(String(b.r.datum ?? b.r.op)));
     if (!regs.length) return melding('Geen registraties gevonden met deze keuze.', 'fout');
     const defs = { werk: (project?.velden ?? []).filter((x) => x.formulier === 'werk'), inspectie: (project?.velden ?? []).filter((x) => x.formulier === 'inspectie') };
     const r = UX.uitkomstRijen({
@@ -20445,7 +20470,7 @@ async function maakPakketExcel({ metGegevens }) {
       for (const p of ctx.pakketten.filter((x) => !x.code)) {
         await db.bewaar('werkpakketten', { ...p, code: await volgendePakketcode(), gewijzigd: new Date().toISOString() });
       }
-      pakketten = (await inProject('werkpakketten')).sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }));
+      pakketten = (await inProject('werkpakketten')).sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
     }
     const wb = PX.maakWerkboek(ExcelJS, { ...ctx, pakketten });
     const buf = await wb.xlsx.writeBuffer();
@@ -20845,7 +20870,7 @@ const ZONE_NAAM = (z) => (z ? z.charAt(0).toUpperCase() + z.slice(1) : '');
 async function stowaFormulier(id, objectId, { mobiel = false, taakId = null, pakketId = null, rondeId = null } = {}) {
   if (!id && !mag('inspectie')) return geenRecht('inspectie');
   if (!id && !pakketId) return inspectiepakketKiezer(objectId, { mobiel, taakId, alleen: 'stowa' });
-  const objecten = (await inProject('objecten')).sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }));
+  const objecten = (await inProject('objecten')).sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
   const bestaand = id ? await db.haal('inspecties', id) : null;
   if (id && !bestaand) {
     app.innerHTML = leegKaart('Inspectie niet gevonden.', '<a class="knop" href="#/inspecties">Terug</a>');
@@ -21861,7 +21886,7 @@ async function vrijgaveVoor(objectId) {
 
 async function vrijgaveFormulier(id, q = new URLSearchParams(), { mobiel = false } = {}) {
   if (!id && !mag('vrijgave')) return geenRecht('vrijgave');
-  const objecten = (await inProject('objecten')).sort((a, b) => String(a.code).localeCompare(String(b.code), 'nl', { numeric: true }));
+  const objecten = (await inProject('objecten')).sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
   const objectMap = new Map(objecten.map((o) => [o.id, o]));
   const bestaand = id ? await db.haal('vrijgaven', id) : null;
   if (id && !bestaand) {
@@ -22675,4 +22700,6 @@ sync.opStatus(() => {
 // Een oud tabblad van de app houdt de bijgewerkte opslag tegen: vragen het te sluiten.
 window.addEventListener('opslag-geblokkeerd', () => melding('De app is bijgewerkt. Sluit de andere tabbladen of vensters van de app (of herlaad ze) om verder te gaan.', 'fout'));
 navigator.storage?.persist?.().catch(() => {}); // vraagt de browser de gegevens niet zomaar op te ruimen
+// Alvast de objecten van het actieve project inlezen (kan bij grote projecten een seconde duren), tegelijk met de rest van het opstarten.
+if (projectId()) db.inProject('objecten', projectId()).catch(() => {});
 migreerZonderProject().finally(router);

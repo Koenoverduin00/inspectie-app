@@ -1033,6 +1033,14 @@ de gegevens van het **actieve project in het geheugen** (`db.inProject`):
 - Elke pagina krijgt eigen kopieën, zodat sorteren of filteren de cache niet raakt. Alleen het project waarin je werkt staat in het geheugen.
 - De projectenlijst telt objecten via de index in plaats van alle objecten van alle projecten te lezen.
 - Na elke paginawissel verstuurt de app het event `pagina-klaar` (gebruikt door tests en metingen).
+- **Bij het opstarten** begint de app meteen met het inlezen van de objecten, tegelijk met inloggen en de rest van het opstarten.
+- **Objectstatus** (laatste inspectie en conditie per object, voor dashboard, objectenlijst, inbox en planning) wordt berekend via
+  een index van de afgeronde inspecties per object en per bouwdeel, in plaats van voor elk object alle inspecties af te lopen.
+- **Sorteren** op code en naam gebruikt één vaste Nederlandse sorteerder (`Intl.Collator`, cijfers als getal) in plaats van
+  `localeCompare` met opties bij elke vergelijking (bij 11.000 objecten tientallen keren sneller).
+- **Oppervlakte en lengte** van de lagen op de kaart worden per geometrie onthouden.
+- Gemeten met 11.000 objecten na deze stappen: dashboard ~0,1 s, objecten ~0,2 s, planning ~0,15 s, inbox ~0,2 s, register
+  ~0,02 s, kaart ~0,3–0,4 s (vooral het tekenen van alle vlakken), koude start tot de eerste pagina ~1,4 s.
 
 ## Foto's en opslag (snelheid)
 
