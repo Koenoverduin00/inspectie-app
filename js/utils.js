@@ -104,3 +104,19 @@ export function melding(tekst, soort = 'ok') {
   setTimeout(() => el.classList.add('weg'), 2500);
   setTimeout(() => el.remove(), 3000);
 }
+
+// Wachtwoordeisen bij een nieuw wachtwoord. Dezelfde eisen staan op de server (Supabase Auth: minimale lengte 10,
+// kleine letter + hoofdletter + cijfer); de app controleert vooraf zodat je meteen ziet wat er ontbreekt.
+// Inloggen met een ouder, korter wachtwoord blijft werken.
+export const WACHTWOORD_MIN = 10;
+export const WACHTWOORD_EIS = `Minimaal ${WACHTWOORD_MIN} tekens, met een kleine letter, een hoofdletter en een cijfer.`;
+/** Wat ontbreekt er nog aan dit nieuwe wachtwoord? Lege lijst = goed. */
+export function wachtwoordTekorten(ww) {
+  const s = String(ww ?? '');
+  const uit = [];
+  if (s.length < WACHTWOORD_MIN) uit.push(`minimaal ${WACHTWOORD_MIN} tekens`);
+  if (!/[a-z]/.test(s)) uit.push('een kleine letter');
+  if (!/[A-Z]/.test(s)) uit.push('een hoofdletter');
+  if (!/[0-9]/.test(s)) uit.push('een cijfer');
+  return uit;
+}

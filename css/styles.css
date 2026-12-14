@@ -842,6 +842,7 @@ body.inlogscherm main#app { padding: 0; max-width: none; margin: 0; }
 .inlog-kaart h2 + .inlog-sub { margin-top: -.85rem; text-align: center; }
 .inlog-sub { margin: .2rem 0 1.1rem; color: var(--tekst-zacht); font-size: .92rem; }
 .inlog-veld { display: block; margin-bottom: 1rem; }
+.inlog-eis { display: block; margin-top: .35rem; color: var(--tekst-zacht); font-size: .8rem; line-height: 1.35; }
 .inlog-veld > span:first-child, .inlog-labelregel label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .35rem; }
 .inlog-veld > .inlog-labelregel { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .35rem; }
 .inlog-labelregel label { margin-bottom: 0 !important; }

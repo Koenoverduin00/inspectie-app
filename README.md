@@ -365,6 +365,11 @@ Er is **geen** optie om een account of project aan te maken, en ook niet om zond
 gebruikers krijgen een uitnodiging van de beheerder (Personen → Uitnodigen); onderaan het scherm staat dat ook.
 Na uitloggen (vanaf elke pagina, pc en telefoon) of een verlopen sessie ga je meteen terug naar dit scherm.
 Na het inloggen kom je altijd eerst op de **projectenpagina**, ook als je via een andere link binnenkwam.
+**Wachtwoordeisen** (v275): een nieuw wachtwoord (uitnodiging, wachtwoord vergeten) moet minimaal **10 tekens** hebben, met
+een **kleine letter**, een **hoofdletter** en een **cijfer**. Dit staat op de server (Supabase → Authentication →
+Providers → Email: *Minimum password length* 10, *Password requirements* "Lowercase, uppercase letters and digits") en de
+app controleert het vooraf (`wachtwoordTekorten` in `js/utils.js`), met de eisen onder het invulveld. Bestaande, kortere
+wachtwoorden blijven werken tot iemand ze wijzigt; het inlogscherm controleert alleen dat er iets is ingevuld.
 Zodra het inloggen gelukt is, verdwijnt het blauwe inlogscherm meteen en staat er *Laden…* tot de projectenpagina klaar
 is (eerder bleef het blauwe inlogblok onder de menubalk staan zolang de eerste synchronisatie de pagina ophield; v274).
 Open je daar een project, dan krijg je **geen introductie** als het project al is ingericht.

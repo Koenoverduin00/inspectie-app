@@ -8,6 +8,7 @@ import {
 } from './catalogus.js';
 import {
   esc, nieuwId, vandaag, datumNL, euro, optie, formulierData, verkleinFoto, csv, download, melding,
+  wachtwoordTekorten, WACHTWOORD_MIN, WACHTWOORD_EIS,
 } from './utils.js';
 import { demoData } from './demo.js';
 import * as sync from './sync.js';
@@ -8878,8 +8879,9 @@ function wachtwoordPagina(welkom = false) {
     ? `Je bent uitgenodigd en ingelogd als <strong>${esc(sync.sessie().gebruiker?.email ?? '')}</strong>. Stel een wachtwoord in, dan kun je voortaan ook zonder e-mail inloggen.`
     : `Voor ${esc(sync.sessie().gebruiker?.email ?? '')}`) : 'De link is verlopen of al gebruikt. Vraag de beheerder om een nieuwe uitnodiging, of gebruik "Wachtwoord vergeten".'}</p>
       ${sync.sessie() ? `<label class="inlog-veld"><span>Nieuw wachtwoord</span>
-        <span class="inlog-ww"><input id="i-ww" name="wachtwoord" type="password" minlength="6" autocomplete="new-password" placeholder="Minimaal 6 tekens" required>
-        <button type="button" class="inlog-oog" aria-label="Wachtwoord tonen" aria-pressed="false">${OOG}</button></span></label>
+        <span class="inlog-ww"><input id="i-ww" name="wachtwoord" type="password" minlength="${WACHTWOORD_MIN}" autocomplete="new-password" placeholder="Minimaal ${WACHTWOORD_MIN} tekens" aria-describedby="ww-eis" required>
+        <button type="button" class="inlog-oog" aria-label="Wachtwoord tonen" aria-pressed="false">${OOG}</button></span>
+        <small class="inlog-eis" id="ww-eis">${esc(WACHTWOORD_EIS)}</small></label>
       <p class="inlog-fout" role="alert" hidden></p>
       <button class="inlog-knop" type="submit"><span class="inlog-spinner" aria-hidden="true"></span><span>Wachtwoord opslaan</span></button>
       ${welkom ? '<p class="inlog-wissel"><a href="#/projecten" class="inlog-link" id="later">Later instellen</a></p>' : ''}`
@@ -8898,7 +8900,8 @@ function wachtwoordPagina(welkom = false) {
     e.preventDefault();
     const ww = form.elements.wachtwoord;
     const fout = form.querySelector('.inlog-fout');
-    if (ww.value.length < 6) { fout.textContent = 'Het wachtwoord moet minimaal 6 tekens lang zijn.'; fout.hidden = false; return; }
+    const tekort = wachtwoordTekorten(ww.value);
+    if (tekort.length) { fout.textContent = `Het wachtwoord mist nog: ${tekort.join(', ')}.`; fout.hidden = false; return; }
     form.classList.add('bezig');
     try {
       await sync.nieuwWachtwoord(ww.value);
