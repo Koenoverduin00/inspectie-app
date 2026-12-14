@@ -81,5 +81,31 @@ test('Melding: locatie bij lijn of vlak verplicht, punt automatisch, foto en urg
   m = (await lokaal(P, 'meldingen')).find((x) => x.objectId === punt.id);
   assert.deepEqual(m.locatie, { lat: 52.2, lng: 5.2, bron: 'object' });
   assert.equal(m.urgentie, pr.urgenties[2].id);
+
+  // Twee smaken herstel: eerst functioneel (blijft open, met wat nog nodig is), daarna definitief.
+  const lijnMelding = (await lokaal(P, 'meldingen')).find((x) => x.objectId === lijn.id);
+  const herstel = async (resultaat, wat, vervolg) => {
+    await P.goto(`${server.url}/#/storing?zaak=${encodeURIComponent(lijnMelding.id)}&object=${encodeURIComponent(lijn.id)}`);
+    await P.waitForSelector('input[name=resultaat]', { state: 'attached' });
+    await P.click(`label:has(> input[name=resultaat][value=${resultaat}])`);
+    assert.ok(await P.isChecked(`input[name=resultaat][value=${resultaat}]`));
+    await P.fill('#f-omschrijving', wat);
+    if (vervolg) { assert.match(await P.textContent('#f-vervolg-label'), /definitieve herstel/); await P.fill('#f-vervolg', vervolg); }
+    await P.fill('#inzet-rijen input[data-iz=uren]', '1');
+    await P.click('#form button[type=submit]');
+    await P.waitForFunction(() => !location.hash.startsWith('#/storing?'));
+  };
+  await herstel('tijdelijk', 'Leuning provisorisch vastgezet', 'Nieuwe leuning plaatsen');
+  await P.goto(`${server.url}/#/storingen`);
+  await P.waitForSelector('.registertabel .label-status.functioneel');
+  assert.match(await P.textContent('.registertabel'), /Definitief herstellen/);
+  // Bij het definitieve herstel staat het functionele herstel en wat nog nodig was in beeld.
+  await P.goto(`${server.url}/#/storing?zaak=${encodeURIComponent(lijnMelding.id)}&object=${encodeURIComponent(lijn.id)}`);
+  await P.waitForSelector('.zaakbanner .label-status.functioneel');
+  assert.match(await P.textContent('.zaakbanner'), /Nieuwe leuning plaatsen/);
+  await herstel('opgelost', 'Nieuwe leuning geplaatst');
+  await P.goto(`${server.url}/#/storingen`);
+  await P.selectOption('#s-status', '');
+  await P.waitForFunction(() => /Definitief hersteld/.test(document.querySelector('.registertabel')?.textContent ?? ''));
   assert.deepEqual(a.fouten, [], 'geen fouten in de app');
 });

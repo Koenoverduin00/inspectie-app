@@ -1175,8 +1175,15 @@ Het register (**Werkpakketten → Storingen en gebreken**, of `#/storingen`) wer
   je wat voor jou (of voor iedereen) klaarstaat; **Oplossen** opent het storingsformulier met object, melding, referentie en de
   instructie al ingevuld. Buiten kun je ook **nieuw** iets doen: *Storing of gebrek oplossen* (direct oplossen) of *Alleen melden –
   later oplossen* (komt als open melding in het register).
-- **Status per zaak**: *Open* (nog niets gedaan), *In behandeling* (wel geregistreerd, maar tijdelijk/niet opgelost – een volgende
-  ploeg doet het **vervolg** vanuit dezelfde zaak), *Opgelost* of *Vervallen* (bijv. dubbel gemeld; weer te heropenen). Alle
+- **Twee smaken herstel**: bij het oplossen kies je **Functioneel hersteld** (het werkt weer, maar er volgt nog een definitief
+  herstel – de melding blijft open, en je vult in wat er nog nodig is), **Definitief hersteld** (klaar, de melding gaat dicht) of
+  **Niet hersteld** (vervolg nodig). Een functioneel herstelde zaak staat in het register en op de kaart in het blauw als
+  *Functioneel hersteld*, met de knop *Definitief herstellen*; wie dat doet, ziet bovenaan wat er bij het functionele herstel is
+  gedaan en wat er nog nodig was. Het statusfilter heeft *waarvan functioneel hersteld*. De Excel-export heeft per zaak
+  *Functioneel hersteld om* en *Hersteltijd functioneel (uur)* naast *Definitief hersteld om* en *Doorlooptijd definitief (uur)*
+  (gemeld → hersteld; ging het meteen definitief, dan is functioneel hetzelfde moment).
+- **Status per zaak**: *Open* (nog niets gedaan), *In behandeling* (wel geregistreerd, maar functioneel of niet hersteld – een volgende
+  ploeg doet het **vervolg** of het definitieve herstel vanuit dezelfde zaak), *Definitief hersteld* of *Vervallen* (bijv. dubbel gemeld; weer te heropenen). Alle
   registraties van een zaak staan eronder, met datum, uitvoerder, resultaat, beoordeling en de opgetelde bestede uren.
 - **Filters**: standaard *open en in behandeling*; verder op status, soort, herkomst (kantoor of buiten) en zoeken op object,
   referentie, object, melding of persoon. De **referentie** staat vooraan, als eerste kolom (op de telefoon vooraan in de regel). **Referentie vergeten?** Klik in het register op *＋ Koppelen* (of op het potloodje achter een bestaande referentie) om hem achteraf te koppelen, te wijzigen of te verwijderen. Hij geldt voor de hele zaak; wie en wanneer wordt vastgelegd.
@@ -1184,7 +1191,7 @@ Het register (**Werkpakketten → Storingen en gebreken**, of `#/storingen`) wer
   (dit jaar, vorig jaar, deze maand of een eigen periode, op de meldingsdatum). Je krijgt een Excel met de bladen **Overzicht**
   (aantallen per status, manuren en materieeluren), **Register** (één regel per storing: referentie, status, urgentie, object,
   melding, gemeld om/door, toegewezen aan, laatste resultaat, vervolg, opgelost om, **doorlooptijd in uren**, manuren, materieeluren),
-  **Registraties** (elke registratie, ook tijdelijk opgelost en vervolg, met beoordeling) en **Bestede uren** (elke regel uit de
+  **Registraties** (elke registratie, ook functioneel herstel en vervolg, met beoordeling) en **Bestede uren** (elke regel uit de
   urentabel: werknemer, auto, boot, … met aantal en uren). Datums zijn echte Excel-datums, uren echte getallen.
 - **Server**: voer eenmalig `supabase/008_meldingen.sql` uit (alleen een nieuwe tabel; er wordt niets gewijzigd of verwijderd).
   Zolang dat niet is gebeurd, werkt alles lokaal en toont het register een melding; de rest van de synchronisatie gaat gewoon door.
@@ -1196,8 +1203,8 @@ Een storing of gebrek moet je altijd kunnen oplossen, ook ’s nachts en zonder 
 - **Telefoon**: tegel **Storing of gebrek oplossen** op het startscherm. **Pc**: Werkpakketten → kaart **Storingen en gebreken** → *Storing of gebrek
   oplossen*. Ook de werkpakketkiezer biedt deze optie als er geen passende ronde is.
 - Formulier: object (zoeken, dichtbij, kaart of decompositie), **wat is het** (storing, gebrek, schade, melding, calamiteit), **wat was er aan de
-  hand**, gemeld om, **wat heb je gedaan**, opgelost om, foto's en het **resultaat**: opgelost, tijdelijk opgelost of niet opgelost (dan vraagt de app
-  welk vervolg nodig is). Openstaande maatregelen van het object kun je meteen afvinken als uitgevoerd.
+  hand**, gemeld om, **wat heb je gedaan**, opgelost om, foto's en het **herstel**: functioneel hersteld, definitief hersteld of niet hersteld (dan vraagt de app
+  welk vervolg of wat er voor het definitieve herstel nodig is). Openstaande maatregelen van het object kun je meteen afvinken als uitgevoerd.
 - Het wordt een gewone werkregistratie (soort *Storing / gebrek verhelpen*) zonder werkpakket; hij gaat ter beoordeling naar de inbox, staat in
   Mijn geschiedenis en in het overzicht **Storingen en gebreken** (met doorlooptijd), en in de export **Uitkomsten naar Excel** als
   "Storingen en gebreken (zonder werkpakket)" met de storingsgegevens als kolommen. Vervolg nodig komt in het blad Vervolgacties.

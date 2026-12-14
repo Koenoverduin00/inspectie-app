@@ -2249,7 +2249,7 @@ const STATUS = {
 };
 const BEOORDELING = { ingediend: 'Ingediend', goedgekeurd: 'Goedgekeurd', afgekeurd: 'Afgekeurd' };
 const WERKSTATUS = { gereed: 'Gereed', vervolg: 'Vervolg nodig' };
-const STORING_RESULTAAT = { opgelost: 'Opgelost', tijdelijk: 'Tijdelijk opgelost – vervolg nodig', niet: 'Niet opgelost – vervolg nodig' };
+const STORING_RESULTAAT = { tijdelijk: 'Functioneel hersteld – definitief herstel volgt', opgelost: 'Definitief hersteld', niet: 'Niet hersteld – vervolg nodig' };
 
 const DATUM = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Amsterdam' });
 /** 2026-05-03 → "3 mei 2026" (zoals in de app). */

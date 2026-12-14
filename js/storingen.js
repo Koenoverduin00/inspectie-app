@@ -81,13 +81,25 @@ export function urgentiesUitTabel(regels, bestaand = []) {
 /** Geplakte tekst: een regel per urgentie, naam en termijn gescheiden door tab, puntkomma of " - ". */
 export const regelsUitTekst = (tekst) => String(tekst ?? '').split(/\r?\n/).map((r) => r.split(/\t|;|\s[-–]\s/).map((x) => x.trim()));
 
+// Resultaat van een herstelregistratie. Twee smaken herstel: functioneel (het werkt weer, definitief herstel volgt;
+// de zaak blijft open) en definitief (de zaak is opgelost). De sleutels 'tijdelijk' en 'opgelost' blijven voor oude data.
+export const RESULTAAT = {
+  tijdelijk: { label: 'Functioneel hersteld – definitief herstel volgt', kort: 'Functioneel hersteld' },
+  opgelost: { label: 'Definitief hersteld', kort: 'Definitief hersteld' },
+  niet: { label: 'Niet hersteld – vervolg nodig', kort: 'Niet hersteld' },
+};
+
 export const STATUS = {
   open: { label: 'Open', klasse: 'binnenkort' },
   bezig: { label: 'In behandeling', klasse: 'deels' },
-  opgelost: { label: 'Opgelost', klasse: 'afgerond' },
+  opgelost: { label: 'Definitief hersteld', klasse: 'afgerond' },
   vervallen: { label: 'Vervallen', klasse: '' },
 };
 const STATUS_RANG = { open: 0, bezig: 1, opgelost: 2, vervallen: 3 };
+
+/** Status als tekst; een zaak in behandeling die functioneel is hersteld heet zo. */
+export const statusLabel = (z) => (z?.herstel === 'functioneel' ? 'Functioneel hersteld' : STATUS[z?.status]?.label ?? '');
+export const statusKlasse = (z) => (z?.herstel === 'functioneel' ? 'functioneel' : STATUS[z?.status]?.klasse ?? '');
 
 /** Bij welke zaak hoort een storingsregistratie? Een klaargezette melding, een eerdere registratie (vervolg) of zichzelf. */
 export const zaakVan = (w) => w?.storing?.zaakId || w?.storing?.meldingId || w?.id;
@@ -141,6 +153,9 @@ function maak(id, bron, m, acties) {
     locatie: m.locatie ?? null, fotoIds: m.fotoIds ?? [],
     acties, laatste, laatsteOp: laatste ? moment(laatste) : '', status,
     opgelostOp: status === 'opgelost' ? moment(laatste) : '',
+    // Functioneel hersteld: het eerste moment dat het weer werkte (ook als dat meteen definitief was).
+    functioneelOp: moment(acties.find((a) => ['tijdelijk', 'opgelost'].includes(a.storing?.resultaat))) || '',
+    herstel: status === 'bezig' && laatste?.storing?.resultaat === 'tijdelijk' ? 'functioneel' : status === 'opgelost' ? 'definitief' : '',
     uren: IZ.totalen(inzet),
   };
 }

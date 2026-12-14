@@ -19,11 +19,12 @@ export function doorlooptijdUren(van, tot) {
 
 export const ZAAK_KOLOMMEN = [['Nummer', 15], ['Referentie opdrachtgever', 18], ['Status', 14], ['Urgentie', 13], ['Objectcode', 13], ['Object', 26], ['Soort', 14],
   ['Melding', 44], ['Gemeld vanuit werkpakket', 30], ['Gemeld om', 16, 'dt'], ['Herkomst', 12], ['Gemeld / klaargezet door', 22], ['Toegewezen aan', 20], ['Instructie', 30],
-  ['Registraties', 11], ['Laatste registratie', 16, 'dt'], ['Laatste resultaat', 24], ['Vervolg nodig', 30], ['Opgelost om', 16, 'dt'],
-  ['Doorlooptijd (uur)', 12, 'getal'], ['Manuren', 10, 'getal'], ['Materieeluren', 12, 'getal'], ['Totaal uren', 11, 'getal'],
-  ['Opgelost door', 20], ['Wat is gedaan bij het oplossen', 44]];
+  ['Registraties', 11], ['Laatste registratie', 16, 'dt'], ['Laatste resultaat', 24], ['Vervolg nodig', 30],
+  ['Functioneel hersteld om', 16, 'dt'], ['Hersteltijd functioneel (uur)', 13, 'getal'], ['Definitief hersteld om', 16, 'dt'],
+  ['Doorlooptijd definitief (uur)', 13, 'getal'], ['Manuren', 10, 'getal'], ['Materieeluren', 12, 'getal'], ['Totaal uren', 11, 'getal'],
+  ['Definitief hersteld door', 20], ['Wat is gedaan bij het definitief herstel', 44]];
 export const REG_KOLOMMEN = [['Nummer', 15], ['Referentie opdrachtgever', 18], ['Soort', 14], ['Status storing/gebrek', 16], ['Objectcode', 13], ['Object', 26],
-  ['Melding', 36], ['Gemeld vanuit werkpakket', 28], ['Opgelost / gestopt om', 18, 'dt'], ['Uitvoerder', 20],
+  ['Melding', 36], ['Gemeld vanuit werkpakket', 28], ['Hersteld / gestopt om', 18, 'dt'], ['Uitvoerder', 20],
   ['Resultaat', 24], ['Wat is gedaan', 40], ['Vervolg nodig', 30], ['Materiaal', 24], ['Afgehandelde maatregelen', 36], ["Foto's", 8, 'getal'],
   ['Beoordeling', 13], ['Bestede uren', 40], ['Manuren', 10, 'getal'], ['Materieeluren', 12, 'getal'], ['Registratie-id', 22]];
 export const INZET_KOLOMMEN = [['Nummer', 15], ['Referentie opdrachtgever', 18], ['Objectcode', 13], ['Datum', 16, 'dt'], ['Uitvoerder', 20], ['Wat', 18], ['Wie / welke', 22],
@@ -44,9 +45,10 @@ export function rijen(zaken, fmt, { registraties = 'alle' } = {}) {
     const o = fmt.object(z.objectId) ?? {};
     const l = z.laatste;
     zaakRijen.push({
-      waarden: [z.nummer ?? '', z.referentie, SR.STATUS[z.status].label, (fmt.urgentie ? fmt.urgentie(z.urgentie) : SR.URGENTIE_LABEL[z.urgentie] ?? ''), o.code ?? '', o.naam ?? '', z.type, z.omschrijving, fmt.pakket?.(z.pakketId) ?? '',
+      waarden: [z.nummer ?? '', z.referentie, SR.statusLabel(z), (fmt.urgentie ? fmt.urgentie(z.urgentie) : SR.URGENTIE_LABEL[z.urgentie] ?? ''), o.code ?? '', o.naam ?? '', z.type, z.omschrijving, fmt.pakket?.(z.pakketId) ?? '',
         datumTijd(z.gemeldOp), z.bron === 'kantoor' ? 'Kantoor' : 'Buiten', fmt.naam(z.door), fmt.naam(z.toegewezenAan), z.melding?.opmerking ?? '',
         z.acties.length, datumTijd(l?.storing?.opgelostOp || l?.datum), l ? fmt.resultaat(l.storing?.resultaat) : '', l?.storing?.resultaat !== 'opgelost' ? (l?.vervolg ?? '') : '',
+        datumTijd(z.functioneelOp), z.functioneelOp ? doorlooptijdUren(z.gemeldOp, z.functioneelOp) : '',
         datumTijd(z.opgelostOp), z.opgelostOp ? doorlooptijdUren(z.gemeldOp, z.opgelostOp) : '', z.uren.manuren || '', z.uren.materieeluren || '', z.uren.totaal || '',
         z.status === 'opgelost' ? (l?.uitvoerder ?? '') : '', z.status === 'opgelost' ? (l?.omschrijving ?? '') : ''],
       status: z.status,
@@ -57,7 +59,7 @@ export function rijen(zaken, fmt, { registraties = 'alle' } = {}) {
       const t = IZ.totalen(a.storing?.inzet);
       const extra = new Map(fmt.extra?.(a) ?? []);
       regRijen.push({
-        waarden: [z.nummer ?? '', z.referentie, z.type ?? '', SR.STATUS[z.status]?.label ?? '', o.code ?? '', o.naam ?? '', z.omschrijving ?? '', fmt.pakket?.(z.pakketId) ?? '',
+        waarden: [z.nummer ?? '', z.referentie, z.type ?? '', SR.statusLabel(z), o.code ?? '', o.naam ?? '', z.omschrijving ?? '', fmt.pakket?.(z.pakketId) ?? '',
           datumTijd(a.storing?.opgelostOp || a.datum), a.uitvoerder ?? '', fmt.resultaat(a.storing?.resultaat),
           a.omschrijving ?? '', a.vervolg ?? '', a.materiaal ?? '', fmt.maatregelen?.(a) ?? '', fmt.fotos?.(a) ?? ((a.fotoIds ?? []).length || ''),
           fmt.beoordeling(a), IZ.tekst(a.storing?.inzet), t.manuren || '', t.materieeluren || '', a.id,
@@ -109,7 +111,11 @@ export function maakWerkboek(ExcelJS, zaken, meta, fmt, opties = {}) {
   s.addRow(['Gemaakt op', new Date().toLocaleString('nl-NL')]);
   s.addRow([]);
   const tel = SR.telling(zaken);
-  for (const [k, l] of [['open', 'Open'], ['bezig', 'In behandeling'], ['opgelost', 'Opgelost'], ['vervallen', 'Vervallen']]) s.addRow([l, tel[k]]);
+  const functioneel = zaken.filter((z) => z.herstel === 'functioneel').length;
+  for (const [k, l] of [['open', 'Open'], ['bezig', 'In behandeling'], ['opgelost', 'Definitief hersteld'], ['vervallen', 'Vervallen']]) {
+    s.addRow([l, tel[k]]);
+    if (k === 'bezig' && functioneel) s.addRow(['   waarvan functioneel hersteld', functioneel]);
+  }
   s.addRow(['Totaal', zaken.length]).font = { bold: true };
   const uren = IZ.totalen(zaken.flatMap((z) => z.acties.flatMap((a) => a.storing?.inzet ?? [])));
   s.addRow([]);
@@ -120,7 +126,7 @@ export function maakWerkboek(ExcelJS, zaken, meta, fmt, opties = {}) {
   s.addRow(['Registraties van het verhelpen', regTekst]);
   s.addRow([]);
   for (const t of ['Bladen:', '• Register – één regel per storing of gebrek (zaak), met status, doorlooptijd, uren en wat er bij het oplossen is gedaan.',
-    ...(opties.registraties === 'geen' ? [] : ['• Registraties – de registraties van het verhelpen (ook tijdelijk opgelost en vervolg): wat is gedaan, materiaal, afgehandelde maatregelen, foto\'s, uren en de eigen formuliervelden.',
+    ...(opties.registraties === 'geen' ? [] : ['• Registraties – de registraties van het verhelpen (ook functioneel herstel en vervolg): wat is gedaan, materiaal, afgehandelde maatregelen, foto\'s, uren en de eigen formuliervelden.',
       '• Bestede uren – elke regel uit de tabel Bestede uren (werknemer, auto, boot, …).'])]) s.addRow([t]);
   blad('Register', ZAAK_KOLOMMEN, zaakRijen, kolomNr(ZAAK_KOLOMMEN, 'Status'));
   if (opties.registraties !== 'geen') {

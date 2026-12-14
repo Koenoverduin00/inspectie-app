@@ -56,8 +56,9 @@ test('storingen-export: rijen per zaak, registratie en bestede uren', async () =
   const zr = r.zaakRijen[0].waarden;
   const kol = (naam) => zr[SX.ZAAK_KOLOMMEN.findIndex(([k]) => k === naam)];
   assert.equal(kol('Referentie opdrachtgever'), 'MLD-1');
-  assert.equal(kol('Status'), 'Opgelost');
-  assert.equal(kol('Doorlooptijd (uur)'), 6); // 08:00 → 14:00
+  assert.equal(kol('Status'), 'Definitief hersteld');
+  assert.equal(kol('Hersteltijd functioneel (uur)'), 1.5); // 08:00 → 09:30
+  assert.equal(kol('Doorlooptijd definitief (uur)'), 6); // 08:00 → 14:00
   assert.deepEqual([kol('Manuren'), kol('Materieeluren'), kol('Totaal uren')], [2, 1.5, 3.5]);
   assert.equal(r.regRijen.length, 2);
   assert.equal(r.inzetRijen.length, 2);
@@ -153,4 +154,31 @@ test('zaken sorteren op de urgentie van het contract en nemen locatie en foto\'s
   assert.deepEqual(z[0].locatie, { lat: 52, lng: 5, bron: 'kaart' });
   assert.deepEqual(z[0].fotoIds, ['f1']);
   assert.deepEqual(z[1].fotoIds, []);
+});
+
+test('twee smaken herstel: functioneel (zaak blijft open) en definitief', () => {
+  const m = [{ id: 'm1', objectId: 'o', gemeldOp: '2026-11-18T08:00' }];
+  const func = { id: 'w1', objectId: 'o', datum: '2026-11-18', storing: { meldingId: 'm1', resultaat: 'tijdelijk', opgelostOp: '2026-11-18T09:00' } };
+  let [z] = S.zaken({ meldingen: m, werk: [func] });
+  assert.equal(z.status, 'bezig');
+  assert.equal(z.herstel, 'functioneel');
+  assert.equal(z.functioneelOp, '2026-11-18T09:00');
+  assert.equal(z.opgelostOp, '');
+  assert.equal(S.statusLabel(z), 'Functioneel hersteld');
+  assert.equal(S.statusKlasse(z), 'functioneel');
+  assert.equal(S.voorBuiten([z]).length, 1, 'staat nog klaar voor het definitieve herstel');
+  [z] = S.zaken({ meldingen: m, werk: [func, { id: 'w2', objectId: 'o', datum: '2026-11-20', storing: { meldingId: 'm1', resultaat: 'opgelost', opgelostOp: '2026-11-20T10:00' } }] });
+  assert.equal(z.status, 'opgelost');
+  assert.equal(z.herstel, 'definitief');
+  assert.equal(z.functioneelOp, '2026-11-18T09:00');
+  assert.equal(z.opgelostOp, '2026-11-20T10:00');
+  assert.equal(S.statusLabel(z), 'Definitief hersteld');
+  // Meteen definitief: functioneel en definitief hersteld op hetzelfde moment.
+  [z] = S.zaken({ meldingen: m, werk: [{ id: 'w3', objectId: 'o', datum: '2026-11-18', storing: { meldingId: 'm1', resultaat: 'opgelost', opgelostOp: '2026-11-18T11:00' } }] });
+  assert.equal(z.functioneelOp, '2026-11-18T11:00');
+  // Niet hersteld: in behandeling, niet functioneel.
+  [z] = S.zaken({ meldingen: m, werk: [{ id: 'w4', objectId: 'o', datum: '2026-11-18', storing: { meldingId: 'm1', resultaat: 'niet', opgelostOp: '2026-11-18T11:00' } }] });
+  assert.equal(z.herstel, '');
+  assert.equal(S.statusLabel(z), 'In behandeling');
+  assert.equal(z.functioneelOp, '');
 });

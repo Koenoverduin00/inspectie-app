@@ -10408,6 +10408,10 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
     w.objectId = w.objectId || bron.objectId || '';
     w.storing = { ...w.storing, type: bron.type || w.storing.type, melding: bron.melding || '', referentie: bron.referentie || '', gemeldOp: bron.gemeldOp || w.storing.gemeldOp };
   }
+  // Eerder functioneel hersteld? Dan is dit het definitieve herstel: laat zien wat er toen is gedaan en wat er nog moest.
+  const functioneelEerder = isStoring && zaakId ? (await inProject('werkzaamheden'))
+    .filter((x) => x.id !== w.id && x.storing && SR.zaakVan(x) === zaakId && x.storing.resultaat === 'tijdelijk')
+    .sort((a, b) => String(b.storing.opgelostOp || b.datum).localeCompare(String(a.storing.opgelostOp || a.datum)))[0] : null;
   const fotos = await laadFotos(w.fotoIds);
   // Foto's vóór en ná het werk apart; oude registraties zonder indeling tellen als 'na'.
   const voorIds = new Set(w.fotoIdsVoor ?? []);
@@ -10520,6 +10524,7 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
       <br><small>${zaakMelding ? `Door ${esc(zaakMelding.door || 'kantoor')}${zaakMelding.gemeldOp ? ` · gemeld ${datumTijdNL(zaakMelding.gemeldOp)}` : ''}${zaakMelding.opmerking ? `<br>${I.taak} ${esc(zaakMelding.opmerking)}` : ''}`
     : `Eerder: ${datumTijdNL(zaakEerder.storing?.opgelostOp) || datumNL(zaakEerder.datum)}${zaakEerder.uitvoerder ? ` door ${esc(zaakEerder.uitvoerder)}` : ''} – ${esc(STORING_RESULTAAT[zaakEerder.storing?.resultaat]?.label ?? '')}${zaakEerder.vervolg ? `: ${esc(zaakEerder.vervolg)}` : ''}`}
       <br>Melding, referentie en object staan al ingevuld; vul in wat je hebt gedaan.</small>
+      ${zaakMelding && functioneelEerder ? `<p class="zaakloc"><span class="label-status functioneel">Functioneel hersteld</span> ${datumTijdNL(functioneelEerder.storing.opgelostOp) || datumNL(functioneelEerder.datum)}${functioneelEerder.uitvoerder ? ` door ${esc(functioneelEerder.uitvoerder)}` : ''}${functioneelEerder.omschrijving ? `: ${esc(functioneelEerder.omschrijving)}` : ''}${functioneelEerder.vervolg ? `<br>${I.taak} Nog nodig voor definitief herstel: <strong>${esc(functioneelEerder.vervolg)}</strong>` : ''}</p>` : ''}
       ${zaakMelding?.locatie && zaakMelding.locatie.bron !== 'object' && Number.isFinite(Number(zaakMelding.locatie.lat)) ? `<p class="zaakloc">${I.locatie} Precieze plek: <a href="https://www.google.com/maps/search/?api=1&query=${Number(zaakMelding.locatie.lat).toFixed(6)},${Number(zaakMelding.locatie.lng).toFixed(6)}" target="_blank" rel="noopener">${Number(zaakMelding.locatie.lat).toFixed(6)}, ${Number(zaakMelding.locatie.lng).toFixed(6)} ${I.extern}</a></p>` : ''}
       ${zaakMelding?.fotoIds?.length ? await fotoGalerij(zaakMelding.fotoIds, { titel: "Foto's bij de melding" }) : ''}</div>`
     : `<div class="kaart storingbanner">${I.let} <strong>Storing of gebrek – altijd open</strong>
@@ -10551,8 +10556,9 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
     <div class="veld breed"><label>Foto's vóór het werk</label><div id="fotos-voor"></div></div>
     <div class="veld breed"><label>Foto's ná het werk</label><div id="fotos-na"></div></div>
     ${persoonVeld('uitvoerder', 'Uitvoerder', w.uitvoerder)}
-    ${isStoring ? `<div class="veld${mobiel ? ' breed' : ''}"><label for="f-opgelost">Opgelost / gestopt om</label><input id="f-opgelost" name="opgelostOp" type="datetime-local" value="${esc(st.opgelostOp ?? '')}"></div>
-    <div class="veld breed"><label class="vereist">Resultaat</label>${segment('resultaat', st.resultaat ?? 'opgelost', Object.entries(STORING_RESULTAAT).map(([k, x]) => [k, x.label]))}</div>
+    ${isStoring ? `<div class="veld${mobiel ? ' breed' : ''}"><label for="f-opgelost">Hersteld / gestopt om</label><input id="f-opgelost" name="opgelostOp" type="datetime-local" value="${esc(st.opgelostOp ?? '')}"></div>
+    <div class="veld breed"><label class="vereist">Herstel</label>${segment('resultaat', st.resultaat ?? 'opgelost', Object.entries(STORING_RESULTAAT).map(([k, x]) => [k, x.kort]))}
+      <small class="zacht"><strong>Functioneel</strong>: het werkt weer, maar er volgt nog een definitief herstel (de melding blijft open). <strong>Definitief</strong>: klaar, de melding gaat dicht. <strong>Niet hersteld</strong>: er is een vervolg nodig.</small></div>
     <div class="veld breed inzetveld"><label class="vereist">Bestede uren</label>
       <small class="zacht">Per regel wat er is ingezet: werknemers, auto, boot, enz. Aantal × uren telt op.</small>
       <div class="tabelhouder"><table class="inzettabel"><thead><tr><th>Wat</th><th>Wie / welke</th><th>Aantal</th><th>Uren</th><th></th></tr></thead>
@@ -10573,7 +10579,7 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
     <div class="veld breed" id="deel-veld" ${volledigStart === 'nee' ? '' : 'hidden'}><label for="f-deel" class="vereist">Welk deel is gedaan?</label>
       <input id="f-deel" name="deel" maxlength="200" placeholder="bijv. vanaf het land" value="${esc(w.deel ?? '')}" autocomplete="off">
       <div class="deelchips">${DEEL_VOORBEELDEN.map((x) => `<button type="button" class="gfchip" data-deel="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>` : ''}
-    <div class="veld breed" id="vervolg-veld" ${w.status === 'vervolg' ? '' : 'hidden'}><label for="f-vervolg">Welk vervolg is nodig?</label>
+    <div class="veld breed" id="vervolg-veld" ${w.status === 'vervolg' ? '' : 'hidden'}><label for="f-vervolg" id="f-vervolg-label">${isStoring && st.resultaat === 'tijdelijk' ? 'Wat is er nog nodig voor het definitieve herstel?' : 'Welk vervolg is nodig?'}</label>
       <textarea id="f-vervolg" name="vervolg" maxlength="2000" style="min-height:60px">${esc(w.vervolg)}</textarea></div>
     <div class="veld breed"><label for="f-materiaal">Gebruikt materiaal</label>
       <input id="f-materiaal" name="materiaal" maxlength="500" value="${esc(w.materiaal)}"></div>`;
@@ -10665,7 +10671,10 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
       if (sv) sv.hidden = nee;
       app.querySelectorAll('button[type=submit][data-opslaan], form button[type=submit]').forEach((b) => { if (!b.dataset.tekst) b.dataset.tekst = b.innerHTML; b.innerHTML = nee ? `${I.werk} Deel afmelden` : b.dataset.tekst; });
     }
-    if (e.target.name === 'resultaat') app.querySelector('#vervolg-veld').hidden = e.target.value === 'opgelost';
+    if (e.target.name === 'resultaat') {
+      app.querySelector('#vervolg-veld').hidden = e.target.value === 'opgelost';
+      app.querySelector('#f-vervolg-label').textContent = e.target.value === 'tijdelijk' ? 'Wat is er nog nodig voor het definitieve herstel?' : 'Welk vervolg is nodig?';
+    }
     if (e.target.name === 'objectId') {
       const de = app.querySelector('#deels-eerder');
       if (de) de.innerHTML = deelsHtml(e.target.value);
@@ -10856,7 +10865,7 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
     if (data.uitvoerder && !sync.profiel()?.naam && !instelling.lees('inspecteur')) instelling.schrijf('inspecteur', data.uitvoerder);
     formulierGewijzigd = false;
     const alsDeel = metDelen && data.volledig === 'nee';
-    gedaan(isStoring ? (data.resultaat === 'opgelost' ? 'Storing / gebrek opgelost' : 'Storing / gebrek vastgelegd') : alsDeel ? 'Gedeeltelijk afgemeld' : bestaand ? 'Werkzaamheid bijgewerkt' : batch ? `Werkzaamheid vastgelegd voor ${batch.length} objecten` : 'Werkzaamheid vastgelegd',
+    gedaan(isStoring ? (data.resultaat === 'opgelost' ? 'Storing / gebrek definitief hersteld' : data.resultaat === 'tijdelijk' ? 'Storing / gebrek functioneel hersteld' : 'Storing / gebrek vastgelegd') : alsDeel ? 'Gedeeltelijk afgemeld' : bestaand ? 'Werkzaamheid bijgewerkt' : batch ? `Werkzaamheid vastgelegd voor ${batch.length} objecten` : 'Werkzaamheid vastgelegd',
       { object: batch ? null : objecten.find((o) => o.id === data.objectId), beoordeling: true,
         extra: batch ? batch.map((oid) => objecten.find((o) => o.id === oid)?.code).filter(Boolean).join(', ') : isStoring && data.resultaat !== 'opgelost' ? STORING_RESULTAAT[data.resultaat].label : alsDeel ? `Alleen dit deel: ${String(data.deel).trim()}. Het vak blijft te doen tot een ploeg volledig klaar meldt.` : '' });
     if (mobiel) onthoudOpslag(alsDeel ? `Deels: ${String(data.deel).trim()}` : batch ? `Werkzaamheid opgeslagen (${batch.length} objecten)` : 'Werkzaamheid opgeslagen', data.objectId);
@@ -11004,10 +11013,11 @@ const toonKosten = () => huidigProject?.kostenTonen !== false;
 // Storingen en gebreken: altijd op te lossen, zonder dat er een werkpakket klaarstaat.
 const STORING_SOORT = 'Storing / gebrek verhelpen';
 const STORING_TYPEN = ['Storing', 'Gebrek', 'Schade', 'Melding (burger of klant)', 'Calamiteit', 'Anders'];
+// Twee smaken herstel: functioneel (werkt weer, definitief herstel volgt) en definitief; of niet hersteld.
 const STORING_RESULTAAT = {
-  opgelost: { label: 'Opgelost', kleur: '#1a7f37' },
-  tijdelijk: { label: 'Tijdelijk opgelost – vervolg nodig', kleur: '#e8710a' },
-  niet: { label: 'Niet opgelost – vervolg nodig', kleur: '#d1452f' },
+  tijdelijk: { label: SR.RESULTAAT.tijdelijk.label, kort: SR.RESULTAAT.tijdelijk.kort, kleur: '#2b7bb9' },
+  opgelost: { label: SR.RESULTAAT.opgelost.label, kort: SR.RESULTAAT.opgelost.kort, kleur: '#1a7f37' },
+  niet: { label: SR.RESULTAAT.niet.label, kort: SR.RESULTAAT.niet.kort, kleur: '#d1452f' },
 };
 const nuLokaal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const storingLabel = (w) => (w?.storing ? `<span class="label-status storinglabel" style="--k:${STORING_RESULTAAT[w.storing.resultaat]?.kleur ?? '#5b6875'}">${I.let} ${esc(w.storing.type || 'Storing')}</span>` : '');
@@ -17886,7 +17896,7 @@ const pakketTekstVan = (pakketten, id) => { const p = id ? pakketten.find((x) =>
 
 // --- Register op de kaart ------------------------------------------------------
 /** Kleur van een zaak op de kaart: open (naar urgentie), in behandeling, opgelost of vervallen. */
-const zaakKleur = (z) => (z.status === 'opgelost' ? '#1a7f37' : z.status === 'vervallen' ? '#9aa5b1' : z.status === 'bezig' ? '#e8a33d'
+const zaakKleur = (z) => (z.status === 'opgelost' ? '#1a7f37' : z.status === 'vervallen' ? '#9aa5b1' : z.herstel === 'functioneel' ? '#2b7bb9' : z.status === 'bezig' ? '#e8a33d'
   : { 1: '#b3261e', 2: '#d1452f' }[SR.urgentieNiveau(z.urgentie, regUrgenties())] ?? '#e8710a');
 /** Urgenties van het actieve project (eigen lijst uit het contract, anders de standaard). */
 const regUrgenties = () => SR.urgentiesVan(huidigProject);
@@ -17946,7 +17956,7 @@ async function tekenRegisterKaart(el, { objectMap, popup }) {
 }
 const registerLegenda = () => `<div class="mlegenda reglegenda">
   <span><i class="regstip" style="background:#b3261e"></i>Open, meest urgent</span><span><i class="regstip" style="background:#e8710a"></i>Open</span>
-  <span><i class="regstip" style="background:#e8a33d"></i>In behandeling</span><span><i class="regstip" style="background:#1a7f37"></i>Opgelost</span><span><i class="regstip" style="background:#9aa5b1"></i>Vervallen</span></div>`;
+  <span><i class="regstip" style="background:#e8a33d"></i>In behandeling</span><span><i class="regstip" style="background:#2b7bb9"></i>Functioneel hersteld</span><span><i class="regstip" style="background:#1a7f37"></i>Definitief hersteld</span><span><i class="regstip" style="background:#9aa5b1"></i>Vervallen</span></div>`;
 
 /** Storingen- en gebrekenregister: kantoor zet meldingen klaar, buiten worden ze opgelost of nieuw gemeld. */
 async function storingenPagina(_, __, { mobiel = false } = {}) {
@@ -17973,7 +17983,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
   const ontbreekt = sync.tabelOntbreekt?.('meldingen');
   const oplosHref = (z) => `${mobiel ? '#/m/storing' : '#/storing'}?zaak=${encodeURIComponent(z.id)}${z.objectId ? `&object=${encodeURIComponent(z.objectId)}` : ''}`;
   const regHref = (w) => (mobiel ? `#/m/werk/${esc(w.id)}` : `#/werkzaamheden/${esc(w.id)}`);
-  const statusChip = (z) => `<span class="label-status ${SR.STATUS[z.status].klasse}">${SR.STATUS[z.status].label}</span>`;
+  const statusChip = (z) => `<span class="label-status ${SR.statusKlasse(z)}">${esc(SR.statusLabel(z))}</span>`;
   const urgChip = (z) => (z.urgentie && (z.status === 'open' || z.status === 'bezig') ? ` <span class="label-status urg-${SR.urgentieNiveau(z.urgentie, urgenties)}">${esc(SR.urgentieNaam(z.urgentie, urgenties))}</span>` : '');
   const bronTekst = (z) => (z.bron === 'kantoor' ? `${I.lijst} Klaargezet${z.door ? ` door ${esc(naamVan(z.door))}` : ''}` : `${I.locatie} Buiten gemeld${z.door ? ` door ${esc(z.door)}` : ''}`);
 
@@ -17999,11 +18009,11 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
           ${pakketVan(z.pakketId) ? `<small class="zacht">${I.pakket} ${esc(pakketVan(z.pakketId))}</small>` : ''}${z.referentie ? `<small class="zacht">Ref. opdrachtgever: ${esc(z.referentie)}</small>` : ''}
           ${z.laatste ? `<small class="zacht">Laatst: ${datumTijdNL(z.laatsteOp)} – ${esc(STORING_RESULTAAT[z.laatste.storing?.resultaat]?.label ?? '')}${z.laatste.vervolg ? `: ${esc(z.laatste.vervolg)}` : ''}</small>` : ''}
           ${z.toegewezenAan ? `<small class="zacht">${I.gebruiker} ${esc(naamVan(z.toegewezenAan))}</small>` : ''}</span>
-        <span class="knop klein primair">${I.start} ${z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</span></a></li>`;
+        <span class="knop klein primair">${I.start} ${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</span></a></li>`;
   }).join('')}</ul>` : '<p class="mleeg">Er staat niets klaar. Nieuwe meldingen van kantoor verschijnen hier vanzelf.</p>'}</div>`;
     let mkaart = null;
     const popupM = (z) => { const o = objectMap.get(z.objectId); return `${z.nummer ? `<small class="zacht">${esc(z.nummer)}</small><br>` : ''}<strong>${o ? `${esc(o.code)} – ${esc(o.naam)}` : 'Onbekend object'}</strong><br>${statusChip(z)}${urgChip(z)}<br><small>${esc(z.type || 'Storing')}${z.gemeldOp ? ` · ${datumTijdNL(z.gemeldOp)}` : ''}</small><br><small>${esc(String(z.omschrijving || '').slice(0, 160))}</small>
-      <div class="popupknoppen"><a class="knop klein primair" href="${oplosHref(z)}">${I.start} ${z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>${o ? `<a class="knop klein" href="${locatiePagina(o.id)}">Object</a>` : ''}</div>`; };
+      <div class="popupknoppen"><a class="knop klein primair" href="${oplosHref(z)}">${I.start} ${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>${o ? `<a class="knop klein" href="${locatiePagina(o.id)}">Object</a>` : ''}</div>`; };
     const toonKaartM = async () => {
       if (!mkaart) mkaart = await tekenRegisterKaart(app.querySelector('#mreg-kaart'), { objectMap, popup: popupM });
       const r = mkaart?.toon(voorMij);
@@ -18036,7 +18046,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
       <span class="tegel goed"><strong>${tel.opgelost}</strong><span>opgelost</span></span></div>
     <div class="filters">
       <input type="search" id="s-zoek" placeholder="Zoek op referentie, object, melding, persoon…" aria-label="Zoeken">
-      <select id="s-status" aria-label="Status">${optie('actief', 'Open en in behandeling', filterStatus)}${optie('', 'Alle', filterStatus)}${Object.entries(SR.STATUS).map(([k, x]) => optie(k, x.label, filterStatus)).join('')}</select>
+      <select id="s-status" aria-label="Status">${optie('actief', 'Open en in behandeling', filterStatus)}${optie('', 'Alle', filterStatus)}${Object.entries(SR.STATUS).map(([k, x]) => optie(k, x.label, filterStatus) + (k === 'bezig' ? optie('functioneel', '– waarvan functioneel hersteld', filterStatus) : '')).join('')}</select>
       <select id="s-type" aria-label="Soort"><option value="">Alle soorten</option>${STORING_TYPEN.map((t) => optie(t, t)).join('')}</select>
       <select id="s-bron" aria-label="Herkomst">${optie('', 'Kantoor en buiten')}${optie('kantoor', 'Klaargezet door kantoor')}${optie('veld', 'Buiten gemeld')}</select>
       <div class="segment weergavekeuze" role="radiogroup" aria-label="Weergave"><label><input type="radio" name="regw" value="lijst" ${regWeergave === 'kaart' ? '' : 'checked'}><span>${I.lijst} Lijst</span></label><label><input type="radio" name="regw" value="kaart" ${regWeergave === 'kaart' ? 'checked' : ''}><span>${I.kaart} Kaart</span></label></div>
@@ -18049,7 +18059,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
   const pastFilter = (z) => {
     const [zoek, status, type, bron] = f.map((x) => x.value);
     const termen = zoekTermen(zoek);
-    return (status === 'actief' ? (z.status === 'open' || z.status === 'bezig') : !status || z.status === status)
+    return (status === 'actief' ? (z.status === 'open' || z.status === 'bezig') : status === 'functioneel' ? z.herstel === 'functioneel' : !status || z.status === status)
       && (!type || z.type === type) && (!bron || z.bron === bron)
       && termen.every((t) => `${z.nummer} ${pakketVan(z.pakketId)} ${objectMap.get(z.objectId)?.code} ${objectMap.get(z.objectId)?.naam} ${z.omschrijving} ${z.referentie} ${naamVan(z.toegewezenAan)} ${z.door} ${z.acties.map((a) => `${a.uitvoerder} ${a.omschrijving}`).join(' ')}`.toLowerCase().includes(t));
   };
@@ -18069,7 +18079,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
       <td>${z.acties.length ? z.acties.map((a) => `<a href="${regHref(a)}" class="regactie"><span class="stip" style="background:${STORING_RESULTAAT[a.storing?.resultaat]?.kleur ?? '#8a96a3'}"></span>${datumTijdNL(a.storing?.opgelostOp) || datumNL(a.datum)}${a.uitvoerder ? ` · ${esc(a.uitvoerder)}` : ''} – ${esc(STORING_RESULTAAT[a.storing?.resultaat]?.label ?? '')} ${beoordelingLabel(a)}</a>`).join('') : '<small class="zacht">Nog niets gedaan</small>'}
         ${z.opgelostOp && z.gemeldOp ? `<small class="subregel">opgelost na ${duurTekst(z.gemeldOp, z.opgelostOp)}</small>` : ''}</td>
       <td class="verberg-mobiel nowrap">${z.uren.totaal ? `${String(z.uren.totaal).replace('.', ',')} u` : '–'}</td>
-      <td class="regknoppen">${actief && mag('storing') ? `<a class="knop klein primair" href="${oplosHref(z)}">${z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>` : ''}
+      <td class="regknoppen">${actief && mag('storing') ? `<a class="knop klein primair" href="${oplosHref(z)}">${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>` : ''}
         ${z.melding && z.status !== 'opgelost' ? `<a class="knop klein" href="#/storingen/${esc(z.id)}/bewerken">Bewerken</a>` : ''}
         ${z.melding && z.status === 'open' ? `<button type="button" class="knop klein" data-vervallen="${esc(z.id)}" title="Bijv. dubbel gemeld of niet meer nodig">Vervallen</button>` : ''}
         ${z.status === 'vervallen' ? `<button type="button" class="knop klein" data-heropen="${esc(z.id)}">Heropenen</button>` : ''}</td></tr>`;
@@ -18081,7 +18091,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
   const popupPc = (z) => { const o = objectMap.get(z.objectId); const actief = z.status === 'open' || z.status === 'bezig';
     return `${z.nummer ? `<small class="zacht">${esc(z.nummer)}${z.referentie ? ` · ref. ${esc(z.referentie)}` : ''}</small><br>` : ''}<strong>${o ? `${esc(o.code)} – ${esc(o.naam)}` : 'Onbekend object'}</strong><br>${statusChip(z)}${urgChip(z)}
       <br><small>${esc(z.type || '')}${z.gemeldOp ? ` · ${datumTijdNL(z.gemeldOp)}` : ''} · ${bronTekst(z)}</small><br><small>${esc(String(z.omschrijving || '').slice(0, 200))}</small>${pakketVan(z.pakketId) ? `<br><small>${I.pakket} ${esc(pakketVan(z.pakketId))}</small>` : ''}
-      <div class="popupknoppen">${actief && mag('storing') ? `<a class="knop klein primair" href="${oplosHref(z)}">${z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>` : ''}${z.melding && z.status !== 'opgelost' ? `<a class="knop klein" href="#/storingen/${esc(z.id)}/bewerken">Bewerken</a>` : ''}${o ? `<a class="knop klein" href="#/objecten/${esc(o.id)}">Object</a>` : ''}</div>`; };
+      <div class="popupknoppen">${actief && mag('storing') ? `<a class="knop klein primair" href="${oplosHref(z)}">${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>` : ''}${z.melding && z.status !== 'opgelost' ? `<a class="knop klein" href="#/storingen/${esc(z.id)}/bewerken">Bewerken</a>` : ''}${o ? `<a class="knop klein" href="#/objecten/${esc(o.id)}">Object</a>` : ''}</div>`; };
   const toonKaart = async () => {
     if (regWeergave !== 'kaart') return;
     if (!regKaart) regKaart = await tekenRegisterKaart(app.querySelector('#s-kaart'), { objectMap, popup: popupPc });
