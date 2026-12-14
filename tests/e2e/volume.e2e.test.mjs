@@ -75,7 +75,9 @@ test(`Volume: ${N.toLocaleString('nl-NL')} objecten, ${IN_PAKKET.toLocaleString(
   // 2. Pagina's op de pc
   const pagina = async (naam, hash, klaar) => meet(naam, async () => {
     await a.pagina.evaluate(() => { document.querySelector('#app').innerHTML = ''; });
-    await a.pagina.goto(`${server.url}/#${hash}`);
+    // Staat de app al op dit adres (na het kiezen van het project op het dashboard), dan verandert er niets: herladen.
+    if (await a.pagina.evaluate((h) => location.hash === h, `#${hash}`)) await a.pagina.reload();
+    else await a.pagina.goto(`${server.url}/#${hash}`);
     await a.pagina.waitForFunction(klaar, null, { timeout: 120_000, polling: 100 });
   });
   await pagina('dashboard', '/', () => document.querySelector('#app .dashblok, #app h1'));

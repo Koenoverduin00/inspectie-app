@@ -14403,6 +14403,8 @@ async function kaart() {
   };
 }
 
+// Kaartvormen van GIS-objecten per geometrie (zie tekenGisKaart); verdwijnt vanzelf als het object wijzigt.
+const gisVormCache = new WeakMap();
 async function tekenGisKaart(el, { groepen, kleur, groepVan }) {
   let L;
   try {
@@ -14425,22 +14427,36 @@ async function tekenGisKaart(el, { groepen, kleur, groepVan }) {
         ${k.length > 12 ? `<small>+ ${k.length - 12} kenmerken</small><br>` : ''}` : '<br>'}
       <a href="#/objecten/${esc(o.id)}">Object openen</a>`;
   };
-  const stijl = (o) => {
+  const stijl = (o, punt = false) => {
     const k = kleur(o);
-    return { color: k, weight: 2, fillColor: k, fillOpacity: 0.4 };
+    return { color: punt ? '#fff' : k, weight: 2, fillColor: k, fillOpacity: punt ? 1 : 0.4 };
   };
   const kaartlagen = new Map();
   const grenzen = [];
   for (const g of groepen) {
     const objectMap = new Map(g.objecten.map((o) => [o.id, o]));
     const fc = { type: 'FeatureCollection', features: opStapelvolgorde(g.objecten.map((o) => ({ type: 'Feature', geometry: objectGeometrie(o), properties: { id: o.id } }))) };
-    const laag = L.geoJSON(fc, {
-      style: (f) => stijl(objectMap.get(f.properties.id)),
-      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 7, weight: 2 }),
-      onEachFeature: (f, l) => {
-        l.bindPopup(() => popup(objectMap.get(f.properties.id)), { maxWidth: 320 });
-        if (l.setStyle) l.setStyle({ ...stijl(objectMap.get(f.properties.id)), ...(f.geometry.type.includes('Point') ? { color: '#fff', fillOpacity: 1 } : {}) });
-      },
+    // Eén klikafhandeling per laag (geen popup per object) en de kaartvormen per geometrie hergebruiken: het omzetten
+    // van duizenden vlakken naar kaartvormen gebeurt zo maar één keer; bij een volgend bezoek alleen de kleur zetten.
+    const laag = L.featureGroup(fc.features.map((f) => {
+      const punt = f.geometry.type.includes('Point');
+      let l = gisVormCache.get(f.geometry);
+      if (l) { l._gisGroep?.removeLayer(l); if (l._map) l.remove(); l.setStyle(stijl(objectMap.get(f.properties.id), punt)); } else {
+        l = L.GeoJSON.geometryToLayer(f, {
+          style: () => stijl(objectMap.get(f.properties.id), punt),
+          pointToLayer: (ft, ll) => L.circleMarker(ll, { radius: 7, weight: 2, ...stijl(objectMap.get(f.properties.id), true) }),
+        });
+        if (l.setStyle && !punt) l.setStyle(stijl(objectMap.get(f.properties.id), false));
+        if (l.options) l.options.smoothFactor = 1.5;
+        if (objectMap.get(f.properties.id)?.geometrie === f.geometry) gisVormCache.set(f.geometry, l);
+      }
+      l.feature = f;
+      return l;
+    }));
+    laag.eachLayer((l) => { l._gisGroep = laag; });
+    laag.on('click', (e) => {
+      const o = objectMap.get(e.layer?.feature?.properties?.id);
+      if (o) L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent(popup(o)).openOn(map);
     });
     laag.objectMap = objectMap;
     kaartlagen.set(g.id, laag);
@@ -14465,8 +14481,7 @@ async function tekenGisKaart(el, { groepen, kleur, groepVan }) {
     herkleur() {
       kaartlagen.forEach((laag) => laag.eachLayer((l) => {
         const o = laag.objectMap.get(l.feature.properties.id);
-        const punt = l.feature.geometry.type.includes('Point');
-        l.setStyle({ ...stijl(o), ...(punt ? { color: '#fff', fillOpacity: 1 } : {}) });
+        l.setStyle(stijl(o, l.feature.geometry.type.includes('Point')));
       }));
     },
   };
@@ -17396,9 +17411,13 @@ const opmaakKnop = () => `<button type="button" class="opmaakknop" data-kaartopm
  */
 const geomRang = (geom) => (/Point/.test(geom?.type ?? '') ? 2 : /LineString/.test(geom?.type ?? '') ? 1 : 0);
 function stapelLagen(lagen, { geomVan = (l) => l.feature?.geometry, teDoen = () => false, opKaart = () => true } = {}) {
-  [...lagen].filter(opKaart)
-    .sort((a, b) => geomRang(geomVan(a)) - geomRang(geomVan(b)) || Number(Boolean(teDoen(a))) - Number(Boolean(teDoen(b))))
-    .forEach((l) => { try { l.bringToFront(); } catch { /* nog niet op de kaart */ } });
+  const sleutel = (l) => geomRang(geomVan(l)) * 2 + Number(Boolean(teDoen(l)));
+  const metSleutel = [...lagen].filter(opKaart).map((l) => [sleutel(l), l]);
+  // Alleen wat boven de onderste soort moet, naar voren halen (meestal de lijnen en punten). De onderste soort
+  // (meestal duizenden vlakken) blijft gewoon liggen: dat scheelt bij grote kaarten heel veel hertekenen.
+  const laagste = Math.min(...metSleutel.map(([k]) => k));
+  metSleutel.filter(([k]) => k > laagste).sort((a, b) => a[0] - b[0])
+    .forEach(([, l]) => { try { l.bringToFront(); } catch { /* nog niet op de kaart */ } });
 }
 /** Features in tekenvolgorde: vlakken eerst, punten laatst (bij het toevoegen aan de kaart). */
 const opStapelvolgorde = (features) => [...features].sort((a, b) => geomRang(a.geometry) - geomRang(b.geometry));
