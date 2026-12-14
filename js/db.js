@@ -2,9 +2,14 @@
 // Wijzigingen aan objecten, inspecties en foto's worden in een wachtrij gezet
 // zodat ze naar de server kunnen worden gesynchroniseerd zodra er verbinding is.
 const DB_NAAM = 'inspectie-app';
-const DB_VERSIE = 9; // 8: index op projectId, zodat een pagina alleen het eigen project leest; 9: werkpunten (koppelschema)
+const DB_VERSIE = 10; // 8: index op projectId, zodat een pagina alleen het eigen project leest; 9: werkpunten (koppelschema); 10: blokken
 export const STORES = ['projecten', 'lagen', 'objecten', 'inspecties', 'werkzaamheden', 'taken', 'werkpakketten', 'overgeslagen', 'vrijgaven', 'meldingen', 'werkpunten', 'fotos'];
 const WACHTRIJ = 'wachtrij';
+// Leeskopie in blokken (zie leesProject): alleen voor stores waar een project heel veel records kan hebben.
+const BLOKKEN = 'blokken';
+const BLOK_STORES = new Set(['objecten']);
+const BLOK_GROOTTE = 500;
+const BLOK_VANAF = 1000; // kleinere projecten lezen even snel per record
 /** Stores met een projectId (alles behalve de projecten zelf). */
 const PROJECT_STORES = STORES.filter((s) => s !== 'projecten');
 
@@ -26,7 +31,7 @@ function open() {
       const req = indexedDB.open(DB_NAAM, DB_VERSIE);
       req.onupgradeneeded = () => {
         const db = req.result;
-        for (const naam of [...STORES, WACHTRIJ]) {
+        for (const naam of [...STORES, WACHTRIJ, BLOKKEN]) {
           if (!db.objectStoreNames.contains(naam)) db.createObjectStore(naam, { keyPath: 'id' });
         }
         // Index op project: alleen de gegevens van het project waarin je werkt lezen, niet alles van alle projecten.
@@ -92,14 +97,96 @@ try { kanaal?.unref?.(); } catch { /* alleen in Node */ }
 /** Cache helemaal leeg (bijv. na inloggen als iemand anders of bij geheugengebrek). */
 export function vergeetAlles() { for (const s of STORES) vergeet(s); }
 
+// ---------------------------------------------------------------------------
+// Leeskopie in blokken. IndexedDB rekent per record: 12.000 objecten los lezen kost bij het opstarten ongeveer een
+// seconde, dezelfde objecten in 25 blokken van 500 maar een zesde daarvan. De gewone store blijft de bron (wachtrij,
+// synchronisatie, wijzigingen per object); de blokken zijn een kopie die alleen geldt zolang de store niet is
+// gewijzigd. Elke schrijfactie op zo'n store zet in dezelfde transactie een nieuwe 'generatie' (ook in andere
+// tabbladen dus meteen ongeldig); een kopie met een oudere generatie wordt niet gebruikt.
+// ---------------------------------------------------------------------------
+const genSleutel = (store) => `gen\u0000${store}`;
+const metaSleutel = (store, pid) => `meta\u0000${store}\u0000${pid}`;
+const blokSleutel = (store, pid, n) => `blok\u0000${store}\u0000${pid}\u0000${String(n).padStart(5, '0')}`;
+const nieuweGeneratie = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+/** Binnen een schrijftransactie (die BLOKKEN omvat): alle leeskopieën van deze store ongeldig maken. */
+function blokkenOngeldig(t, store) {
+  if (BLOK_STORES.has(store)) t.objectStore(BLOKKEN).put({ id: genSleutel(store), gen: nieuweGeneratie() });
+}
+const metBlokken = (store, stores) => (BLOK_STORES.has(store) ? [...stores, BLOKKEN] : stores);
+
 function leesProject(store, pid) {
   return open().then((db) => new Promise((resolve, reject) => {
-    const t = db.transaction(store, 'readonly');
+    const blok = BLOK_STORES.has(store) && db.objectStoreNames.contains(BLOKKEN);
+    const t = db.transaction(blok ? [store, BLOKKEN] : [store], 'readonly');
     const s = t.objectStore(store);
-    const req = s.indexNames.contains('projectId') ? s.index('projectId').getAll(pid) : s.getAll();
-    t.oncomplete = () => resolve(s.indexNames.contains('projectId') ? req.result : req.result.filter((r) => r.projectId === pid));
+    if (!blok) {
+      const req = s.indexNames.contains('projectId') ? s.index('projectId').getAll(pid) : s.getAll();
+      t.oncomplete = () => resolve(s.indexNames.contains('projectId') ? req.result : req.result.filter((r) => r.projectId === pid));
+      t.onerror = () => reject(t.error);
+      return;
+    }
+    // Eerst kijken of er een geldige kopie is; anders binnen dezelfde transactie gewoon per record lezen.
+    const b = t.objectStore(BLOKKEN);
+    const gen = b.get(genSleutel(store));
+    const meta = b.get(metaSleutel(store, pid));
+    const telling = s.index('projectId').count(pid);
+    let uitKopie = null;
+    let los = null;
+    telling.onsuccess = () => {
+      const m = meta.result;
+      const g = gen.result?.gen ?? '';
+      if (m && m.gen === g && m.aantal === telling.result) {
+        const req = b.getAll(IDBKeyRange.bound(blokSleutel(store, pid, 0), blokSleutel(store, pid, 99999)));
+        req.onsuccess = () => {
+          const lijst = req.result.flatMap((r) => r.items);
+          if (lijst.length === telling.result) uitKopie = lijst;
+          else los = s.index('projectId').getAll(pid);
+        };
+      } else {
+        los = s.index('projectId').getAll(pid);
+        los.generatie = g;
+      }
+    };
+    t.oncomplete = () => {
+      if (uitKopie) { resolve(uitKopie); return; }
+      const lijst = los.result;
+      if (lijst.length >= BLOK_VANAF && los.generatie !== undefined) maakKopie(store, pid, lijst, los.generatie);
+      resolve(lijst);
+    };
     t.onerror = () => reject(t.error);
   }));
+}
+
+/** De kopie in blokken schrijven, als de app even niets te doen heeft; alleen als er intussen niets is gewijzigd. */
+const bezigMetKopie = new Set();
+function maakKopie(store, pid, lijst, gen) {
+  const sleutel = `${store}\u0000${pid}`;
+  if (bezigMetKopie.has(sleutel)) return;
+  bezigMetKopie.add(sleutel);
+  const later = typeof requestIdleCallback === 'function' ? (fn) => requestIdleCallback(fn, { timeout: 5000 }) : (fn) => setTimeout(fn, 2000);
+  later(async () => {
+    try {
+      const db = await open();
+      await new Promise((resolve, reject) => {
+        const t = db.transaction(BLOKKEN, 'readwrite');
+        const b = t.objectStore(BLOKKEN);
+        const nu = b.get(genSleutel(store));
+        nu.onsuccess = () => {
+          if ((nu.result?.gen ?? '') !== gen) return; // intussen gewijzigd: geen kopie
+          b.delete(IDBKeyRange.bound(blokSleutel(store, pid, 0), blokSleutel(store, pid, 99999)));
+          for (let i = 0, n = 0; i < lijst.length; i += BLOK_GROOTTE, n++) b.put({ id: blokSleutel(store, pid, n), items: lijst.slice(i, i + BLOK_GROOTTE) });
+          b.put({ id: metaSleutel(store, pid), gen, aantal: lijst.length });
+        };
+        t.oncomplete = resolve;
+        t.onerror = () => reject(t.error);
+        t.onabort = () => reject(t.error);
+      });
+    } catch (e) {
+      console.warn('Leeskopie niet bewaard', e); // niet erg: dan de volgende keer weer per record lezen
+    } finally {
+      bezigMetKopie.delete(sleutel);
+    }
+  });
 }
 
 /**
@@ -169,7 +256,8 @@ export function voorOpslaan(fn) { voorOpslaanFns.push(fn); }
 export async function bewaarVeel(store, itemsIn) {
   if (!itemsIn.length) return;
   const items = voorOpslaanFns.length ? itemsIn.map((i) => voorOpslaanFns.reduce((x, fn) => fn(store, x) ?? x, i)) : itemsIn;
-  await tx([store, WACHTRIJ], 'readwrite', (t) => {
+  await tx(metBlokken(store, [store, WACHTRIJ]), 'readwrite', (t) => {
+    blokkenOngeldig(t, store);
     const s = t.objectStore(store);
     for (const item of items) {
       // Conflictcontrole: onthoud op welke serverversie deze wijziging is gebaseerd (_basis = 'gewijzigd' van de versie
@@ -188,7 +276,8 @@ export async function bewaarVeel(store, itemsIn) {
 }
 
 export async function verwijder(store, id) {
-  await tx([store, WACHTRIJ], 'readwrite', (t) => {
+  await tx(metBlokken(store, [store, WACHTRIJ]), 'readwrite', (t) => {
+    blokkenOngeldig(t, store);
     const s = t.objectStore(store);
     const req = s.get(id);
     req.onsuccess = () => {
@@ -203,7 +292,8 @@ export async function verwijder(store, id) {
 
 export async function verwijderVeel(store, ids) {
   if (!ids.length) return;
-  await tx([store, WACHTRIJ], 'readwrite', (t) => {
+  await tx(metBlokken(store, [store, WACHTRIJ]), 'readwrite', (t) => {
+    blokkenOngeldig(t, store);
     const s = t.objectStore(store);
     for (const id of ids) {
       const req = s.get(id);
@@ -231,8 +321,8 @@ export const sync = {
       };
     });
   },
-  bewaar: (store, item) => tx(store, 'readwrite', (t) => t.objectStore(store).put(item)).finally(() => vergeet(store)),
-  verwijder: (store, id) => tx(store, 'readwrite', (t) => t.objectStore(store).delete(id)).finally(() => vergeet(store)),
+  bewaar: (store, item) => tx(metBlokken(store, [store]), 'readwrite', (t) => { blokkenOngeldig(t, store); return t.objectStore(store).put(item); }).finally(() => vergeet(store)),
+  verwijder: (store, id) => tx(metBlokken(store, [store]), 'readwrite', (t) => { blokkenOngeldig(t, store); return t.objectStore(store).delete(id); }).finally(() => vergeet(store)),
   verwijderUitWachtrij: (store, id) => tx(WACHTRIJ, 'readwrite', (t) => t.objectStore(WACHTRIJ).delete(`${store}:${id}`)),
   fotoIds: () => tx('fotos', 'readonly', (t) => t.objectStore('fotos').getAllKeys()),
   heeftWachtend:(store, id) => tx(WACHTRIJ, 'readonly', (t) => t.objectStore(WACHTRIJ).count(`${store}:${id}`)).then((n) => n > 0),
@@ -247,8 +337,8 @@ export const sync = {
 
 /** Wist alleen de gegevens op dit apparaat (niet op de server). */
 export async function wisLokaal() {
-  await tx([...STORES, WACHTRIJ], 'readwrite', (t) => {
-    [...STORES, WACHTRIJ].forEach((s) => t.objectStore(s).clear());
+  await tx([...STORES, WACHTRIJ, BLOKKEN], 'readwrite', (t) => {
+    [...STORES, WACHTRIJ, BLOKKEN].forEach((s) => t.objectStore(s).clear());
   });
   vergeetAlles();
 }

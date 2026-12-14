@@ -1041,6 +1041,24 @@ de gegevens van het **actieve project in het geheugen** (`db.inProject`):
 - **Oppervlakte en lengte** van de lagen op de kaart worden per geometrie onthouden.
 - Gemeten met 11.000 objecten na deze stappen: dashboard ~0,1 s, objecten ~0,2 s, planning ~0,15 s, inbox ~0,2 s, register
   ~0,02 s, kaart ~0,3–0,4 s (vooral het tekenen van alle vlakken), koude start tot de eerste pagina ~1,4 s.
+- **Kaart (#/kaart)**: de kaartvormen worden per geometrie onthouden en bij een volgend bezoek hergebruikt (alleen de kleur
+  opnieuw zetten); één klikafhandeling per laag opent de pop-up, in plaats van een pop-up per object. Alleen lagen die echt
+  van plek moeten (lijnen boven vlakken, punten bovenop) worden verschoven. Een volgend kaartbezoek kost zo ~0,3 s rekentijd
+  in plaats van ~0,5 s.
+- **Leeskopie in blokken (koude start)**: IndexedDB rekent per record; 11.000–12.000 objecten los lezen kost bij het
+  opstarten ongeveer een seconde, dezelfde objecten in blokken van 500 maar een zesde daarvan. Bij een project vanaf 1.000
+  objecten schrijft de app daarom (als het stil is) een kopie in blokken in de store `blokken` (databaseversie 10). De
+  gewone store `objecten` blijft de bron voor de wachtrij, de synchronisatie en wijzigingen per object.
+  - Elke schrijfactie op de objecten (opslaan, verwijderen, synchronisatie, wissen) zet in **dezelfde transactie** een nieuwe
+    *generatie*; een kopie van een oudere generatie wordt niet gebruikt. Dat geldt ook voor andere tabbladen. Daarnaast moet
+    het aantal objecten kloppen. Bij twijfel leest de app gewoon per record en maakt daarna een nieuwe kopie.
+  - Gemeten met 11.000 objecten: koude start tot de objectenlijst van ~1,2 s naar ~0,4 s (vanaf de tweede start).
+  - De kopie kost evenveel opslag als de objecten zelf (bij 12.000 objecten zo'n 20–25 MB extra op het toestel).
+  - Test: `tests/e2e/blokken.e2e.test.mjs` (wijziging in een ander tabblad en verwijderen via de synchronisatie zijn na
+    herladen zichtbaar). Schrijft een test rechtstreeks in IndexedDB, dan geldt dit niet: houd zulke projecten onder de
+    1.000 objecten, of wis de store `blokken`.
+- **Volumetest** (`npm run test:volume`, 20.000 objecten): dashboard ~1,2 s, objectenlijst ~0,2 s, kaart ~0,5 s,
+  werkpakket met 5.000 objecten ~1,5 s.
 
 ## Foto's en opslag (snelheid)
 
