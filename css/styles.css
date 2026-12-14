@@ -3036,13 +3036,17 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 :root[data-thema="donker"] .kaartkeuze-omgeving { border-color: #444; }
 
 /* Objectkaarten: tooltip bij aanwijzen en venster bij klikken */
-.leaflet-tooltip.objtip { background: #fff; color: #1d2b36; border: 0; border-radius: 10px; padding: .4rem .6rem; box-shadow: 0 4px 16px rgba(16, 32, 48, .18), 0 0 0 1px rgba(16, 32, 48, .06); font-size: .8rem; line-height: 1.25; white-space: nowrap; max-width: 280px; }
+.leaflet-tooltip.objtip { background: #fff; color: #1d2b36; border: 0; border-radius: 10px; padding: .4rem .6rem; box-shadow: 0 4px 16px rgba(16, 32, 48, .18), 0 0 0 1px rgba(16, 32, 48, .06); font-size: .8rem; line-height: 1.25;
+  /* Lange namen lopen door op een volgende regel in plaats van buiten het venster */
+  white-space: normal; width: max-content; max-width: min(300px, 80vw); overflow-wrap: anywhere; }
+.leaflet-tooltip.objtip.verschoven::before { display: none; }
 .leaflet-tooltip.objtip::before { border-top-color: #fff; }
 .objtip-in { display: flex; align-items: center; gap: .5rem; }
 .objtip-in > i { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0,0,0,.12); }
 .objtip-in > span { display: grid; min-width: 0; }
 .objtip-in b { font-weight: 700; font-variant-numeric: tabular-nums; }
-.objtip-in .objtip-regel { display: flex; gap: .4rem; align-items: baseline; }
+.objtip-in .objtip-regel { display: block; } /* code en naam als doorlopende tekst, die netjes afbreekt */
+.objtip-in .objtip-regel b { margin-right: .4rem; }
 .objtip-in .objtip-regel span { font-weight: 500; }
 .objtip-in small { color: #6b7785; font-size: .72rem; }
 .objpopup .leaflet-popup-content-wrapper { border-radius: 14px; padding: 0; box-shadow: 0 10px 32px rgba(16, 32, 48, .22), 0 0 0 1px rgba(16, 32, 48, .06); }

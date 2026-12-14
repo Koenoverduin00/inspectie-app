@@ -14389,6 +14389,33 @@ function objectTip(o, kleur) {
   return `<div class="objtip-in">${kleur ? `<i style="background:${esc(kleur)}"></i>` : ''}<span><span class="objtip-regel">${o.code ? `<b>${esc(o.code)}</b>` : ''}${o.naam ? `<span>${esc(o.naam)}</span>` : ''}</span>${o.type ? `<small>${esc(o.type)}</small>` : ''}</span></div>`;
 }
 
+/**
+ * Tooltip bij aanwijzen altijd helemaal binnen de kaart: bij een object aan de rand (of een lange naam) schuift hij
+ * op, in plaats van dat de tekst buiten de kaart wegvalt.
+ */
+function houdTipsBinnen(map) {
+  let vraag = 0;
+  const pas = () => {
+    vraag = 0;
+    const paneel = map.getPane('tooltipPane');
+    if (!paneel) return; // kaart is intussen weggehaald
+    const cont = map.getContainer();
+    const kr = cont.getBoundingClientRect();
+    for (const tip of paneel.querySelectorAll('.leaflet-tooltip.objtip')) {
+      tip.style.marginLeft = '0px';
+      tip.style.marginTop = '0px';
+      const r = tip.getBoundingClientRect();
+      const dx = r.left < kr.left + 6 ? kr.left + 6 - r.left : r.right > kr.right - 6 ? kr.right - 6 - r.right : 0;
+      const dy = r.top < kr.top + 6 ? kr.top + 6 - r.top : 0;
+      if (dx) tip.style.marginLeft = `${Math.round(dx)}px`;
+      if (dy) tip.style.marginTop = `${Math.round(dy)}px`;
+      tip.classList.toggle('verschoven', Boolean(dx || dy));
+    }
+  };
+  const plan = () => { if (!vraag) vraag = requestAnimationFrame(pas); };
+  map.on('tooltipopen mousemove zoomend moveend', plan);
+}
+
 async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, popup = null, opKlik = null, opOpen = null, geheugen = '' }) {
   let L;
   try {
@@ -14401,6 +14428,7 @@ async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, po
   el.innerHTML = '';
   const map = L.map(el, { preferCanvas: true, renderer: L.canvas({ tolerance: 6 }) });
   el.leafletKaart = map; // voor tests en debuggen
+  houdTipsBinnen(map);
   voegAchtergrondToe(L, map);
   const groep = L.featureGroup().addTo(map);
   const lagen = new Map();

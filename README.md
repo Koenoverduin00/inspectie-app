@@ -380,7 +380,8 @@ De link uit de herstelmail opent het scherm *Nieuw wachtwoord*.
 ## Dashboard: sturen op de uitvoering
 
 **Kaartvenster en aanwijzen (alle objectkaarten):** met de muis boven een object licht het op (dikkere rand, punt iets groter)
-en verschijnt een kaartje met kleurstip, code, naam en type. Klik je, dan opent een venster met de code als label, de naam en het
+en verschijnt een kaartje met kleurstip, code, naam en type. Een lange naam loopt door op de volgende regel (hoogstens
+300 px breed), en bij een object aan de rand schuift het kaartje op zodat het altijd helemaal binnen de kaart staat. Klik je, dan opent een venster met de code als label, de naam en het
 type, de conditie (met datum van de laatste inspectie, of *Nog niet geïnspecteerd*), per werkpakket een regel met de ronde en de
 status als gekleurd label (*Te doen*, *Gedaan*, …) en de knop **Object openen →**. Ook in het donkere thema.
 
