@@ -622,32 +622,23 @@ async function verstuurRecords(store, regels) {
 // Een decompositie kan vele MB's groot zijn; zo verstuurt een gewone projectwijziging maar een paar kB, en wordt
 // de decompositie alleen verstuurd en opgehaald als hij echt verandert.
 // ---------------------------------------------------------------------------
-/** Korte, stabiele vingerafdruk van een tekst (2× FNV-1a, 64 bit). */
-export function vingerafdruk(tekst) {
-  let a = 2166136261;
-  let b = 0x9747b28c;
-  for (let i = 0; i < tekst.length; i += 1) {
-    const c = tekst.charCodeAt(i);
-    a = Math.imul(a ^ c, 16777619);
-    b = Math.imul(b ^ c, 0x5bd1e995);
-    b ^= b >>> 15;
-  }
-  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}${tekst.length.toString(36)}`;
-}
+// De vingerafdruk staat in db.js: die bewaart hem bij de decompositie, zodat hier niet steeds alles omgezet hoeft te worden.
+export const { vingerafdruk } = db;
 const GELDIG_PAD = /^[A-Za-z0-9%._~-]+\/decompositie-[a-z0-9]+\.json(\.gz)?$/;
 const vanProject = (ref, pid) => Boolean(ref?.pad && GELDIG_PAD.test(ref.pad) && ref.pad.startsWith(`${encodeURIComponent(pid)}/`));
 const oudeDecomposities = new Map(); // projectId → pad van het vorige bestand (opruimen zodra de nieuwe regel op de server staat)
 
 /** De projectregel zoals hij naar de server gaat: zonder de decompositie zelf, met een verwijzing naar het bestand. */
 export async function projectVoorServer(item) {
-  const { decompositie, _decompositieOphalen, ...rest } = item;
+  const { decompositie, _decompositieOphalen, _decompHash, ...rest } = item;
   // De decompositie op dit apparaat is nog niet bijgewerkt: de nieuwere versie op de server laten staan.
   if (_decompositieOphalen) return { ...rest, decompositieBestand: _decompositieOphalen };
   if (decompositie == null) return { ...rest, decompositieBestand: null };
-  const json = JSON.stringify(decompositie);
-  const hash = vingerafdruk(json);
+  // Ongewijzigd (de gewone situatie): alleen de bewaarde vingerafdruk vergelijken, zonder de MB's om te zetten.
+  const hash = await db.decompositieHash(item.id, decompositie);
   const eigen = item.decompositieBestand;
   if (eigen?.hash === hash && vanProject(eigen, item.id)) return { ...rest, decompositieBestand: eigen };
+  const json = JSON.stringify(decompositie);
   const ref = await verstuurDecompositie(item.id, json, hash);
   if (vanProject(eigen, item.id) && eigen.pad !== ref.pad) oudeDecomposities.set(item.id, eigen.pad);
   // Lokaal onthouden dat deze versie al op de server staat (zonder nieuwe wijziging in de wachtrij).
@@ -696,12 +687,13 @@ async function metDecompositie(data, lokaal) {
     const { decompositie, _decompositieOphalen, ...rest } = data;
     return rest;
   }
-  if (lokaal?.decompositie && !lokaal._decompositieOphalen && vingerafdruk(JSON.stringify(lokaal.decompositie)) === ref.hash) {
+  if (lokaal?.decompositie && !lokaal._decompositieOphalen && (await db.decompositieHash(lokaal.id, lokaal.decompositie)) === ref.hash) {
     return { ...data, decompositie: lokaal.decompositie };
   }
   try {
     if (!vanProject(ref, data.id)) throw new Error('Ongeldige verwijzing naar de decompositie');
-    return { ...data, decompositie: await haalDecompositie(ref) };
+    // De vingerafdruk van het bestand meegeven: dan hoeft de opslag hem niet opnieuw te berekenen.
+    return { ...data, decompositie: await haalDecompositie(ref), _decompositieHash: ref.hash };
   } catch (f) {
     if (f instanceof TypeError || f instanceof NietIngelogd || isOverbelast(f)) throw f;
     console.warn('Decompositie nog niet opgehaald', f.message);
@@ -720,7 +712,7 @@ async function haalOntbrekendeDecompositiesOp() {
       const nu = await db.haal('projecten', p.id);
       if (!nu || nu.gewijzigd !== p.gewijzigd) continue;
       const { _decompositieOphalen, ...rest } = nu;
-      await db.sync.bewaar('projecten', { ...rest, decompositie, decompositieBestand: ref });
+      await db.sync.bewaar('projecten', { ...rest, decompositie, decompositieBestand: ref, _decompositieHash: ref.hash });
     } catch (f) {
       if (f instanceof TypeError || f instanceof NietIngelogd || isOverbelast(f)) throw f;
       console.warn(`Decompositie van ${p.id} nog niet beschikbaar`, f.message);

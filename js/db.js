@@ -2,7 +2,7 @@
 // Wijzigingen aan objecten, inspecties en foto's worden in een wachtrij gezet
 // zodat ze naar de server kunnen worden gesynchroniseerd zodra er verbinding is.
 const DB_NAAM = 'inspectie-app';
-const DB_VERSIE = 10; // 8: index op projectId, zodat een pagina alleen het eigen project leest; 9: werkpunten (koppelschema); 10: blokken
+const DB_VERSIE = 11; // 8: index op projectId, zodat een pagina alleen het eigen project leest; 9: werkpunten (koppelschema); 10: blokken; 11: decomposities apart
 export const STORES = ['projecten', 'lagen', 'objecten', 'inspecties', 'werkzaamheden', 'taken', 'werkpakketten', 'overgeslagen', 'vrijgaven', 'meldingen', 'werkpunten', 'fotos'];
 const WACHTRIJ = 'wachtrij';
 // Leeskopie in blokken (zie leesProject): alleen voor stores waar een project heel veel records kan hebben.
@@ -10,6 +10,8 @@ const BLOKKEN = 'blokken';
 const BLOK_STORES = new Set(['objecten']);
 const BLOK_GROOTTE = 500;
 const BLOK_VANAF = 1000; // kleinere projecten lezen even snel per record
+// Decompositie van een project: apart van het projectrecord (zie hieronder bij 'Decomposities apart').
+const DECOMP = 'decomposities';
 /** Stores met een projectId (alles behalve de projecten zelf). */
 const PROJECT_STORES = STORES.filter((s) => s !== 'projecten');
 
@@ -31,8 +33,23 @@ function open() {
       const req = indexedDB.open(DB_NAAM, DB_VERSIE);
       req.onupgradeneeded = () => {
         const db = req.result;
-        for (const naam of [...STORES, WACHTRIJ, BLOKKEN]) {
+        for (const naam of [...STORES, WACHTRIJ, BLOKKEN, DECOMP]) {
           if (!db.objectStoreNames.contains(naam)) db.createObjectStore(naam, { keyPath: 'id' });
+        }
+        // Van versie 10 of ouder: de decompositie uit de projectrecords halen en apart bewaren (eenmalig).
+        if (req.transaction.objectStore('projecten')) {
+          const c = req.transaction.objectStore('projecten').openCursor();
+          c.onsuccess = () => {
+            const cur = c.result;
+            if (!cur) return;
+            const { decompositie, ...rest } = cur.value;
+            if (decompositie != null) {
+              const hash = vingerafdruk(JSON.stringify(decompositie));
+              req.transaction.objectStore(DECOMP).put({ id: rest.id, decompositie, hash });
+              cur.update({ ...rest, _decompHash: hash });
+            }
+            cur.continue();
+          };
         }
         // Index op project: alleen de gegevens van het project waarin je werkt lezen, niet alles van alle projecten.
         for (const naam of PROJECT_STORES) {
@@ -76,6 +93,63 @@ function zetInWachtrij(t, store, id, actie, projectId = null) {
 
 const projectVan = (store, item) => (store === 'projecten' ? item?.id : item?.projectId) ?? null;
 
+/** Korte, stabiele vingerafdruk van een tekst (2× FNV-1a, 64 bit). */
+export function vingerafdruk(tekst) {
+  let a = 2166136261;
+  let b = 0x9747b28c;
+  for (let i = 0; i < tekst.length; i += 1) {
+    const c = tekst.charCodeAt(i);
+    a = Math.imul(a ^ c, 16777619);
+    b = Math.imul(b ^ c, 0x5bd1e995);
+    b ^= b >>> 15;
+  }
+  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}${tekst.length.toString(36)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Decomposities apart. Een ingelezen decompositie kan tientallen MB zijn (bij één project ~33 MB). In het projectrecord
+// werd die bij elke projectwijziging (een instelling, een urgentie, de synchronisatie) opnieuw weggeschreven, en
+// moest de synchronisatie hem steeds helemaal omzetten om te zien of hij was veranderd. Nu staat hij in de store
+// 'decomposities' (per project: { id, decompositie, hash }) en het projectrecord heeft alleen de vingerafdruk
+// (_decompHash, alleen lokaal). Voor de rest van de app verandert niets: bij het lezen hangt project.decompositie er
+// gewoon aan. Bij opslaan wordt hij alleen geschreven als het een ander object is dan het bewaarde; de vingerafdruk
+// wordt dan één keer berekend. Bij opnieuw lezen (na elke projectwijziging) wordt het object dat al in het geheugen
+// staat hergebruikt als de vingerafdruk gelijk is: de MB's worden dan niet opnieuw ingelezen.
+// ---------------------------------------------------------------------------
+const decompBekend = new Map(); // projectId → { decompositie, hash } zoals nu opgeslagen
+const metDecomp = (store, stores) => (store === 'projecten' ? [...stores, DECOMP] : stores);
+/**
+ * Binnen een schrijftransactie (die DECOMP omvat): het record zoals het in 'projecten' komt (zonder decompositie).
+ * Geeft ook de nieuwe bekende stand terug, die pas na een geslaagde transactie geldt.
+ */
+function splitsProject(t, store, item, nieuw) {
+  if (store !== 'projecten' || !item) return item;
+  const { decompositie, _decompositieHash, _decompHash, ...rest } = item;
+  const bekend = decompBekend.get(item.id);
+  if (decompositie == null) {
+    if (bekend !== null) t.objectStore(DECOMP).delete(item.id);
+    nieuw.set(item.id, null);
+    return rest;
+  }
+  if (bekend?.decompositie === decompositie) return { ...rest, _decompHash: bekend.hash };
+  const hash = _decompositieHash || vingerafdruk(JSON.stringify(decompositie));
+  t.objectStore(DECOMP).put({ id: item.id, decompositie, hash });
+  nieuw.set(item.id, { decompositie, hash });
+  return { ...rest, _decompHash: hash };
+}
+const neemOver = (nieuw) => nieuw.forEach((v, id) => decompBekend.set(id, v));
+
+/**
+ * Vingerafdruk van de decompositie van een project, zonder hem om te zetten als het de bewaarde is.
+ * (Voor de synchronisatie: is hij veranderd ten opzichte van het bestand op de server?)
+ */
+export async function decompositieHash(pid, decompositie) {
+  if (decompositie == null) return null;
+  await heleStore('projecten');
+  const b = decompBekend.get(pid);
+  return b?.decompositie === decompositie ? b.hash : vingerafdruk(JSON.stringify(decompositie));
+}
+
 
 // ---------------------------------------------------------------------------
 // Geheugencache voor inProject: een project kan tienduizenden objecten hebben (tientallen MB). Die bij elke
@@ -103,13 +177,39 @@ function heleStore(store) {
   const versie = versies.get(store) ?? 0;
   let item = heelCache.get(store);
   if (!item || item.versie !== versie) {
-    item = { versie, belofte: tx(store, 'readonly', (t) => t.objectStore(store).getAll()) };
+    item = { versie, belofte: store === 'projecten' ? leesProjecten() : tx(store, 'readonly', (t) => t.objectStore(store).getAll()) };
     heelCache.set(store, item);
     item.belofte.then(() => {
       if ((versies.get(store) ?? 0) !== versie && heelCache.get(store) === item) heelCache.delete(store);
     }, () => { if (heelCache.get(store) === item) heelCache.delete(store); });
   }
   return item.belofte;
+}
+/** Projecten met hun decompositie erbij (uit de aparte store; een oud record met de decompositie erin kan ook). */
+async function leesProjecten() {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(['projecten', DECOMP], 'readonly');
+    const uit = [];
+    const p = t.objectStore('projecten').getAll();
+    p.onsuccess = () => {
+      for (const pr of p.result) {
+        if (pr.decompositie != null) { decompBekend.set(pr.id, undefined); uit.push(pr); continue; } // oud record
+        if (!pr._decompHash) { decompBekend.set(pr.id, null); uit.push(pr); continue; }
+        const b = decompBekend.get(pr.id);
+        if (b && b.hash === pr._decompHash) { uit.push({ ...pr, decompositie: b.decompositie }); continue; }
+        const plek = uit.push(pr) - 1;
+        const g = t.objectStore(DECOMP).get(pr.id);
+        g.onsuccess = () => {
+          const r = g.result;
+          decompBekend.set(pr.id, r ? { decompositie: r.decompositie, hash: r.hash } : null);
+          if (r) uit[plek] = { ...pr, decompositie: r.decompositie };
+        };
+      }
+    };
+    t.oncomplete = () => resolve(uit);
+    t.onerror = () => reject(t.error);
+  });
 }
 export const alle = (store) => (HEEL.has(store)
   ? heleStore(store).then((l) => l.map((r) => ({ ...r })))
@@ -279,7 +379,9 @@ export function voorOpslaan(fn) { voorOpslaanFns.push(fn); }
 export async function bewaarVeel(store, itemsIn) {
   if (!itemsIn.length) return;
   const items = voorOpslaanFns.length ? itemsIn.map((i) => voorOpslaanFns.reduce((x, fn) => fn(store, x) ?? x, i)) : itemsIn;
-  await tx(metBlokken(store, [store, WACHTRIJ]), 'readwrite', (t) => {
+  if (store === 'projecten') await heleStore('projecten'); // zodat bekend is welke decompositie al is opgeslagen
+  const nieuw = new Map();
+  await tx(metDecomp(store, metBlokken(store, [store, WACHTRIJ])), 'readwrite', (t) => {
     blokkenOngeldig(t, store);
     const s = t.objectStore(store);
     for (const item of items) {
@@ -289,17 +391,18 @@ export async function bewaarVeel(store, itemsIn) {
       req.onsuccess = () => {
         const oud = req.result;
         const basis = oud ? (oud._basis !== undefined ? oud._basis : (oud.gewijzigd ?? null)) : null;
-        s.put({ ...item, _basis: basis });
+        s.put(splitsProject(t, store, { ...item, _basis: basis }, nieuw));
         zetInWachtrij(t, store, item.id, 'opslaan', projectVan(store, item));
       };
     }
   });
+  neemOver(nieuw);
   vergeet(store);
   meld();
 }
 
 export async function verwijder(store, id) {
-  await tx(metBlokken(store, [store, WACHTRIJ]), 'readwrite', (t) => {
+  await tx(metDecomp(store, metBlokken(store, [store, WACHTRIJ])), 'readwrite', (t) => {
     blokkenOngeldig(t, store);
     const s = t.objectStore(store);
     const req = s.get(id);
@@ -307,15 +410,17 @@ export async function verwijder(store, id) {
       // Het project onthouden: de server heeft het nodig om de verwijdering toe te staan.
       zetInWachtrij(t, store, id, 'verwijderen', projectVan(store, req.result));
       s.delete(id);
+      if (store === 'projecten') t.objectStore(DECOMP).delete(id);
     };
   });
+  if (store === 'projecten') decompBekend.set(id, null);
   vergeet(store);
   meld();
 }
 
 export async function verwijderVeel(store, ids) {
   if (!ids.length) return;
-  await tx(metBlokken(store, [store, WACHTRIJ]), 'readwrite', (t) => {
+  await tx(metDecomp(store, metBlokken(store, [store, WACHTRIJ])), 'readwrite', (t) => {
     blokkenOngeldig(t, store);
     const s = t.objectStore(store);
     for (const id of ids) {
@@ -323,9 +428,11 @@ export async function verwijderVeel(store, ids) {
       req.onsuccess = () => {
         zetInWachtrij(t, store, id, 'verwijderen', projectVan(store, req.result));
         s.delete(id);
+        if (store === 'projecten') t.objectStore(DECOMP).delete(id);
       };
     }
   });
+  if (store === 'projecten') ids.forEach((id) => decompBekend.set(id, null));
   vergeet(store);
   meld();
 }
@@ -344,8 +451,24 @@ export const sync = {
       };
     });
   },
-  bewaar: (store, item) => tx(metBlokken(store, [store]), 'readwrite', (t) => { blokkenOngeldig(t, store); return t.objectStore(store).put(item); }).finally(() => vergeet(store)),
-  verwijder: (store, id) => tx(metBlokken(store, [store]), 'readwrite', (t) => { blokkenOngeldig(t, store); return t.objectStore(store).delete(id); }).finally(() => vergeet(store)),
+  async bewaar(store, item) {
+    if (store === 'projecten') await heleStore('projecten');
+    const nieuw = new Map();
+    try {
+      await tx(metDecomp(store, metBlokken(store, [store])), 'readwrite', (t) => { blokkenOngeldig(t, store); return t.objectStore(store).put(splitsProject(t, store, item, nieuw)); });
+      neemOver(nieuw);
+    } finally { vergeet(store); }
+  },
+  async verwijder(store, id) {
+    try {
+      await tx(metDecomp(store, metBlokken(store, [store])), 'readwrite', (t) => {
+        blokkenOngeldig(t, store);
+        if (store === 'projecten') t.objectStore(DECOMP).delete(id);
+        return t.objectStore(store).delete(id);
+      });
+      if (store === 'projecten') decompBekend.set(id, null);
+    } finally { vergeet(store); }
+  },
   verwijderUitWachtrij: (store, id) => tx(WACHTRIJ, 'readwrite', (t) => t.objectStore(WACHTRIJ).delete(`${store}:${id}`)),
   fotoIds: () => tx('fotos', 'readonly', (t) => t.objectStore('fotos').getAllKeys()),
   heeftWachtend:(store, id) => tx(WACHTRIJ, 'readonly', (t) => t.objectStore(WACHTRIJ).count(`${store}:${id}`)).then((n) => n > 0),
@@ -360,9 +483,10 @@ export const sync = {
 
 /** Wist alleen de gegevens op dit apparaat (niet op de server). */
 export async function wisLokaal() {
-  await tx([...STORES, WACHTRIJ, BLOKKEN], 'readwrite', (t) => {
-    [...STORES, WACHTRIJ, BLOKKEN].forEach((s) => t.objectStore(s).clear());
+  await tx([...STORES, WACHTRIJ, BLOKKEN, DECOMP], 'readwrite', (t) => {
+    [...STORES, WACHTRIJ, BLOKKEN, DECOMP].forEach((s) => t.objectStore(s).clear());
   });
+  decompBekend.clear();
   vergeetAlles();
 }
 

@@ -5,10 +5,21 @@ import { WACHTWOORD } from './testserver.mjs';
 const require = createRequire(import.meta.url);
 export const { chromium, devices } = require('playwright');
 
-/** Gegevens uit de lokale opslag (IndexedDB) van de app. */
+/** Gegevens uit de lokale opslag (IndexedDB) van de app. Projecten met hun decompositie erbij (die staat apart). */
 export const lokaal = (pagina, store) => pagina.evaluate((s) => new Promise((r) => {
   const q = indexedDB.open('inspectie-app');
-  q.onsuccess = () => { try { const g = q.result.transaction(s).objectStore(s).getAll(); g.onsuccess = () => r(g.result); } catch { r([]); } };
+  q.onsuccess = () => {
+    try {
+      const metDec = s === 'projecten' && q.result.objectStoreNames.contains('decomposities');
+      const t = q.result.transaction(metDec ? [s, 'decomposities'] : [s]);
+      const g = t.objectStore(s).getAll();
+      const d = metDec ? t.objectStore('decomposities').getAll() : null;
+      t.oncomplete = () => {
+        const per = new Map((d?.result ?? []).map((x) => [x.id, x.decompositie]));
+        r(g.result.map((x) => (per.has(x.id) ? { ...x, decompositie: per.get(x.id) } : x)));
+      };
+    } catch { r([]); }
+  };
   q.onerror = () => r([]);
 }), store);
 

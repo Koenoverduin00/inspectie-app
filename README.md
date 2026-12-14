@@ -1069,6 +1069,20 @@ de gegevens van het **actieve project in het geheugen** (`db.inProject`):
   dat telkens uit IndexedDB lezen kostte per paginawissel ~0,5 s plus geheugenopruiming. `db.alle('projecten')` en
   `db.haal('projecten', id)` komen nu uit een geheugencache met hetzelfde ongeldig maken als hierboven (eigen opslaan,
   synchronisatie, ander tabblad); elke aanroep krijgt eigen ondiepe kopieën.
+- **Decompositie apart opgeslagen (v276)**: de decompositie staat lokaal in een eigen store `decomposities`
+  (`{ id: projectId, decompositie, hash }`, databaseversie 11); het projectrecord bevat alleen de vingerafdruk
+  (`_decompHash`, alleen lokaal). Voor de rest van de app verandert niets: `db.haal`/`db.alle('projecten')` hangen
+  `decompositie` er weer aan.
+  - Opslaan van een project schrijft de decompositie alleen weg als het een ander object is (dus alleen na inlezen,
+    bewerken of definitief maken); een gewone instelling opslaan ging bij 29 MB van ~440 ms naar ~2 ms.
+  - Na opnieuw lezen wordt het decompositie-object in het geheugen hergebruikt als de vingerafdruk gelijk is.
+  - De synchronisatie vergelijkt de bewaarde vingerafdruk met die van het bestand op de server
+    (`db.decompositieHash`), in plaats van de hele decompositie om te zetten; na ophalen geeft hij de vingerafdruk van
+    het bestand mee. Synchroniseren na een projectwijziging ging bij 29 MB van ~3,2 s naar ~2,1 s (zonder
+    decompositie ~1,7 s).
+  - Bij het bijwerken van de opslag worden bestaande projectrecords eenmalig omgezet; een oud record met de
+    decompositie erin wordt ook nog gelezen (en bij de volgende keer opslaan omgezet).
+  - Test: `tests/e2e/decompopslag.e2e.test.mjs`.
 - **Planning**: datums worden opgemaakt met één vaste `Intl.DateTimeFormat` en per datum onthouden (`datumNL`). De
   takentabel onder de planning tekent pas als je het blok openklapt, en dan eerst 300 taken (knop *Alle … taken tonen*).
 - **Decompositiepagina**: na *Overnemen* of *Bijwerken* tekent de pagina zichzelf alleen opnieuw als je er nog bent
