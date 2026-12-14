@@ -26,6 +26,8 @@ test('Inbox: element-regels, kolomfilters en gesplitste weergave met beoordelen 
     const q = indexedDB.open('inspectie-app');
     q.onsuccess = () => { const tx = q.result.transaction('werkzaamheden', 'readwrite'); recs.forEach((r) => tx.objectStore('werkzaamheden').put(r)); tx.oncomplete = ok; tx.onerror = () => mis(tx.error); };
   }), recs);
+  // Rechtstreeks in IndexedDB gezet (buiten de app om): herladen, zodat de geheugencache van de app ze ziet.
+  await P.reload();
   await P.evaluate(() => localStorage.removeItem('inspectie-app:inbox-gesplitst'));
   await P.goto(`${server.url}/#/inbox`);
   await P.waitForSelector('#ib-rijen tr[data-sleutel="werkzaamheden:x1"]');

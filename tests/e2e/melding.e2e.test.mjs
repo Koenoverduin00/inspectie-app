@@ -27,6 +27,8 @@ test('Melding: locatie bij lijn of vlak verplicht, punt automatisch, foto en urg
     };
   }), [lijn, punt]);
 
+  // Rechtstreeks in IndexedDB gezet (buiten de app om): herladen, zodat de geheugencache van de app ze ziet.
+  await P.reload();
   // Urgenties uit het contract plakken en opslaan.
   await P.goto(`${server.url}/#/rapporten`);
   await P.waitForSelector('#ur-blok table');

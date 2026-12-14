@@ -469,7 +469,8 @@ function inPaneel(el, fn) {
 }
 
 function router() {
-  const stap = () => verwerkAuthLink().catch(() => {}).then(toonRoute);
+  // Na elke paginawissel: 'pagina-klaar' (o.a. voor tests en metingen van de laadtijd).
+  const stap = () => verwerkAuthLink().catch(() => {}).then(toonRoute).finally(() => window.dispatchEvent(new CustomEvent('pagina-klaar', { detail: location.hash })));
   renderKetting = renderKetting.then(stap, stap);
   return renderKetting;
 }
@@ -12698,10 +12699,11 @@ async function projectenPagina() {
   const projecten = await zichtbareProjecten();
   const actief = projectId();
   const tellingen = new Map();
-  const [objecten, inspecties, werk] = await Promise.all([db.alle('objecten'), db.alle('inspecties'), db.alle('werkzaamheden')]);
-  for (const p of projecten) {
+  // Objecten alleen tellen (via de index): een project kan tienduizenden objecten hebben.
+  const [objAantallen, inspecties, werk] = await Promise.all([Promise.all(projecten.map((p) => db.aantalInProject('objecten', p.id))), db.alle('inspecties'), db.alle('werkzaamheden')]);
+  for (const [n, p] of projecten.entries()) {
     tellingen.set(p.id, {
-      objecten: objecten.filter((o) => o.projectId === p.id).length,
+      objecten: objAantallen[n],
       inspecties: inspecties.filter((i) => i.projectId === p.id && regZichtbaar('inspecties', i, p)).length,
       werk: werk.filter((w) => w.projectId === p.id && regZichtbaar('werkzaamheden', w, p)).length,
     });

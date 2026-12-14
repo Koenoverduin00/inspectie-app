@@ -1020,6 +1020,20 @@ Ze liggen boven de objecten, maar klikken gaat door naar het object eronder. In 
 - **Inspecties**: schakel tussen **☰ Lijst** en **🗺️ Kaart**. De kaart volgt de filters en kleurt elk object naar het
   oordeel van de laatste inspectie (NEN-conditie, STOWA-urgentie of BVC-klasse); klik voor de inspecties van dat object.
 
+## Snelheid bij grote projecten (paginawissel)
+
+Een project kan tienduizenden GIS-objecten hebben (tientallen MB). Die bij elke paginawissel opnieuw uit de opslag van het
+apparaat (IndexedDB) lezen kostte per keer bijna een seconde, en sommige pagina's deden dat meerdere keren. Daarom houdt de app
+de gegevens van het **actieve project in het geheugen** (`db.inProject`):
+
+- De eerste pagina na het starten leest ze één keer; daarna wisselt de app in een fractie van een seconde tussen Dashboard,
+  Objecten, Werkpakketten, Register, Inbox en Planning (gemeten met 11.000 objecten: van 0,8–3,3 s naar 0,02–0,4 s per pagina).
+- **Altijd actueel**: elke wijziging (eigen opslaan, binnengekomen synchronisatie, of een ander tabblad van de app via een
+  BroadcastChannel) gooit de cache van die soort gegevens weg; de volgende pagina leest dan opnieuw.
+- Elke pagina krijgt eigen kopieën, zodat sorteren of filteren de cache niet raakt. Alleen het project waarin je werkt staat in het geheugen.
+- De projectenlijst telt objecten via de index in plaats van alle objecten van alle projecten te lezen.
+- Na elke paginawissel verstuurt de app het event `pagina-klaar` (gebruikt door tests en metingen).
+
 ## Foto's en opslag (snelheid)
 
 - **Datum, tijd en locatie bij elke foto**: onder elke foto staat wanneer en waar hij is genomen, met coördinaten (WGS84, 6 decimalen)

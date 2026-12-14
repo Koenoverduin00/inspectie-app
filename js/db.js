@@ -73,15 +73,69 @@ const projectVan = (store, item) => (store === 'projecten' ? item?.id : item?.pr
 
 export const alle = (store) => tx(store, 'readonly', (t) => t.objectStore(store).getAll());
 
-/** Alleen de records van één project (via de index; zonder index: alles lezen en filteren). */
-export async function inProject(store, pid) {
-  if (!pid) return [];
-  const db = await open();
-  return new Promise((resolve, reject) => {
+// ---------------------------------------------------------------------------
+// Geheugencache voor inProject: een project kan tienduizenden objecten hebben (tientallen MB). Die bij elke
+// paginawissel opnieuw uit IndexedDB lezen kost per keer bijna een seconde. Elke wijziging (lokaal, door de
+// synchronisatie of in een ander tabblad) gooit de cache van die store weg.
+// ---------------------------------------------------------------------------
+const cache = new Map(); // 'store\u0000projectId' → { versie, belofte }
+const versies = new Map();
+let cacheProject = null;
+const kanaal = typeof BroadcastChannel === 'function' ? new BroadcastChannel('inspectie-app-db') : null;
+function vergeet(store, { lokaal = false } = {}) {
+  versies.set(store, (versies.get(store) ?? 0) + 1);
+  for (const k of [...cache.keys()]) if (k.startsWith(`${store}\u0000`)) cache.delete(k);
+  if (!lokaal) { try { kanaal?.postMessage({ store }); } catch { /* kanaal dicht */ } }
+}
+if (kanaal) kanaal.onmessage = (e) => { if (e.data?.store) vergeet(e.data.store, { lokaal: true }); };
+try { kanaal?.unref?.(); } catch { /* alleen in Node */ }
+/** Cache helemaal leeg (bijv. na inloggen als iemand anders of bij geheugengebrek). */
+export function vergeetAlles() { for (const s of STORES) vergeet(s); }
+
+function leesProject(store, pid) {
+  return open().then((db) => new Promise((resolve, reject) => {
     const t = db.transaction(store, 'readonly');
     const s = t.objectStore(store);
     const req = s.indexNames.contains('projectId') ? s.index('projectId').getAll(pid) : s.getAll();
     t.oncomplete = () => resolve(s.indexNames.contains('projectId') ? req.result : req.result.filter((r) => r.projectId === pid));
+    t.onerror = () => reject(t.error);
+  }));
+}
+
+/**
+ * Alleen de records van één project (via de index; zonder index: alles lezen en filteren). Uit de geheugencache als
+ * er sinds de vorige keer niets is gewijzigd. Elke aanroep krijgt een eigen lijst met eigen (ondiepe) kopieën, zodat
+ * sorteren of een veld aanpassen de cache niet raakt.
+ */
+export async function inProject(store, pid) {
+  if (!pid) return [];
+  // Alleen het project waarin je werkt in het geheugen houden.
+  if (cacheProject !== pid) { cache.clear(); cacheProject = pid; }
+  const sleutel = `${store}\u0000${pid}`;
+  const versie = versies.get(store) ?? 0;
+  let item = cache.get(sleutel);
+  if (!item || item.versie !== versie) {
+    item = { versie, belofte: leesProject(store, pid) };
+    cache.set(sleutel, item);
+    item.belofte.then((lijst) => {
+      // Tijdens het lezen gewijzigd: niet bewaren, de volgende keer opnieuw lezen.
+      if ((versies.get(store) ?? 0) !== versie && cache.get(sleutel) === item) cache.delete(sleutel);
+      return lijst;
+    }, () => { if (cache.get(sleutel) === item) cache.delete(sleutel); });
+  }
+  const lijst = await item.belofte;
+  return lijst.map((r) => ({ ...r }));
+}
+
+/** Aantal records van één project, zonder ze te lezen. */
+export async function aantalInProject(store, pid) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(store, 'readonly');
+    const s = t.objectStore(store);
+    const req = s.indexNames.contains('projectId') ? s.index('projectId').count(pid) : null;
+    const alles = req ? null : s.getAll();
+    t.oncomplete = () => resolve(req ? req.result : alles.result.filter((r) => r.projectId === pid).length);
     t.onerror = () => reject(t.error);
   });
 }
@@ -129,6 +183,7 @@ export async function bewaarVeel(store, itemsIn) {
       };
     }
   });
+  vergeet(store);
   meld();
 }
 
@@ -142,6 +197,7 @@ export async function verwijder(store, id) {
       s.delete(id);
     };
   });
+  vergeet(store);
   meld();
 }
 
@@ -157,6 +213,7 @@ export async function verwijderVeel(store, ids) {
       };
     }
   });
+  vergeet(store);
   meld();
 }
 
@@ -174,8 +231,8 @@ export const sync = {
       };
     });
   },
-  bewaar: (store, item) => tx(store, 'readwrite', (t) => t.objectStore(store).put(item)),
-  verwijder: (store, id) => tx(store, 'readwrite', (t) => t.objectStore(store).delete(id)),
+  bewaar: (store, item) => tx(store, 'readwrite', (t) => t.objectStore(store).put(item)).finally(() => vergeet(store)),
+  verwijder: (store, id) => tx(store, 'readwrite', (t) => t.objectStore(store).delete(id)).finally(() => vergeet(store)),
   verwijderUitWachtrij: (store, id) => tx(WACHTRIJ, 'readwrite', (t) => t.objectStore(WACHTRIJ).delete(`${store}:${id}`)),
   fotoIds: () => tx('fotos', 'readonly', (t) => t.objectStore('fotos').getAllKeys()),
   heeftWachtend:(store, id) => tx(WACHTRIJ, 'readonly', (t) => t.objectStore(WACHTRIJ).count(`${store}:${id}`)).then((n) => n > 0),
@@ -193,6 +250,7 @@ export async function wisLokaal() {
   await tx([...STORES, WACHTRIJ], 'readwrite', (t) => {
     [...STORES, WACHTRIJ].forEach((s) => t.objectStore(s).clear());
   });
+  vergeetAlles();
 }
 
 export async function exporteer() {
