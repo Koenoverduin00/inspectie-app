@@ -7288,7 +7288,9 @@ async function fotoOpslagBlok(el) {
   const fotoProject = new Map();
   for (const r of records) for (const id of fotoIdsVanRecord(r)) fotoProject.set(id, r.projectId);
   const pid = projectId();
-  const anders = fotos.filter((f) => (f.projectId ?? fotoProject.get(f.id)) && (f.projectId ?? fotoProject.get(f.id)) !== pid && !wachtend.has(f.id));
+  // Afbeeldingen van projecttegels blijven staan: die zijn nodig op de projectenpagina.
+  const tegelBeelden = new Set((await db.alle('projecten')).map((p) => p.tegelFotoId).filter(Boolean));
+  const anders = fotos.filter((f) => f.soort !== 'projecttegel' && !tegelBeelden.has(f.id) && (f.projectId ?? fotoProject.get(f.id)) && (f.projectId ?? fotoProject.get(f.id)) !== pid && !wachtend.has(f.id));
   const totaal = fotos.reduce((t, f) => t + fotoBytes(f.data), 0);
   const andersBytes = anders.reduce((t, f) => t + fotoBytes(f.data), 0);
   let schijf = '';
@@ -12746,8 +12748,10 @@ async function projectenPagina() {
   const archief = projecten.filter((p) => isGearchiveerd(p));
   const projectKaart = (p) => {
     const t = tellingen.get(p.id);
+    const pos = TEGEL_POSITIES[p.tegelPositie] ? p.tegelPositie : 'midden';
     return `
-      <article class="kaart project ${p.id === actief ? 'actief' : ''} ${isGearchiveerd(p) ? 'gearchiveerd' : ''}">
+      <article class="kaart project ${p.id === actief ? 'actief' : ''} ${isGearchiveerd(p) ? 'gearchiveerd' : ''} ${p.tegelFotoId ? 'metbeeld' : ''}"
+        ${p.tegelFotoId ? `data-beeldvan="${esc(p.id)}" style="--beeldpos:${TEGEL_POSITIES[pos].css}"` : ''}>
         <button class="projectknop" data-kies="${esc(p.id)}">
           <span class="projectnaam">${esc(p.naam)}${p.id === actief ? ' <span class="label-status afgerond">Geopend</span>' : ''}</span>
           ${p.projectnummer || p.opdrachtgever ? `<small>${[p.projectnummer, p.opdrachtgever].filter(Boolean).map(esc).join(' · ')}</small>` : ''}
@@ -12758,7 +12762,10 @@ async function projectenPagina() {
       : `<small>${t.objecten} objecten · ${t.inspecties} inspecties · ${t.werk} werkzaamheden${p.status === 'afgerond' ? ' · afgerond' : ''}</small>`}
         </button>
         ${beheer ? `<div class="knoppen"><a class="knop klein" href="#/projecten/${esc(p.id)}/bewerken">Bewerken</a>
-          <a class="knop klein" href="#/projecten/${esc(p.id)}/velden">Formuliervelden${(p.velden ?? []).length ? ` (${p.velden.length})` : ''}</a></div>` : ''}
+          <a class="knop klein" href="#/projecten/${esc(p.id)}/velden">Formuliervelden${(p.velden ?? []).length ? ` (${p.velden.length})` : ''}</a>
+          <label class="knop klein beeldknop" title="Een afbeelding als achtergrond van deze tegel (foto van het gebied, een kunstwerk, het logo van de opdrachtgever)">${I.camera} ${p.tegelFotoId ? 'Andere afbeelding' : 'Afbeelding'}<input type="file" accept="image/*" hidden data-beeld="${esc(p.id)}"></label>
+          ${p.tegelFotoId ? `<select class="knop klein beeldpos" data-beeldpos="${esc(p.id)}" aria-label="Welk deel van de afbeelding in beeld" title="Welk deel van de afbeelding in beeld is">${Object.entries(TEGEL_POSITIES).map(([k, v]) => optie(k, v.label, pos)).join('')}</select>
+          <button type="button" class="knop klein" data-beeldweg="${esc(p.id)}" title="Afbeelding van deze tegel verwijderen" aria-label="Afbeelding verwijderen">${I.kruis}</button>` : ''}</div>` : ''}
       </article>`;
   };
   const beheer = magBeheren() && !isMobiel();
@@ -12786,6 +12793,72 @@ async function projectenPagina() {
       ga('#/');
     };
   });
+  toonTegelBeelden(projecten);
+  // Afbeelding per tegel (beheerder): inladen, uitsnede kiezen, verwijderen. De afbeelding is een gewone foto van
+  // het project (store 'fotos', soort 'projecttegel'): zo gaat hij via de bestaande fotosynchronisatie naar de server.
+  app.querySelectorAll('[data-beeld]').forEach((inp) => {
+    inp.onchange = async () => {
+      const bestand = inp.files?.[0];
+      inp.value = '';
+      if (!bestand) return;
+      try {
+        await zetTegelBeeld(inp.dataset.beeld, await verkleinFoto(bestand, 1600, 0.82));
+        melding('Afbeelding opgeslagen');
+      } catch (fout) {
+        melding(fout.message || 'Deze afbeelding kan niet worden gelezen.', 'fout');
+      }
+      projectenPagina();
+    };
+  });
+  app.querySelectorAll('[data-beeldpos]').forEach((sel) => {
+    sel.onchange = async () => {
+      const p = await db.haal('projecten', sel.dataset.beeldpos);
+      if (!p) return;
+      await db.bewaar('projecten', { ...p, tegelPositie: sel.value, gewijzigd: new Date().toISOString() });
+      sel.closest('.project')?.style.setProperty('--beeldpos', TEGEL_POSITIES[sel.value].css);
+    };
+  });
+  app.querySelectorAll('[data-beeldweg]').forEach((k) => {
+    k.onclick = async () => {
+      if (!(await bevestig('De afbeelding van deze projecttegel verwijderen?'))) return;
+      await zetTegelBeeld(k.dataset.beeldweg, null);
+      melding('Afbeelding verwijderd');
+      projectenPagina();
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Afbeelding op de projecttegel
+// ---------------------------------------------------------------------------
+const TEGEL_POSITIES = {
+  boven: { label: 'Bovenkant', css: 'center 20%' },
+  midden: { label: 'Midden', css: 'center' },
+  onder: { label: 'Onderkant', css: 'center 80%' },
+};
+/** Nieuwe afbeelding (data-URL) op de tegel zetten, of weghalen (null). De vorige afbeelding wordt opgeruimd. */
+async function zetTegelBeeld(pid, data) {
+  const p = await db.haal('projecten', pid);
+  if (!p) return;
+  const oud = p.tegelFotoId;
+  let nieuw = null;
+  if (data) {
+    nieuw = nieuwId();
+    await db.bewaar('fotos', { id: nieuw, projectId: pid, data, soort: 'projecttegel', datum: new Date().toISOString() });
+  }
+  await db.bewaar('projecten', { ...p, tegelFotoId: nieuw, gewijzigd: new Date().toISOString() });
+  if (oud) await db.verwijder('fotos', oud);
+}
+/** Achtergronden van de tegels zetten; ontbreekt een afbeelding op dit apparaat, dan op de achtergrond ophalen. */
+async function toonTegelBeelden(projecten) {
+  for (const p of projecten) {
+    if (!p.tegelFotoId) continue;
+    const el = app.querySelector(`[data-beeldvan="${CSS.escape(p.id)}"]`);
+    if (!el) continue;
+    let data = (await db.haal('fotos', p.tegelFotoId))?.data;
+    if (!data) data = await sync.haalFoto(p.tegelFotoId, p.id);
+    if (data && /^data:image\//.test(data) && el.isConnected) el.style.setProperty('--beeld', `url("${data}")`);
+  }
 }
 
 /** Klein ?-knopje dat een uitlegtekst (element met dit id) open- en dichtklapt. */

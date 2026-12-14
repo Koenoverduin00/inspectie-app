@@ -8,6 +8,16 @@ ook **offline in het veld**, synchroniseert tussen pc en telefoon, en is te inst
 
 - **Projecten** – na het openen kies je eerst een project; elk project heeft een eigen inhoud (objecten, GIS-lagen,
   inspecties, werkzaamheden, taken en foto's). Wisselen kan via de projectnaam in de kop.
+- **Afbeelding op de projecttegel** (v277) – een beheerder (op de pc) zet met **Afbeelding** onder een tegel een foto
+  als achtergrond, bijvoorbeeld van het gebied, een kunstwerk of het logo van de opdrachtgever. Bovenaan blijft de
+  afbeelding vrij in beeld; de tekst staat wit op een donker verloop eronder, zodat hij op elke foto leesbaar blijft.
+  - Met de keuzelijst ernaast kies je welk deel in beeld is (*Bovenkant*, *Midden*, *Onderkant*); met **✕** haal je de
+    afbeelding weg. **Andere afbeelding** vervangt hem; de vorige wordt opgeruimd.
+  - De afbeelding wordt verkleind (max. 1600 px, JPEG) en is een gewone foto van het project (store `fotos`, soort
+    `projecttegel`, veld `tegelFotoId` op het project). Hij gaat dus via de fotosynchronisatie naar de server en
+    andere toestellen halen hem op zodra ze de projectenpagina openen. *Foto's van andere projecten verwijderen* laat
+    tegelafbeeldingen staan.
+  - Test: `tests/e2e/projecttegel.e2e.test.mjs`.
 - **Toegang per project** – *beheerders* (tabel `teamleden` in Supabase) maken projecten aan en zien alles.
   *Projectleden* (e-mailadressen in de ledenlijst van een project) zien alleen hun eigen projecten. Dit wordt in de
   database afgedwongen met Row Level Security, ook voor foto's.

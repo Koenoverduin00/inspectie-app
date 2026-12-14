@@ -339,6 +339,26 @@ body.modus-mobiel .onderbalk {
 .projectknop:focus-visible { outline: 3px solid color-mix(in srgb, var(--primair) 40%, transparent); border-radius: 6px; }
 .projectnaam { font-size: 1.1rem; font-weight: 700; color: var(--tekst); }
 .projectknop small { color: var(--tekst-zacht); }
+/* Projecttegel met afbeelding: de afbeelding als achtergrond, met een donker verloop van onder naar boven, zodat de
+   witte tekst op elke foto leesbaar blijft (ook licht of druk). Zolang de afbeelding laadt: alleen de donkere tint. */
+.project.metbeeld {
+  justify-content: flex-end; color: #fff; border-color: transparent;
+  padding-top: 7.5rem; /* bovenaan de afbeelding vrij in beeld; de tekst staat op het donkere deel eronder */
+  background-color: #17323f;
+  background-image: linear-gradient(to bottom, rgba(6, 18, 26, 0) 0, rgba(6, 18, 26, .15) 4rem, rgba(6, 18, 26, .72) 7.5rem, rgba(6, 18, 26, .9) 100%), var(--beeld, none);
+  background-size: cover, cover; background-position: center, var(--beeldpos, center); background-repeat: no-repeat;
+  background-origin: border-box;
+}
+.project.metbeeld .label-status { text-shadow: none; }
+.project.metbeeld .projectknop { justify-content: flex-end; }
+.project.metbeeld .projectnaam { color: #fff; font-size: 1.25rem; text-shadow: 0 1px 3px rgba(0, 0, 0, .65); }
+.project.metbeeld .projectknop small { color: rgba(255, 255, 255, .92); text-shadow: 0 1px 2px rgba(0, 0, 0, .7); }
+.project.metbeeld .knoppen .knop { background: rgba(255, 255, 255, .93); color: #1b2a33; border-color: transparent; }
+.project.metbeeld .knoppen .knop:hover { background: #fff; }
+.project.metbeeld.actief { box-shadow: 0 0 0 3px var(--primair); }
+.project.metbeeld .projectknop:focus-visible { outline-color: rgba(255, 255, 255, .8); }
+.beeldknop { cursor: pointer; }
+select.beeldpos { width: auto; padding-right: 1.6rem; }
 
 /* Kaart & GIS */
 .kaartindeling { display: grid; grid-template-columns: 1fr 300px; gap: 1rem; align-items: start; }
