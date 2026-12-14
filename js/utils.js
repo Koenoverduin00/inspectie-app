@@ -17,11 +17,21 @@ export function vandaag() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// Eén vaste opmaak en onthouden per datum: toLocaleDateString met opties maakt bij elke aanroep een nieuwe opmaak aan
+// (de planning toont duizenden datums; dat kostte honderden milliseconden).
+const DATUM_NL = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+const datumNLCache = new Map();
 export function datumNL(iso) {
   if (!iso) return '–';
-  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return '–';
-  return d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+  const dag = String(iso).slice(0, 10);
+  let uit = datumNLCache.get(dag);
+  if (uit === undefined) {
+    const d = new Date(`${dag}T00:00:00`);
+    uit = Number.isNaN(d.getTime()) ? '–' : DATUM_NL.format(d);
+    if (datumNLCache.size > 5000) datumNLCache.clear();
+    datumNLCache.set(dag, uit);
+  }
+  return uit;
 }
 
 export function euro(bedrag) {

@@ -1120,6 +1120,9 @@ function bindSqlFilterBlok(blok, { waarden, huidig, zet }) {
 }
 
 async function decompositiePagina(_, q) {
+  // Na opslaan tekent de pagina zichzelf opnieuw; ben je intussen naar een andere pagina gegaan, dan niet.
+  const nogHier = () => location.hash.startsWith('#/decompositie');
+  if (!nogHier()) return;
   if (!magBeheren()) {
     app.innerHTML = leegKaart('Alleen beheerders kunnen de decompositie beheren.', '<a class="knop" href="#/">Naar het dashboard</a>');
     return;
@@ -1130,6 +1133,7 @@ async function decompositiePagina(_, q) {
   let idx = D.index(knopen);
   const objecten = (await inProject('objecten')).sort((a, b) => NL_NUM.compare(String(a.code), String(b.code)));
   const scores = D.laatsteBouwdeelScores(await inProject('inspecties'));
+  if (!nogHier()) return;
   const metGeom = objecten.filter((o) => objectGeometrie(o));
   const voorObject = q?.get('object') ? objecten.find((o) => o.id === q.get('object')) : null;
   let gekozen = voorObject?.decomp && idx.perId.has(voorObject.decomp) ? voorObject.decomp : null;
@@ -15879,12 +15883,17 @@ async function takenPagina(_, q = new URLSearchParams()) {
   planBewerken = false; // elke keer dat je de planning opent: eerst weer op slot
   planningsbord(app.querySelector('#planningsbord'), { focusPakket: q.get('pakket') ?? '' });
   const [bron, soort, wie, zoek] = ['#bron', '#soort', '#wie', '#taak-zoek'].map((s) => app.querySelector(s));
+  // Rijen pas tekenen als het blok open is, en dan eerst de eerste 300 (een groot project heeft duizenden taken).
+  const blok = app.querySelector('#takenblok');
+  let allesTonen = false;
   const toon = () => {
     const termen = zoekTermen(zoek.value);
-    const rijen = gesorteerd.filter((t) => (!bron.value || t.bron === bron.value) && (!soort.value || t.soort === soort.value)
+    const alleRijen = gesorteerd.filter((t) => (!bron.value || t.bron === bron.value) && (!soort.value || t.soort === soort.value)
       && (!wie.value || (wie.value === '-' ? !t.toegewezenAan : t.toegewezenAan === wie.value))
       && termen.every((x) => `${t.titel ?? ''} ${t.omschrijving ?? ''} ${t.object?.code ?? ''} ${t.object?.naam ?? ''}`.toLowerCase().includes(x)));
-    app.querySelector('#taken-aantal').textContent = rijen.length === gesorteerd.length ? `(${gesorteerd.length})` : `(${rijen.length} van ${gesorteerd.length})`;
+    app.querySelector('#taken-aantal').textContent = alleRijen.length === gesorteerd.length ? `(${gesorteerd.length})` : `(${alleRijen.length} van ${gesorteerd.length})`;
+    if (!blok.open) return;
+    const rijen = allesTonen ? alleRijen : alleRijen.slice(0, 300);
     app.querySelector('#rijen').innerHTML = rijen.length ? rijen.map((t) => `
       <tr>
         <td>${rangLabel(t.rang)}</td>
@@ -15898,9 +15907,13 @@ async function takenPagina(_, q = new URLSearchParams()) {
           ${t.taakId ? `<a class="knop klein" href="#/taken/${esc(t.taakId)}/bewerken">Bewerken</a>`
     : `<a class="knop klein" href="#/taken/nieuw?object=${esc(t.object.id)}&soort=${t.soort}${t.maatregel ? `&maatregel=${encodeURIComponent(t.maatregel)}` : ''}&titel=${encodeURIComponent(t.titel)}">Plannen</a>`}
         </div></td>
-      </tr>`).join('') : '<tr><td colspan="7" class="leeg">Geen openstaande taken.</td></tr>';
+      </tr>`).join('') + (rijen.length < alleRijen.length ? `<tr><td colspan="7" class="leeg"><button type="button" class="knop klein" id="taken-alle">Alle ${alleRijen.length} taken tonen</button></td></tr>` : '')
+      : '<tr><td colspan="7" class="leeg">Geen openstaande taken.</td></tr>';
+    const alle = app.querySelector('#taken-alle');
+    if (alle) alle.onclick = () => { allesTonen = true; toon(); };
   };
   [bron, soort, wie, zoek].forEach((f) => f.addEventListener('input', toon));
+  blok.addEventListener('toggle', () => { if (blok.open) toon(); });
   toon();
 }
 

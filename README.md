@@ -1057,6 +1057,18 @@ de gegevens van het **actieve project in het geheugen** (`db.inProject`):
   - Test: `tests/e2e/blokken.e2e.test.mjs` (wijziging in een ander tabblad en verwijderen via de synchronisatie zijn na
     herladen zichtbaar). Schrijft een test rechtstreeks in IndexedDB, dan geldt dit niet: houd zulke projecten onder de
     1.000 objecten, of wis de store `blokken`.
+- **Project in het geheugen (v273)**: het project zelf kan groot zijn. Een ingelezen decompositie zit in het
+  projectrecord en kan tientallen MB zijn (bij *Eerste project* ~33 MB). Elke pagina vraagt het actieve project op, en
+  dat telkens uit IndexedDB lezen kostte per paginawissel ~0,5 s plus geheugenopruiming. `db.alle('projecten')` en
+  `db.haal('projecten', id)` komen nu uit een geheugencache met hetzelfde ongeldig maken als hierboven (eigen opslaan,
+  synchronisatie, ander tabblad); elke aanroep krijgt eigen ondiepe kopieën.
+- **Planning**: datums worden opgemaakt met één vaste `Intl.DateTimeFormat` en per datum onthouden (`datumNL`). De
+  takentabel onder de planning tekent pas als je het blok openklapt, en dan eerst 300 taken (knop *Alle … taken tonen*).
+- **Decompositiepagina**: na *Overnemen* of *Bijwerken* tekent de pagina zichzelf alleen opnieuw als je er nog bent
+  (eerder kon een late hertekening een pagina waar je intussen naartoe was gegaan overschrijven).
+- Gemeten met de echte objecten van *Eerste project* (12.664) en een nagebootste decompositie van 30 MB:
+  koude start tot het dashboard van ~2,2–2,5 s naar ~0,85 s; paginawissels van ~1,1 s naar 0,02–0,2 s; planning van
+  ~2,2 s naar ~0,17 s.
 - **Volumetest** (`npm run test:volume`, 20.000 objecten): dashboard ~1,2 s, objectenlijst ~0,2 s, kaart ~0,5 s,
   werkpakket met 5.000 objecten ~1,5 s.
 

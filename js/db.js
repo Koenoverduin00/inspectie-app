@@ -76,7 +76,6 @@ function zetInWachtrij(t, store, id, actie, projectId = null) {
 
 const projectVan = (store, item) => (store === 'projecten' ? item?.id : item?.projectId) ?? null;
 
-export const alle = (store) => tx(store, 'readonly', (t) => t.objectStore(store).getAll());
 
 // ---------------------------------------------------------------------------
 // Geheugencache voor inProject: een project kan tienduizenden objecten hebben (tientallen MB). Die bij elke
@@ -90,10 +89,32 @@ const kanaal = typeof BroadcastChannel === 'function' ? new BroadcastChannel('in
 function vergeet(store, { lokaal = false } = {}) {
   versies.set(store, (versies.get(store) ?? 0) + 1);
   for (const k of [...cache.keys()]) if (k.startsWith(`${store}\u0000`)) cache.delete(k);
+  heelCache.delete(store);
   if (!lokaal) { try { kanaal?.postMessage({ store }); } catch { /* kanaal dicht */ } }
 }
 if (kanaal) kanaal.onmessage = (e) => { if (e.data?.store) vergeet(e.data.store, { lokaal: true }); };
 try { kanaal?.unref?.(); } catch { /* alleen in Node */ }
+// Projecten: weinig records, maar één project kan een decompositie van tientallen MB bevatten. Elke pagina vraagt het
+// actieve project op; dat telkens uit IndexedDB lezen kostte per paginawissel ~0,5 s. Daarom de hele store in het
+// geheugen (zelfde ongeldig maken als hierboven); elke aanroep krijgt eigen ondiepe kopieën.
+const HEEL = new Set(['projecten']);
+const heelCache = new Map(); // store → { versie, belofte }
+function heleStore(store) {
+  const versie = versies.get(store) ?? 0;
+  let item = heelCache.get(store);
+  if (!item || item.versie !== versie) {
+    item = { versie, belofte: tx(store, 'readonly', (t) => t.objectStore(store).getAll()) };
+    heelCache.set(store, item);
+    item.belofte.then(() => {
+      if ((versies.get(store) ?? 0) !== versie && heelCache.get(store) === item) heelCache.delete(store);
+    }, () => { if (heelCache.get(store) === item) heelCache.delete(store); });
+  }
+  return item.belofte;
+}
+export const alle = (store) => (HEEL.has(store)
+  ? heleStore(store).then((l) => l.map((r) => ({ ...r })))
+  : tx(store, 'readonly', (t) => t.objectStore(store).getAll()));
+
 /** Cache helemaal leeg (bijv. na inloggen als iemand anders of bij geheugengebrek). */
 export function vergeetAlles() { for (const s of STORES) vergeet(s); }
 
@@ -243,7 +264,9 @@ export async function heeftZonderProject(store) {
     t.onerror = () => reject(t.error);
   });
 }
-export const haal = (store, id) => tx(store, 'readonly', (t) => t.objectStore(store).get(id));
+export const haal = (store, id) => (HEEL.has(store)
+  ? heleStore(store).then((l) => { const r = l.find((x) => x.id === id); return r ? { ...r } : undefined; })
+  : tx(store, 'readonly', (t) => t.objectStore(store).get(id)));
 
 export async function bewaar(store, item) {
   await bewaarVeel(store, [item]);
