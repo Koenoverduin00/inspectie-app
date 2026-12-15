@@ -100,7 +100,7 @@ test('Nieuw project in stappen, met team en rollen', { timeout: 150_000 }, async
   assert.ok(!(await P.textContent('.stappenlijst')).includes("Foto's en instellingen"), 'fotostap weg');
   await P.click('.stappenlijst a[href*="stap=gis"]');
   await P.waitForSelector('.stapdetail');
-  assert.match(await P.textContent('.stapdetail'), /directe koppeling is met het contract of de werkomschrijving/);
+  assert.match(await P.textContent('.stapdetail'), /kolom op die naar het bestek verwijst/);
   await P.click('.stappenlijst a[href*="stap=pakketten"]');
   await P.waitForFunction(() => /Wat is een ronde/.test(document.querySelector('.stapdetail')?.textContent ?? ''));
   const pr = await wachtTot(async () => (await lokaal(P, 'projecten')).find((x) => x.naam === 'Onderhoud Park Noord 2027'), { wat: 'project opgeslagen' });
