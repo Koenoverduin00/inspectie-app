@@ -80,7 +80,16 @@ test('Werkformulieren per werksoort; soort inspectie vast; weer automatisch opge
     await P.fill('#v-label', label);
     if (voor !== null) await P.selectOption('#v-voor', voor);
     await P.click('#veldform button[type=submit]');
-    await wachtTot(async () => (await lokaal(P, 'projecten')).find((p) => p.id === project.id)?.velden?.some((d) => d.label === label), { wat: `vraag ${label}` });
+    try {
+      await wachtTot(async () => (await lokaal(P, 'projecten')).find((p) => p.id === project.id)?.velden?.some((d) => d.label === label), { wat: `vraag ${label}` });
+    } catch (fout) {
+      // Diagnose bij een (zeldzame) fout: wat stond er op het scherm en wat is er opgeslagen?
+      const scherm = await P.evaluate(() => ({ hash: location.hash, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent),
+        editor: document.querySelector('#veldform') ? { label: document.querySelector('#v-label')?.value, voor: document.querySelector('#v-voor')?.value } : 'geen editor open' }));
+      const velden = (await lokaal(P, 'projecten')).find((p) => p.id === project.id)?.velden?.map((d) => `${d.label} (${d.voor ?? ''})`);
+      console.log(`Diagnose "${label}": ${JSON.stringify(scherm)} · opgeslagen: ${JSON.stringify(velden)}`);
+      throw fout;
+    }
   };
   await P.goto(`${server.url}/#/standaardvragen`);
   await P.waitForSelector('h1:has-text("Standaardvragen")');
