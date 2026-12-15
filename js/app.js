@@ -23363,6 +23363,20 @@ sync.opStatus((st) => {
   vorigeFase = st.fase;
 });
 ['online', 'offline'].forEach((ev) => window.addEventListener(ev, () => laatsteSyncStatus && statusregel(laatsteSyncStatus)));
+// Na nieuwe gegevens van de server het scherm verversen, maar niet midden in iemands werk: niet tijdens het invullen
+// van een formulier, niet met een open venster, en pas als er ~3 s niet is geklikt of getypt. Het opnieuw opbouwen
+// duurt even (gegevens laden); begon iemand in die tijd iets (bijv. een vraag toevoegen), dan ging dat anders verloren.
+let laatsteActie = 0;
+['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { laatsteActie = Date.now(); }, true));
+let verversGepland = null;
+function verversNaSync() {
+  clearTimeout(verversGepland);
+  verversGepland = null;
+  if (/\/(nieuw|bewerken)/.test(location.hash) || formulierGewijzigd) return;
+  const rust = Date.now() - laatsteActie;
+  if (rust < 3000 || document.querySelector('dialog[open]')) { verversGepland = setTimeout(verversNaSync, Math.max(500, 3000 - rust)); return; }
+  router();
+}
 sync.start({
   syncProjecten,
   fotoProject: () => projectId() || null,
@@ -23376,7 +23390,7 @@ sync.start({
       const eerste = lijst.find((x) => !isGearchiveerd(x)) ?? lijst[0];
       if (eerste) kiesProject(eerste.id);
     }
-    if (!/\/(nieuw|bewerken)/.test(location.hash) && !formulierGewijzigd) router();
+    verversNaSync();
   },
   // Eerste keer inloggen: de projecten komen als eerste binnen. Toon ze meteen, niet pas als alles is opgehaald.
   naProjecten: async () => {
