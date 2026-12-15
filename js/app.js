@@ -3380,8 +3380,9 @@ function intekeningLaag(L, map, lijst) {
       pointToLayer: (f, ll) => L.circleMarker(ll, { renderer, radius: 10, color: '#fff', weight: 3, fillColor: INTEKEN_KLEUR, fillOpacity: 1, interactive: false }) }).addTo(groep);
     const b = vorm.getBounds();
     if (!b.isValid()) continue;
-    L.tooltip({ permanent: true, direction: punt ? 'top' : 'center', className: 'intekenlabel', offset: punt ? [0, -12] : [0, 0], interactive: false })
-      .setLatLng(b.getCenter())
+    // Label boven het vak (of de lijn/het punt), zodat de schade zelf zichtbaar blijft.
+    L.tooltip({ permanent: true, direction: 'top', className: 'intekenlabel', offset: punt ? [0, -12] : [0, -8], interactive: false })
+      .setLatLng(punt ? b.getCenter() : L.latLng(b.getNorth(), b.getCenter().lng))
       .setContent(`${I.let} ${esc(x.omschrijving || 'Schadelocatie')}`).addTo(groep);
   }
   // Arceringspatroon in de svg van deze laag (Leaflet maakt die bij de eerste vorm).
