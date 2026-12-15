@@ -642,12 +642,21 @@ Andere browsers tonen de standaard uitklaplijst, maar wel met het nieuwe dichte 
 
 ## Storingen- en gebrekenregister: nummer en werkpakket
 
-- **Eigen nummer:** elke storing en elk gebrek krijgt automatisch een nummer, bijv. **`OPZ-G26-0042`**:
-  - `OPZ`: afkorting van het project. Die is instelbaar via *Afkorting wijzigen* op de registerpagina; anders wordt de
-    projectcode gebruikt, of de beginletters van de projectnaam.
+- **Eigen nummer:** elke storing en elk gebrek krijgt automatisch een nummer. Standaard bijv. **`OPZ-G26-0042`**:
+  - `OPZ`: afkorting van het project (anders de projectcode, of de beginletters van de projectnaam).
   - `G`: soort (S storing, G gebrek, D schade, M melding, C calamiteit, A anders).
   - `26`: jaar van melden.
   - `0042`: volgnummer, per project per jaar doorlopend over alle soorten.
+- **Nummering zelf instellen** (beheerder, *Nummering instellen* op de registerpagina): de opbouw is vrij te kiezen, zo
+  sluit het register aan op de nummers die het bedrijf al gebruikt.
+  - **Opbouw:** vaste tekst plus onderdelen: `{AFK}` afkorting, `{S}` soortletter, `{JJ}` of `{JJJJ}` jaar en het
+    volgnummer `{NNN}` (verplicht, precies één keer; het aantal N's is het aantal cijfers). In plaats van `{NNN}` mag
+    je ook `xxx` typen. Voorbeeld: **`TEB-FF-xxx`** geeft `TEB-FF-001`, `TEB-FF-002`, …
+  - **Volgnummer:** loopt door vanaf het hoogste nummer met dezelfde opbouw. Staat het jaar in de opbouw, dan begint
+    het elk jaar opnieuw; anders loopt het altijd door. Met `{S}` erin kan het ook **per soort apart**.
+  - **Beginnen bij:** het laagste volgnummer, bijv. 154 om verder te tellen na een eerder register.
+  - Het venster toont meteen de volgende nummers. **Bestaande nummers blijven zoals ze zijn**; alleen nieuwe zaken
+    krijgen de nieuwe opbouw. *Standaard* zet de opbouw terug.
 - **Wanneer:** het nummer wordt gegeven bij klaarzetten (kantoor), melden (buiten), direct oplossen zonder melding, en
   bij gebreken die via het koppelschema in het register komen.
 - **Oude zaken en dubbele nummers:** oude zaken krijgen bij het openen van het register alsnog een nummer, op volgorde

@@ -175,11 +175,15 @@ export function telling(lijst) {
 }
 
 // ---------------------------------------------------------------------------
-// Registernummer: elke storing en elk gebrek krijgt automatisch een eigen nummer, bijv. OPZ-S26-0042.
-//   OPZ   = afkorting van het project (instelbaar; anders de projectcode of de beginletters van de naam)
-//   S/G   = soort: S storing, G gebrek, D schade, M melding, C calamiteit, A anders
-//   26    = jaar waarin het is gemeld
-//   0042  = volgnummer, per project per jaar doorlopend over alle soorten
+// Registernummer: elke storing en elk gebrek krijgt automatisch een eigen nummer. De opbouw is per project in te
+// stellen met een sjabloon; standaard {AFK}-{S}{JJ}-{NNNN}, bijv. OPZ-S26-0042:
+//   {AFK}  = afkorting van het project (instelbaar; anders de projectcode of de beginletters van de naam)
+//   {S}    = soort: S storing, G gebrek, D schade, M melding, C calamiteit, A anders
+//   {JJ}   = jaar waarin het is gemeld (2 cijfers), {JJJJ} = 4 cijfers
+//   {NNNN} = volgnummer; het aantal N's is het aantal cijfers (aangevuld met nullen), precies één keer verplicht
+// Alle andere tekens zijn vaste tekst, bijv. TEB-FF-{NNN} → TEB-FF-001. Het volgnummer loopt door per jaar als het
+// jaar in het sjabloon staat (anders altijd door), en desgewenst per soort apart. "Beginnen bij" is het laagste nummer
+// (bijv. om verder te tellen na een eerder register).
 // Het eigen nummer staat los van de referentie van de opdrachtgever (die kan er altijd naast).
 // ---------------------------------------------------------------------------
 const LETTER = { storing: 'S', gebrek: 'G', schade: 'D', melding: 'M', calamiteit: 'C', anders: 'A' };
@@ -195,30 +199,134 @@ export function projectAfkorting(project) {
   return letters.length >= 2 ? letters : (schoon(project?.naam).slice(0, 3) || 'REG');
 }
 
-const PATROON = /^([A-Z0-9]+)-([A-Z])(\d{2})-(\d{4,})$/;
-/** Ontleed een nummer, of null. */
+export const STANDAARD_FORMAAT = '{AFK}-{S}{JJ}-{NNNN}';
+const DEEL = /\{(AFK|S|JJJJ|JJ|N+)\}/g;
+const MAX_BEGIN = 999_999_999;
+
+/** Fout in een sjabloon, of '' als het goed is. */
+export function formaatFout(formaat) {
+  const f = String(formaat ?? '');
+  if (!f.trim()) return 'Vul een opbouw in.';
+  if (f.length > 40) return 'De opbouw is te lang (maximaal 40 tekens).';
+  const tellers = f.match(/\{N+\}/g) ?? [];
+  if (tellers.length !== 1) return 'Zet het volgnummer er precies één keer in, bijv. {NNN}.';
+  if (tellers[0].length - 2 > 9) return 'Het volgnummer kan maximaal 9 cijfers hebben.';
+  const rest = f.replace(DEEL, '');
+  if (/[{}]/.test(rest)) return `Onbekend onderdeel: ${(/\{[^}]*\}?/.exec(rest) ?? ['{'])[0]}. Gebruik {AFK}, {S}, {JJ}, {JJJJ} of {NNN}.`;
+  if (/[^A-Za-z0-9 ._\-/#]/.test(rest)) return 'Gebruik als vaste tekst alleen letters, cijfers, spatie en . _ - / #';
+  return '';
+}
+
+/**
+ * Sjabloon zoals mensen het intikken netjes maken: xxx (of XXX) voor het volgnummer wordt {NNN} als er nog geen
+ * volgnummer in staat; {afk}, {jj} enz. mogen ook in kleine letters.
+ */
+export function normaliseerFormaat(formaat) {
+  let f = String(formaat ?? '').trim().replace(/\{(afk|s|jjjj|jj|n+)\}/gi, (m) => m.toUpperCase());
+  if (!/\{N+\}/.test(f)) {
+    const m = [...f.matchAll(/(^|[^A-Za-z])([xX]{2,9})(?![A-Za-z])/g)].pop();
+    if (m) {
+      const plek = m.index + m[1].length;
+      f = `${f.slice(0, plek)}{${'N'.repeat(m[2].length)}}${f.slice(plek + m[2].length)}`;
+    }
+  }
+  return f;
+}
+
+/** Instelling van de nummering van een project (altijd geldig; een fout sjabloon valt terug op de standaard). */
+export function nummerInstelling(project) {
+  const n = project?.registerNummering ?? {};
+  const formaat = !formaatFout(n.formaat) ? String(n.formaat) : STANDAARD_FORMAAT;
+  const begin = Math.min(MAX_BEGIN, Math.max(1, Math.floor(Number(n.begin) || 1)));
+  return { formaat, begin, perSoort: Boolean(n.perSoort), afkorting: projectAfkorting(project) };
+}
+
+const escRe = (x) => String(x).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+const jaarVan = (datum) => String(datum || '').slice(0, 4).match(/^\d{4}$/)?.[0] ?? String(new Date().getFullYear());
+
+/** Herkenpatroon voor nummers volgens dit sjabloon; geeft per nummer { jaar, letter, nr } of null. */
+function herkenner(formaat, afkorting) {
+  const delen = [];
+  let re = '^';
+  let i = 0;
+  for (const m of String(formaat).matchAll(DEEL)) {
+    re += escRe(formaat.slice(i, m.index));
+    const d = m[1];
+    if (d === 'AFK') re += escRe(afkorting);
+    else if (d === 'S') { re += '([A-Z])'; delen.push('letter'); }
+    else if (d === 'JJ') { re += '(\\d{2})'; delen.push('jj'); }
+    else if (d === 'JJJJ') { re += '(\\d{4})'; delen.push('jjjj'); }
+    else { re += '(\\d+)'; delen.push('nr'); }
+    i = m.index + m[0].length;
+  }
+  re += `${escRe(formaat.slice(i))}$`;
+  const r = new RegExp(re);
+  return (nummer) => {
+    const m = r.exec(String(nummer ?? ''));
+    if (!m) return null;
+    const uit = {};
+    delen.forEach((d, n) => { uit[d] = m[n + 1]; });
+    return { jaar: uit.jjjj ?? uit.jj ?? '', letter: uit.letter ?? '', nr: Number(uit.nr) };
+  };
+}
+
+/** Nummer volgens het sjabloon invullen. */
+export function vulIn(formaat, { afkorting, type, datum, nr }) {
+  const jaar = jaarVan(datum);
+  return String(formaat).replace(DEEL, (_, d) => (d === 'AFK' ? afkorting : d === 'S' ? soortLetter(type) : d === 'JJ' ? jaar.slice(2)
+    : d === 'JJJJ' ? jaar : String(nr).padStart(d.length, '0')));
+}
+
+/** Ontleed een nummer in de standaardopbouw (AFK-S26-0001), of null. */
 export function ontleed(nummer) {
-  const m = PATROON.exec(String(nummer ?? ''));
+  const m = /^([A-Z0-9]+)-([A-Z])(\d{2})-(\d{4,})$/.exec(String(nummer ?? ''));
   return m ? { afk: m[1], letter: m[2], jj: m[3], nr: Number(m[4]) } : null;
 }
 
-/** Het volgende vrije nummer voor dit project en jaar. */
-export function nieuwNummer({ afkorting, type, datum, bestaande = [] }) {
-  const jj = String(datum || '').slice(2, 4) || String(new Date().getFullYear()).slice(2);
+/**
+ * Het volgende vrije nummer. Telt verder vanaf het hoogste bestaande nummer met dezelfde opbouw (en hetzelfde jaar als
+ * het jaar in de opbouw staat, en dezelfde soort bij "per soort"), maar nooit lager dan "beginnen bij".
+ * Zonder `formaat` de standaardopbouw (zoals vroeger).
+ */
+export function nieuwNummer({ afkorting, type, datum, bestaande = [], formaat = STANDAARD_FORMAAT, begin = 1, perSoort = false }) {
+  const f = formaatFout(formaat) ? STANDAARD_FORMAAT : formaat;
+  const jaar = jaarVan(datum);
+  const metJaar = /\{JJ(JJ)?\}/.test(f);
+  const metSoort = perSoort && f.includes('{S}');
+  const letter = soortLetter(type);
+  const herken = herkenner(f, afkorting);
   let max = 0;
   for (const n of bestaande) {
-    const o = ontleed(n);
-    if (o && o.afk === afkorting && o.jj === jj && o.nr > max) max = o.nr;
+    const o = herken(n);
+    if (!o) continue;
+    if (metJaar && o.jaar !== jaar.slice(-o.jaar.length)) continue;
+    if (metSoort && o.letter !== letter) continue;
+    if (o.nr > max) max = o.nr;
   }
-  return `${afkorting}-${soortLetter(type)}${jj}-${String(max + 1).padStart(4, '0')}`;
+  const volgende = Math.max(max + 1, Math.max(1, Math.floor(Number(begin) || 1)));
+  let nummer = vulIn(f, { afkorting, type, datum: jaar, nr: volgende });
+  // Vangnet: bestaat het toch al (bijv. per soort aan maar een vast nummer), dan verder tellen.
+  const set = new Set(bestaande);
+  for (let n = volgende + 1; set.has(nummer) && n < volgende + 100_000; n += 1) nummer = vulIn(f, { afkorting, type, datum: jaar, nr: n });
+  return nummer;
+}
+
+/** Voorbeeldnummers voor het instelvenster: eerste storing en gebrek van dit jaar. */
+export function voorbeeldNummers(instelling, datum) {
+  const { formaat, begin, perSoort, afkorting } = instelling;
+  const s = nieuwNummer({ afkorting, type: 'Storing', datum, formaat, begin, perSoort });
+  const g = nieuwNummer({ afkorting, type: 'Gebrek', datum, formaat, begin, perSoort, bestaande: [s] });
+  return [s, g];
 }
 
 /**
  * Zaken zonder nummer (van vóór deze functie) of met een dubbel nummer (twee toestellen tegelijk offline): nieuwe
  * nummers, op volgorde van melden. De eerst gemelde houdt bij een dubbel zijn nummer.
+ * `instelling` is een afkorting (oud) of { afkorting, formaat, begin, perSoort }.
  * @returns {{ id: string, nummer: string }[]}
  */
-export function nummersBijwerken(zaken, afkorting) {
+export function nummersBijwerken(zaken, instelling) {
+  const inst = typeof instelling === 'string' ? { afkorting: instelling } : (instelling ?? {});
   const op = (z) => String(z.gemeldOp || z.acties?.[0]?.datum || '');
   const gesorteerd = [...zaken].sort((a, b) => op(a).localeCompare(op(b)) || String(a.id).localeCompare(String(b.id)));
   const gezien = new Set();
@@ -226,7 +334,7 @@ export function nummersBijwerken(zaken, afkorting) {
   const uit = [];
   for (const z of gesorteerd) {
     if (z.nummer && !gezien.has(z.nummer)) { gezien.add(z.nummer); continue; }
-    const nummer = nieuwNummer({ afkorting, type: z.type, datum: op(z) || undefined, bestaande: [...bestaande, ...uit.map((x) => x.nummer)] });
+    const nummer = nieuwNummer({ ...inst, type: z.type, datum: op(z) || undefined, bestaande: [...bestaande, ...uit.map((x) => x.nummer)] });
     uit.push({ id: z.id, nummer });
     gezien.add(nummer);
   }

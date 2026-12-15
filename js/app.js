@@ -18441,8 +18441,101 @@ async function registerNummers() {
   return [...m.map((x) => x.nummer), ...w.map((x) => x.storing?.nummer)].filter(Boolean);
 }
 async function nieuwRegisterNummer(type, datum = vandaag()) {
-  return SR.nieuwNummer({ afkorting: SR.projectAfkorting(await actiefProject()), type, datum: String(datum || vandaag()).slice(0, 10), bestaande: await registerNummers() });
+  return SR.nieuwNummer({ ...SR.nummerInstelling(await actiefProject()), type, datum: String(datum || vandaag()).slice(0, 10), bestaande: await registerNummers() });
 }
+/** Korte uitleg van de nummering op de registerpagina, met een voorbeeld. */
+function regNummerUitleg(project) {
+  const inst = SR.nummerInstelling(project);
+  const [voorbeeld] = SR.voorbeeldNummers(inst, vandaag());
+  const delen = [
+    inst.formaat.includes('{AFK}') && `${esc(inst.afkorting)} = project`,
+    inst.formaat.includes('{S}') && 'soort (S storing, G gebrek, D schade, M melding, C calamiteit, A anders)',
+    /\{JJ(JJ)?\}/.test(inst.formaat) && 'jaar',
+    `volgnummer${/\{JJ(JJ)?\}/.test(inst.formaat) ? ' per jaar' : ''}${inst.perSoort && inst.formaat.includes('{S}') ? ' per soort' : ''}`,
+  ].filter(Boolean);
+  return `<strong>${esc(voorbeeld)}</strong> (${delen.join(' · ')}).`;
+}
+
+/**
+ * Venster "Nummering instellen" (beheerder): afkorting, opbouw met vaste tekst en onderdelen, beginnummer en tellen
+ * per soort. Bestaande nummers blijven zoals ze zijn. Geeft true als er iets is opgeslagen.
+ */
+async function registerNummeringDialoog(project, bestaande) {
+  const inst = SR.nummerInstelling(project);
+  const d = document.createElement('dialog');
+  d.className = 'dialoog regnummerdialoog';
+  const knop = (code, uitleg) => `<button type="button" class="knop klein" data-deel="${code}" title="${esc(uitleg)}">${code}</button>`;
+  d.innerHTML = `<form novalidate>
+    <h2>${I.lijst} Nummering van storingen en gebreken</h2>
+    <p><small>Bepaal hoe nieuwe nummers eruitzien. Bestaande nummers blijven zoals ze zijn.</small></p>
+    <div class="veld"><label for="rn-formaat" class="vereist">Opbouw</label>
+      <input id="rn-formaat" value="${esc(inst.formaat)}" maxlength="40" autocomplete="off" spellcheck="false" placeholder="bijv. TEB-FF-xxx">
+      <div class="knoppen rn-delen">${knop('{AFK}', 'Afkorting van het project')}${knop('{S}', 'Soort: S storing, G gebrek, D schade, M melding, C calamiteit, A anders')}${knop('{JJ}', 'Jaar, 2 cijfers')}${knop('{JJJJ}', 'Jaar, 4 cijfers')}${knop('{NNN}', 'Volgnummer; elke N is een cijfer')}</div>
+      <small>Vaste tekst typ je gewoon, bijv. <code>TEB-FF-</code>. Het volgnummer is <code>{NNN}</code> (of <code>xxx</code>): het aantal N's of x'en is het aantal cijfers.
+        Staat het jaar erin, dan begint het volgnummer elk jaar opnieuw.</small></div>
+    <div class="velden">
+      <div class="veld"><label for="rn-afk">Afkorting project <small>({AFK})</small></label><input id="rn-afk" value="${esc(inst.afkorting)}" maxlength="8" autocomplete="off"></div>
+      <div class="veld"><label for="rn-begin">Beginnen bij</label><input id="rn-begin" type="number" min="1" max="999999999" step="1" value="${inst.begin}">
+        <small>Laagste volgnummer, bijv. om verder te tellen na een eerder register.</small></div>
+    </div>
+    <label class="vink"><input type="checkbox" id="rn-persoort" ${inst.perSoort ? 'checked' : ''}><span>Volgnummer per soort apart tellen (alleen met {S} in de opbouw)</span></label>
+    <div class="rn-voorbeeld" aria-live="polite"></div>
+    <div class="formvoet"><button type="button" class="knop" data-weg>Annuleren</button>
+      <button type="button" class="knop" data-standaard>Standaard</button>
+      <button class="knop primair" type="submit">${I.vink} Opslaan</button></div></form>`;
+  document.body.append(d);
+  const $ = (sel) => d.querySelector(sel);
+  const lees = () => {
+    const formaat = SR.normaliseerFormaat($('#rn-formaat').value);
+    const afkorting = String($('#rn-afk').value).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    const begin = Math.floor(Number($('#rn-begin').value) || 0);
+    return { formaat, afkorting, begin, perSoort: $('#rn-persoort').checked && formaat.includes('{S}') };
+  };
+  const fout = (w) => (SR.formaatFout(w.formaat) || (w.formaat.includes('{AFK}') && w.afkorting.length < 2 ? 'Gebruik voor de afkorting minstens 2 letters of cijfers.' : '')
+    || (w.begin < 1 || w.begin > 999999999 ? 'Beginnen bij moet een heel getal vanaf 1 zijn.' : ''));
+  const toon = () => {
+    const w = lees();
+    $('#rn-persoort').disabled = !w.formaat.includes('{S}');
+    const f = fout(w);
+    const el = $('.rn-voorbeeld');
+    if (f) { el.innerHTML = `<p class="rn-fout">${I.let} ${esc(f)}</p>`; return; }
+    const datum = vandaag();
+    const s1 = SR.nieuwNummer({ ...w, type: 'Storing', datum, bestaande });
+    const g1 = SR.nieuwNummer({ ...w, type: 'Gebrek', datum, bestaande: [...bestaande, s1] });
+    el.innerHTML = `<p>Volgende nummers: <strong>${esc(s1)}</strong> (storing), daarna <strong>${esc(g1)}</strong> (gebrek).</p>`;
+  };
+  d.addEventListener('input', toon);
+  d.addEventListener('change', toon);
+  d.querySelector('.rn-delen').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-deel]');
+    if (!b) return;
+    const inp = $('#rn-formaat');
+    const a = inp.selectionStart ?? inp.value.length;
+    const z = inp.selectionEnd ?? a;
+    inp.value = `${inp.value.slice(0, a)}${b.dataset.deel}${inp.value.slice(z)}`.slice(0, 40);
+    inp.focus();
+    inp.setSelectionRange(a + b.dataset.deel.length, a + b.dataset.deel.length);
+    toon();
+  });
+  $('[data-standaard]').addEventListener('click', () => { $('#rn-formaat').value = SR.STANDAARD_FORMAAT; $('#rn-begin').value = 1; $('#rn-persoort').checked = false; toon(); });
+  toon();
+  d.showModal();
+  return new Promise((klaar) => {
+    const sluit = (ok) => { d.close(); d.remove(); klaar(ok); };
+    d.addEventListener('cancel', (e) => { e.preventDefault(); sluit(false); });
+    $('[data-weg]').addEventListener('click', () => sluit(false));
+    d.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const w = lees();
+      const f = fout(w);
+      if (f) { melding(f, 'fout'); return; }
+      await bewaarActiefProject(() => ({ registerAfkorting: w.afkorting || project.registerAfkorting || '', registerNummering: { formaat: w.formaat, begin: w.begin, perSoort: w.perSoort } }));
+      melding(`Nieuwe nummers: ${SR.nieuwNummer({ ...w, type: 'Storing', datum: vandaag(), bestaande })}`);
+      sluit(true);
+    });
+  });
+}
+
 /** Werkpakket als tekst: code en naam. */
 const pakketTekstVan = (pakketten, id) => { const p = id ? pakketten.find((x) => x.id === id) : null; return p ? metCode(p) : ''; };
 
@@ -18517,7 +18610,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
   const urgenties = SR.urgentiesVan(project);
   let alle = SR.zaken({ meldingen, werk, urgenties });
   // Elke storing en elk gebrek een eigen nummer: oude zaken alsnog nummeren, dubbele (offline) rechtzetten.
-  const bij = SR.nummersBijwerken(alle, SR.projectAfkorting(project));
+  const bij = SR.nummersBijwerken(alle, SR.nummerInstelling(project));
   if (bij.length) {
     const nu = new Date().toISOString();
     for (const { id, nummer } of bij) {
@@ -18586,8 +18679,8 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
   app.innerHTML = `
     <div class="paginakop"><div><p><a href="#/werkpakketten">← Werkpakketten</a></p><h1>${I.let} Storingen- en gebrekenregister</h1>
       <p>Alle storingen en gebreken op één plek: <strong>klaargezet</strong> door kantoor en <strong>buiten gemeld of opgelost</strong>. Een melding blijft open tot een registratie hem oplost.</p>
-      <p class="regnummering"><small>${I.lijst} Nummering: <strong>${esc(SR.projectAfkorting(project))}-S${vandaag().slice(2, 4)}-0001</strong> = project · soort (S storing, G gebrek, D schade, M melding, C calamiteit, A anders) + jaar · volgnummer.
-        ${magBeheren() ? '<button type="button" class="linkknop" id="s-afk">Afkorting wijzigen</button>' : ''}</small></p></div>
+      <p class="regnummering"><small>${I.lijst} Nummering: ${regNummerUitleg(project)}
+        ${magBeheren() ? '<button type="button" class="linkknop" id="s-afk">Nummering instellen</button>' : ''}</small></p></div>
       <div class="knoppen"><a class="knop primair" href="#/storingen/nieuw">${I.lijst} ＋ Storing of gebrek klaarzetten</a>
         ${mag('storing') ? `<a class="knop" href="#/storing">${I.let} Zelf oplossen</a>` : ''}
         <button type="button" class="knop" id="s-export">${I.excel} Exporteren naar Excel</button></div></div>
@@ -18791,13 +18884,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
   f.forEach((x) => x.addEventListener('input', () => { instelling.schrijf('regStatus', f[1].value); toon(); toonKaart(); }));
   toonKaart();
   app.querySelector('#s-afk')?.addEventListener('click', async () => {
-    const nieuw = await vraagTekst(`Afkorting van het project in de nummers (2 tot 8 letters of cijfers).\n\nNu: ${SR.projectAfkorting(project)}. Bestaande nummers blijven zoals ze zijn; nieuwe nummers krijgen de nieuwe afkorting.`, SR.projectAfkorting(project));
-    if (nieuw === null) return;
-    const schoon = String(nieuw).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-    if (schoon.length < 2) return melding('Gebruik minstens 2 letters of cijfers.', 'fout');
-    await bewaarActiefProject(() => ({ registerAfkorting: schoon }));
-    melding(`Nieuwe nummers beginnen met ${schoon}`);
-    router();
+    if (await registerNummeringDialoog(project, alle.map((z) => z.nummer).filter(Boolean))) router();
   });
   app.querySelector('#s-export').addEventListener('click', async () => {
     const jaar = vandaag().slice(0, 4);

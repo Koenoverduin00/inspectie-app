@@ -86,6 +86,49 @@ test('registernummer: opbouw, volgnummer per project en jaar, bijwerken en ontdu
   assert.deepEqual(S.nummersBijwerken(zaken, 'OPZ'), [{ id: 'b', nummer: 'OPZ-G26-0002' }, { id: 'c', nummer: 'OPZ-G26-0003' }]);
 });
 
+test('registernummer: eigen opbouw (sjabloon), beginnummer en per soort', () => {
+  // Zoals bij een bedrijf: TEB-FF-xxx, xxx = volgnummer.
+  assert.equal(S.normaliseerFormaat('TEB-FF-xxx'), 'TEB-FF-{NNN}');
+  assert.equal(S.normaliseerFormaat('{afk}-{s}{jj}-XXXX'), '{AFK}-{S}{JJ}-{NNNN}');
+  assert.equal(S.normaliseerFormaat('BOX-xx-{NN}'), 'BOX-xx-{NN}', 'met volgnummer blijven x-en vaste tekst');
+  const f = 'TEB-FF-{NNN}';
+  assert.equal(S.formaatFout(f), '');
+  assert.match(S.formaatFout('TEB-FF-xxx'), /precies één keer/);
+  assert.match(S.formaatFout('{AFK}-{N}-{NN}'), /precies één keer/);
+  assert.match(S.formaatFout('{FOO}-{NNN}'), /Onbekend onderdeel/);
+  assert.match(S.formaatFout('A*{NNN}'), /alleen letters/);
+  assert.match(S.formaatFout(''), /Vul/);
+  const nieuw = (extra) => S.nieuwNummer({ afkorting: 'TEB', type: 'Gebrek', datum: '2026-12-15', formaat: f, ...extra });
+  assert.equal(nieuw({}), 'TEB-FF-001');
+  // Telt door vanaf het hoogste nummer met deze opbouw (ook met meer cijfers dan het sjabloon); andere opbouw telt niet mee.
+  assert.equal(nieuw({ bestaande: ['TEB-FF-007', 'TEB-FF-0012', 'TEB-S26-0099', 'XTEB-FF-500'] }), 'TEB-FF-013');
+  assert.equal(nieuw({ bestaande: ['TEB-FF-999'] }), 'TEB-FF-1000', 'meer cijfers als het niet past');
+  // Zonder jaar in de opbouw loopt het nummer over de jaren door.
+  assert.equal(nieuw({ datum: '2027-01-02', bestaande: ['TEB-FF-041'] }), 'TEB-FF-042');
+  // Beginnen bij: laagste volgnummer.
+  assert.equal(nieuw({ begin: 154 }), 'TEB-FF-154');
+  assert.equal(nieuw({ begin: 154, bestaande: ['TEB-FF-160'] }), 'TEB-FF-161');
+  // Met jaar en per soort.
+  const g = '{AFK}/{JJJJ}/{S}{NN}';
+  const bestaande = ['TEB/2026/S05', 'TEB/2026/G02', 'TEB/2025/G09'];
+  assert.equal(S.nieuwNummer({ afkorting: 'TEB', type: 'Gebrek', datum: '2026-03-01', formaat: g, bestaande }), 'TEB/2026/G06');
+  assert.equal(S.nieuwNummer({ afkorting: 'TEB', type: 'Gebrek', datum: '2026-03-01', formaat: g, bestaande, perSoort: true }), 'TEB/2026/G03');
+  assert.equal(S.nieuwNummer({ afkorting: 'TEB', type: 'Storing', datum: '2027-03-01', formaat: g, bestaande, perSoort: true }), 'TEB/2027/S01');
+  // Instelling uit het project; een fout sjabloon valt terug op de standaard.
+  assert.deepEqual(S.nummerInstelling({ naam: 'Onderhoud Park Zuid', registerNummering: { formaat: f, begin: '20', perSoort: 1 } }), { formaat: f, begin: 20, perSoort: true, afkorting: 'OPZ' });
+  assert.equal(S.nummerInstelling({ naam: 'Onderhoud Park Zuid', registerNummering: { formaat: 'kapot' } }).formaat, S.STANDAARD_FORMAAT);
+  assert.equal(S.nummerInstelling({ naam: 'Onderhoud Park Zuid' }).begin, 1);
+  assert.deepEqual(S.voorbeeldNummers(S.nummerInstelling({ naam: 'x', registerNummering: { formaat: f } }), '2026-12-15'), ['TEB-FF-001', 'TEB-FF-002']);
+  // Bijwerken en ontdubbelen met de eigen opbouw; oude nummers blijven staan.
+  const zaken = [
+    { id: 'a', type: 'Storing', gemeldOp: '2026-11-01T08:00', nummer: 'OPZ-S26-0001' },
+    { id: 'b', type: 'Gebrek', gemeldOp: '2026-11-02T08:00', nummer: 'TEB-FF-004' },
+    { id: 'c', type: 'Gebrek', gemeldOp: '2026-11-03T08:00', nummer: 'TEB-FF-004' },
+    { id: 'd', type: 'Gebrek', gemeldOp: '2026-11-04T08:00', nummer: '' },
+  ];
+  assert.deepEqual(S.nummersBijwerken(zaken, { afkorting: 'OPZ', formaat: f }), [{ id: 'c', nummer: 'TEB-FF-005' }, { id: 'd', nummer: 'TEB-FF-006' }]);
+});
+
 test('zaken: nummer en werkpakket uit melding of registratie', () => {
   const z = S.zaken({ meldingen: [{ id: 'm', objectId: 'o', nummer: 'X-S26-0001', pakketId: 'P1', melding: 'x' }], werk: [{ id: 'w', objectId: 'o', werkpakketId: 'P2', storing: { type: 'Storing', nummer: 'X-S26-0002' } }] });
   assert.deepEqual(z.map((x) => [x.nummer, x.pakketId]).sort(), [['X-S26-0001', 'P1'], ['X-S26-0002', 'P2']]);
