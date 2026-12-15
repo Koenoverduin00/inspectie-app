@@ -214,6 +214,9 @@ function tabbalk(pad, groep) {
   return `<nav class="tabbalk" aria-label="Onderdelen">${tabs.map(([href, label]) => `<a href="${href}" class="${href === doel ? 'actief' : ''}"${href === doel ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
 }
 
+/** Coördinaat zonder rekenruis (6 decimalen ≈ 10 cm): 5.1316999999999995 → 5.1317. */
+const coordNet = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? (v ?? '') : String(Number(Number(v).toFixed(6))));
+
 /** Menu onder een tabblad dat meer pagina's bundelt (bijv. Formulieren: overzicht, standaardvragen, …). */
 function subnav(pad) {
   const m = submenuVan(pad);
@@ -1996,9 +1999,9 @@ async function werksoortenPagina() {
   const teken = () => {
     app.querySelector('#ws-lijst').innerHTML = rijen.map((r, i) => `<li class="ws-rij">
       <input type="text" value="${esc(r.naam)}" data-ws-naam="${i}" aria-label="Werksoort ${i + 1}" maxlength="80">
-      <small class="zacht">${esc(gebruikTekst(r.oud || r.naam))}</small>
+      <span class="ws-meta"><small class="zacht">${esc(gebruikTekst(r.oud || r.naam))}</small>
       <label class="ws-teken" title="Bij werkpakketten met deze werksoort teken je zelf de exacte locatie in (bijv. de schade); de onderliggende vlakken worden automatisch gekoppeld">
-        <input type="checkbox" data-ws-teken="${i}" ${r.teken ? 'checked' : ''}><span>${I.gebied} Locatie intekenen</span></label>
+        <input type="checkbox" data-ws-teken="${i}" ${r.teken ? 'checked' : ''}><span>Locatie intekenen</span></label></span>
       <span class="knoppen"><button type="button" class="knop klein" data-ws="op" data-i="${i}" aria-label="Omhoog" ${i ? '' : 'disabled'}>↑</button>
         <button type="button" class="knop klein" data-ws="neer" data-i="${i}" aria-label="Omlaag" ${i < rijen.length - 1 ? '' : 'disabled'}>↓</button>
         <button type="button" class="knop klein gevaar" data-ws="weg" data-i="${i}" aria-label="Verwijderen">${I.kruis}</button></span></li>`).join('');
@@ -3417,7 +3420,7 @@ function toonEigenschappen(o, { laag = '', status = null, extra = '', knoppen = 
       <h3>Gegevens</h3>
       <table class="eig-tabel">${rij('Code', o.code)}${rij('Naam', o.naam)}${rij('Type', o.type)}${rij('Laag', laag)}${rij('Materiaal', o.materiaal)}${rij('Bouwjaar', o.bouwjaar)}
         ${rij('Afmetingen', o.lengte || o.breedte ? `${o.lengte || '?'} × ${o.breedte || '?'} m` : '')}${rij('Beheerder', o.beheerder)}${rij('Locatie', o.locatie)}${rij('Status', o.status)}
-        ${rij('Geometrie', o.geometrie ? geometrieInfo(o) : '')}${rij('Coördinaten', o.lat && o.lng ? `${o.lat}, ${o.lng}` : '')}
+        ${rij('Geometrie', o.geometrie ? geometrieInfo(o) : '')}${rij('Coördinaten', o.lat && o.lng ? `${coordNet(o.lat)}, ${coordNet(o.lng)}` : '')}
         ${status ? rij('Laatste oordeel', status.laatste ? `${oordeelLabel(status)} <small class="zacht">${datumNL(status.laatste.datum)}</small>` : 'Nog niet geïnspecteerd', true) : ''}
         ${knopen.length ? rij('Decompositie', knopen.map((id) => `${niveauChip(idx.perId.get(id).niveau)} ${esc(D.padTekst(idx, id))}`).join('<br>'), true) : ''}
         ${rij('Notities', o.notities)}</table>
@@ -4975,7 +4978,7 @@ async function objectenLijst() {
       </div>
     </div>
     <div class="filters">
-      <input type="search" id="zoek" placeholder="Zoek op code, naam, locatie of kenmerk…" aria-label="Zoeken">
+      <input type="search" id="zoek" placeholder="Zoek code, naam, kenmerk…" aria-label="Zoeken">
       <select id="type" aria-label="Type"><option value="">Alle typen</option>${typen.map((t) => optie(t, t)).join('')}</select>
       <select id="conditie" aria-label="Conditie"><option value="">Alle condities</option>
         ${[1, 2, 3, 4, 5, 6].map((s) => optie(s, `${s} · ${CONDITIES[s].label}`)).join('')}${optie('geen', 'Niet geïnspecteerd')}</select>
@@ -6981,7 +6984,7 @@ async function areaalRegister(_, q) {
     <div class="tegels klein avtegels">${tegel('open', 'open', t.open, t.open ? 'let' : '')}${tegel('gemeld', 'gemeld', t.gemeld)}${tegel('voorgelegd', 'voorgelegd', t.voorgelegd)}
       ${tegel('akkoord', 'akkoord, nog verwerken', t.akkoord, t.akkoord ? 'let' : '')}${tegel('verwerkt', 'verwerkt', t.verwerkt, 'goed')}${tegel('afgewezen', 'afgewezen', t.afgewezen)}${tegel('', 'alle', t.totaal)}</div>
     <div class="filters">
-      <input type="search" id="av-zoek" placeholder="Zoek op nummer, code, naam of toelichting…" value="${esc(f.zoek)}" autocomplete="off">
+      <input type="search" id="av-zoek" placeholder="Zoek nummer, object, tekst…" value="${esc(f.zoek)}" autocomplete="off">
       <select id="av-soort">${optie('', 'Alle soorten')}${Object.entries(AV.SOORTEN).map(([k, s]) => optie(k, s.label)).join('')}</select>
       <select id="av-bron">${optie('', 'GIS, decompositie en plek')}${optie('gis', 'Bij een GIS-object')}${optie('decompositie', 'Bij de decompositie')}${optie('plek', 'Alleen een plek')}</select>
     </div>
@@ -7300,7 +7303,7 @@ async function objectDetail(id) {
           <dt>Beheerder</dt><dd>${esc(o.beheerder || '–')}</dd>
           <dt>Locatie</dt><dd>${esc(o.locatie || '–')}</dd>
           ${o.geometrie ? `<dt>GIS</dt><dd>${geometrieInfo(o)}${laag ? ` · laag ${magBeheren() ? `<a href="#/kaart">${esc(laag.naam)}</a>` : esc(laag.naam)}` : ''}</dd>` : ''}
-          <dt>Coördinaten</dt><dd>${heeftLocatie ? `${esc(o.lat)}, ${esc(o.lng)} · <a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(o.lat)}&mlon=${encodeURIComponent(o.lng)}#map=18/${encodeURIComponent(o.lat)}/${encodeURIComponent(o.lng)}" target="_blank" rel="noopener">kaart</a>` : '–'}</dd>
+          <dt>Coördinaten</dt><dd>${heeftLocatie ? `${coordNet(o.lat)}, ${coordNet(o.lng)} · <a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(o.lat)}&mlon=${encodeURIComponent(o.lng)}#map=18/${encodeURIComponent(o.lat)}/${encodeURIComponent(o.lng)}" target="_blank" rel="noopener">kaart</a>` : '–'}</dd>
           <dt>Status</dt><dd>${esc(o.status || '–')}</dd>
           ${dIdx ? `<dt>Decompositie</dt><dd>${dKnopen.length ? dKnopen.map((k) => `${niveauChip(k.niveau)} ${esc(D.padTekst(dIdx, k.id))}`).join('<br>') : 'Niet gekoppeld'}${o.decompXY ? ' <small class="zacht">(punt op x/y uit de decompositie)</small>' : ''}
             ${dKnoop && magBeheren() && !isMobiel() ? ` · <a href="#/decompositie?object=${encodeURIComponent(id)}">bekijken</a>` : ''}</dd>` : ''}
@@ -7399,7 +7402,7 @@ async function objectFormulier(id) {
   const o = bestaand ?? { status: 'In gebruik' };
   const veld = (naam, label, attrs = '', type = 'text', hulp = '') => `
     <div class="veld"><label for="f-${naam}" ${attrs.includes('required') ? 'class="vereist"' : ''}>${label}</label>
-    <input id="f-${naam}" name="${naam}" type="${type}" value="${esc(o[naam])}" ${attrs}>${hulp ? `<small>${hulp}</small>` : ''}</div>`;
+    <input id="f-${naam}" name="${naam}" type="${type}" value="${esc(naam === 'lat' || naam === 'lng' ? coordNet(o[naam]) : o[naam])}" ${attrs}>${hulp ? `<small>${hulp}</small>` : ''}</div>`;
   const keuze = (naam, label, opties) => `
     <div class="veld"><label for="f-${naam}">${label}</label>
     <select id="f-${naam}" name="${naam}"><option value="">– kies –</option>${[...(o[naam] && !opties.includes(o[naam]) ? [o[naam]] : []), ...opties].map((x) => optie(x, x, o[naam])).join('')}</select></div>`;
@@ -7671,7 +7674,7 @@ async function fotoOpslagBlok(el) {
         ${`<p style="margin:0"><strong>${FOTOFORMATEN[formaat].label}</strong> · ${FOTOFORMATEN[formaat].zijde} px · ${FOTOFORMATEN[formaat].indicatie} per foto</p><small>Vast voor alle projecten: snel, weinig opslag en ruim voldoende om gebreken te herkennen. Foto's worden altijd verkleind en zonder locatiegegevens (EXIF) opgeslagen.</small>`}</div>
       <div class="veld breed"><label for="f-fotosvooraf">Foto's van collega's op dit apparaat</label>
         <select id="f-fotosvooraf">
-          ${optie('project', 'Van het project waarin ik werk vooraf downloaden (aanbevolen)', vooraf)}
+          ${optie('project', 'Huidig project vooraf (aanbevolen)', vooraf)}
           ${optie('opvraag', 'Pas downloaden als ik een inspectie of werkzaamheid open (zuinig)', vooraf)}
         </select>
         <small>Vooraf downloaden zorgt dat je foto's ook offline kunt bekijken.</small></div>
@@ -10447,7 +10450,7 @@ async function objectKiezer(doel) {
     ${doel === 'bvc' ? '<button class="knop mgroot" id="nieuweboom" type="button">＋ Nieuwe boom op mijn locatie</button>' : ''}
     ${objecten.length ? `
     <div class="mzoek">
-      <input type="search" id="zoek" placeholder="Zoek op code, naam of locatie" autocomplete="off" aria-label="Zoeken">
+      <input type="search" id="zoek" placeholder="Zoek code of naam" autocomplete="off" aria-label="Zoeken">
       <button class="knop" id="dichtbij" type="button">${I.locatie} Dichtbij</button>
     </div>
     <ul class="mlijst" id="lijst"></ul>` : leegKaart('Er zijn nog geen objecten. Richt de objecten eerst in via de website op de pc.')}`;
@@ -10937,7 +10940,7 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
     <div class="veld${mobiel ? ' breed' : ''}"><label for="f-stype" class="vereist">Wat is het?</label>
       <select id="f-stype" name="stype">${STORING_TYPEN.map((x) => optie(x, x, st.type)).join('')}</select></div>
     <div class="veld${mobiel ? ' breed' : ''}"><label for="f-gemeld">Gemeld / ontdekt om</label><input id="f-gemeld" name="gemeldOp" type="datetime-local" value="${esc(st.gemeldOp ?? '')}"></div>
-    <div class="veld${mobiel ? ' breed' : ''}"><label for="f-referentie">Referentie</label><input id="f-referentie" name="referentie" maxlength="80" autocomplete="off" value="${esc(st.referentie ?? '')}" placeholder="bijv. meldingsnummer of ticket van de opdrachtgever"></div>
+    <div class="veld${mobiel ? ' breed' : ''}"><label for="f-referentie">Referentie</label><input id="f-referentie" name="referentie" maxlength="80" autocomplete="off" value="${esc(st.referentie ?? '')}" placeholder="bijv. ticketnummer"></div>
     <div class="veld breed"><label for="f-melding" class="vereist">Wat was er aan de hand?</label>
       <textarea id="f-melding" name="melding" maxlength="2000" style="min-height:70px" placeholder="bijv. slagboom gaat niet open, lantaarnpaal brandt niet, boom over het fietspad">${esc(st.melding ?? '')}</textarea></div>` : '';
   // Per werkpakket instelbaar; standaard zijn start- en einddatum gelijk.
@@ -18786,7 +18789,7 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
       <span class="tegel"><strong>${tel.bezig}</strong><span>in behandeling</span></span>
       <span class="tegel goed"><strong>${tel.opgelost}</strong><span>definitief hersteld</span></span></div>
     <div class="filters">
-      <input type="search" id="s-zoek" placeholder="Zoek op referentie, object, melding, persoon…" aria-label="Zoeken">
+      <input type="search" id="s-zoek" placeholder="Zoek nummer, object, persoon…" aria-label="Zoeken">
       <select id="s-status" aria-label="Status">${optie('actief', 'Open en in behandeling', filterStatus)}${optie('', 'Alle', filterStatus)}${Object.entries(SR.STATUS).map(([k, x]) => optie(k, x.label, filterStatus) + (k === 'bezig' ? optie('functioneel', 'Functioneel hersteld', filterStatus) : '')).join('')}</select>
       <select id="s-bron" aria-label="Herkomst">${optie('', 'Kantoor en buiten')}${optie('kantoor', 'Klaargezet door kantoor')}${optie('veld', 'Buiten gemeld')}</select>
       <button type="button" class="knop" id="s-wis" hidden>${I.kruis} Filters wissen</button>
@@ -19066,7 +19069,7 @@ function referentieKoppelen(z, object) {
       <h2>${z.referentie ? 'Referentie wijzigen' : 'Referentie koppelen'}</h2>
       <p><small>${object ? `${esc(object.code)} – ${esc(object.naam)} · ` : ''}${esc(z.type || 'Storing')}${z.gemeldOp ? ` · ${datumTijdNL(z.gemeldOp)}` : ''}<br>${esc(String(z.omschrijving || '').slice(0, 160))}</small></p>
       <div class="veld"><label for="rk-ref">Referentie</label>
-        <input id="rk-ref" maxlength="80" autocomplete="off" value="${esc(z.referentie)}" placeholder="bijv. meldingsnummer of ticket van de opdrachtgever"></div>
+        <input id="rk-ref" maxlength="80" autocomplete="off" value="${esc(z.referentie)}" placeholder="bijv. ticketnummer"></div>
       <p><small class="zacht">Geldt voor de hele zaak, ook voor de registraties die er al onder staan.</small></p>
       <div class="formvoet">${z.referentie ? '<button class="knop" value="wis" type="submit">Verwijderen</button>' : ''}<span class="knoppen"><button class="knop" value="nee">Annuleren</button><button class="knop primair" value="ja">${I.vink} Opslaan</button></span></div></form>`;
     document.body.append(d);
@@ -19131,11 +19134,11 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
     <div class="veld breed"><label for="f-melding" class="vereist">Wat is er aan de hand?</label>
       <textarea id="f-melding" name="melding" maxlength="2000" style="min-height:80px" placeholder="bijv. slagboom gaat niet open, lantaarnpaal brandt niet, losse tegel op het voetpad">${esc(m.melding ?? '')}</textarea></div>
     <div class="veld"><label for="f-pakket">Gemeld vanuit werkpakket</label><select id="f-pakket" name="pakketId">${pakketSelect(m.objectId, m.pakketId ?? '')}</select></div>
-    <div class="veld"><label for="f-referentie">Referentie opdrachtgever</label><input id="f-referentie" name="referentie" maxlength="80" autocomplete="off" value="${esc(m.referentie ?? '')}" placeholder="bijv. meldingsnummer of ticket van de opdrachtgever"></div>
+    <div class="veld"><label for="f-referentie">Referentie opdrachtgever</label><input id="f-referentie" name="referentie" maxlength="80" autocomplete="off" value="${esc(m.referentie ?? '')}" placeholder="bijv. ticketnummer"></div>
     <div class="veld breed wkaartveld" id="f-locatieveld" hidden></div>
     <div class="veld breed"><label>Foto's</label><div id="f-fotos"></div></div>
     <div class="veld breed"><label>Urgentie</label>${segment('urgentie', SR.passendeUrgentie(m.urgentie, urgenties), urgentieOpties)}</div>
-    ${mobiel ? '' : `<div class="veld"><label for="f-toegewezen">Wie lost het op?</label><select id="f-toegewezen" name="toegewezenAan">${optie('', 'Iedereen (eerste die het oppakt)', m.toegewezenAan)}${leden.map((e) => optie(e, naamVan(e), m.toegewezenAan)).join('')}</select></div>
+    ${mobiel ? '' : `<div class="veld"><label for="f-toegewezen">Wie lost het op?</label><select id="f-toegewezen" name="toegewezenAan">${optie('', 'Iedereen', m.toegewezenAan)}${leden.map((e) => optie(e, naamVan(e), m.toegewezenAan)).join('')}</select></div>
     <div class="veld breed"><label for="f-opmerking">Instructie voor buiten</label><textarea id="f-opmerking" name="opmerking" maxlength="1000" style="min-height:60px" placeholder="bijv. sleutel bij de beheerder ophalen, melder bellen: 06-…">${esc(m.opmerking ?? '')}</textarea></div>`}`;
   const titel = bestaand ? 'Melding bewerken' : mobiel ? 'Storing of gebrek melden' : 'Storing of gebrek klaarzetten';
   const uitleg = mobiel ? 'Je lost het nu niet op: de melding komt in het register en blijft open tot iemand hem oplost.' : 'De melding verschijnt op de telefoons onder "Storingen en gebreken" en blijft open tot een registratie hem oplost.';
@@ -19413,7 +19416,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
             <input id="f-code" name="code" maxlength="40" value="${esc(p.code)}" placeholder="bijv. WP-2027-001">
             <small>Vaste sleutel, ook voor bijwerken via Excel.</small></div>
           <div class="veld"><label for="f-referentie">Referentie opdrachtgever</label>
-            <input id="f-referentie" name="referentie" maxlength="80" autocomplete="off" value="${esc(p.referentie ?? '')}" placeholder="bijv. opdracht- of bestelnummer">
+            <input id="f-referentie" name="referentie" maxlength="80" autocomplete="off" value="${esc(p.referentie ?? '')}" placeholder="bijv. bestelnummer">
             <small>Komt mee in de API en exports.</small></div>
           <div class="veld breed"><label for="f-naam" class="vereist">Naam</label>
             <input id="f-naam" name="naam" required maxlength="120" value="${esc(p.naam)}" placeholder="bijv. Groenonderhoud Park Zuid 2027"></div>
@@ -22968,7 +22971,7 @@ async function instellingen() {
             </select></div>
           <div class="veld breed"><label for="f-weergave">Weergave op dit apparaat</label>
             <select id="f-weergave" name="weergave">
-              ${optie('auto', 'Automatisch (telefoon = veldversie, pc = volledige versie)', instelling.lees('weergave', 'auto'))}
+              ${optie('auto', 'Automatisch per apparaat', instelling.lees('weergave', 'auto'))}
               ${optie('mobiel', 'Altijd veldversie (werkzaamheden en schouw)', instelling.lees('weergave', 'auto'))}
               ${optie('volledig', 'Altijd volledige versie met dashboard', instelling.lees('weergave', 'auto'))}
             </select></div>

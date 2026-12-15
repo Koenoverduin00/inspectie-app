@@ -108,6 +108,7 @@ main { max-width: 1150px; margin: 0 auto; padding: 1.25rem 1rem 4rem; outline: n
 .knop.primair:hover { background: #093f56; }
 .knop.gevaar { color: var(--gevaar); }
 .knop.klein { min-height: 32px; padding: .2rem .6rem; font-size: .875rem; }
+td > .knop.klein { white-space: nowrap; }
 .knop:disabled { opacity: .5; cursor: not-allowed; }
 
 /* Tabellen */
@@ -278,7 +279,9 @@ body.modus-mobiel .onderbalk {
 .mlijst li.mleeg { padding: 1rem; }
 .mlijst a { display: flex; align-items: center; gap: .75rem; padding: .8rem .9rem; min-height: 60px; color: var(--tekst); text-decoration: none; }
 .mlijst a:active { background: var(--primair-licht); }
-.mlijst a > span:not(.micoon) { flex: 1; min-width: 0; }
+.mlijst a > span:not(.micoon, .mpijl, .mmeta) { flex: 1; min-width: 0; }
+.mlijst a > .mmeta { flex: none; }
+.mlijst .voortgang strong { display: inline; white-space: normal; }
 .mlijst strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mlijst small { display: block; color: var(--tekst-zacht); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mafstand { flex: none; font-weight: 600; color: var(--primair); font-size: .9rem; }
@@ -479,8 +482,9 @@ td input[type=checkbox] { width: 20px; height: 20px; min-height: 0; }
 /* Werkpakket op de telefoon */
 .mkaart { height: 34vh; min-height: 220px; border-radius: var(--radius); border: 1px solid var(--rand); overflow: hidden; margin: 0 0 .75rem; }
 .mpakketknoppen { margin-bottom: .5rem; }
-.mpakketknoppen .knop { flex: 1; min-height: 50px; }
-.mpakketknoppen .knop.primair { flex: 2; }
+.mpakketknoppen { flex-wrap: wrap; }
+.mpakketknoppen .knop { flex: 1 1 9rem; min-height: 50px; text-align: center; }
+.mpakketknoppen .knop.primair { flex: 2 1 12rem; }
 .mlijstkop { font-size: 1rem; color: var(--tekst-zacht); margin: 1rem 0 .5rem; }
 .mregel { display: flex; align-items: center; gap: .5rem; padding: .55rem .6rem .55rem .9rem; min-height: 60px; }
 .mregel > span:not(.micoon) { flex: 1; min-width: 0; }
@@ -598,6 +602,7 @@ body.modus-mobiel .onderbalk { grid-template-columns: repeat(5, 1fr); }
 
 /* Kaart & GIS: lange namen netjes afbreken */
 .kaartindeling { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); }
+@media (max-width: 900px) { .kaartindeling { grid-template-columns: minmax(0, 1fr); } }
 .lagenpaneel { min-width: 0; overflow: hidden; }
 .lagenpaneel select { width: 100%; max-width: 100%; }
 .laagregel { align-items: flex-start; }
@@ -2836,17 +2841,16 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 /* Werksoorten per project */
 .ws-raster { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .ws-lijst { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; gap: .35rem; }
-.ws-rij { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: .5rem; align-items: center; }
-.ws-rij input { min-width: 0; }
-.ws-rij small { white-space: nowrap; }
+.ws-rij { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .5rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--rand); }
+.ws-rij:last-child { border-bottom: 0; }
+.ws-rij input[type=text] { min-width: 0; }
+.ws-rij .knoppen { grid-column: 2; grid-row: 1; flex-wrap: nowrap; }
+.ws-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
 .ws-erbij { display: flex; gap: .5rem; margin-bottom: .75rem; }
 .ws-erbij input { flex: 1; min-width: 0; }
 .ws-plekken { margin: .5rem 0; padding-left: 1.1rem; display: grid; gap: .35rem; }
 @media (max-width: 760px) {
   .ws-raster { grid-template-columns: 1fr; }
-  .ws-rij { grid-template-columns: minmax(0, 1fr) auto; }
-  .ws-rij small { grid-column: 1; grid-row: 2; }
-  .ws-rij .knoppen { grid-row: 1 / span 2; grid-column: 2; }
 }
 
 /* Externe inspectie inlezen */
@@ -2976,7 +2980,6 @@ body.modus-mobiel .pw-voet { bottom: calc(70px + env(safe-area-inset-bottom)); }
 .ws-teken input[type=checkbox] { width: 16px; height: 16px; min-height: 0; margin: 0; }
 .ws-teken:has(input:checked) { color: var(--tekst); font-weight: 600; }
 .ws-teken svg { width: 14px; height: 14px; }
-@media (max-width: 640px) { .ws-rij { grid-template-columns: minmax(0, 1fr) auto; } }
 .pk-intekenen { border: 1px solid color-mix(in srgb, #e6007e 35%, var(--rand)); background: color-mix(in srgb, #e6007e 5%, var(--vlak)); border-radius: 10px; padding: .75rem; margin-bottom: .75rem; display: grid; gap: .5rem; }
 .pk-intekenen[hidden] { display: none; }
 .pk-int-kop { display: grid; gap: .15rem; }
@@ -3332,9 +3335,10 @@ button.tegel.actief { outline: 2px solid var(--primair); outline-offset: 1px; }
 .dk-avlijst ul { margin: .25rem 0 0; padding-left: 1rem; }
 .dk-avlijst li { margin-bottom: .2rem; }
 /* Areaalverschillen als laag in het lagenpaneel: knop onder de naam, want het paneel is smal. */
-.laagregel.avlaag { flex-wrap: wrap; }
-.laagregel.avlaag > label { flex: 1 1 100%; min-width: 0; }
-.laagregel.avlaag .laagknoppen { flex: 1 1 100%; padding-left: 1.6rem; }
+/* Knoppen onder de laagnaam, zodat het smalle paneel de naam niet platdrukt. */
+.laagregel:has(.laagknoppen) { flex-wrap: wrap; }
+.laagregel:has(.laagknoppen) > label { flex: 1 1 100%; min-width: 0; }
+.laagregel .laagknoppen { flex: 1 1 100%; flex-wrap: wrap; padding-left: 1.6rem; }
 /* Nummering van het storingen- en gebrekenregister instellen */
 .regnummerdialoog { max-width: 560px; }
 .regnummerdialoog #rn-formaat { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; }
