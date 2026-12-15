@@ -2342,7 +2342,20 @@ eerste N, een selectie op urgentie of besluit, of helemaal niets. Logica in `js/
   wordt geweigerd. De detailpagina en de CSV-export tonen beide datums.
 - **Per werkpakket: "Start- en einddatum standaard gelijk"** (`datumsGelijk`, staat standaard aan). Met de instelling
   aan gaat de einddatum mee met de startdatum (werk op één dag), tenzij de uitvoerder de einddatum zelf aanpast. Met de
-  instelling uit blijft een ingevulde einddatum staan; dat is bedoeld voor werk van meerdere dagen.
+  instelling uit staat de einddatum eerst ook op de startdatum, maar gaat hij niet meer vanzelf mee; dat is bedoeld voor
+  werk van meerdere dagen. Een nieuwe registratie heeft dus altijd een ingevulde einddatum.
+- **Meer objecten bij één werkzaamheid** (pc en telefoon, binnen een werkpakket): onder het object staat
+  *＋ Meer objecten bij deze werkzaamheid*. Kies extra objecten uit het werkpakket via zoeken of de kaart; ze staan als
+  chips onder het object (× haalt er een weg). Bij opslaan krijgt elk object een eigen registratie met dezelfde
+  gegevens en foto's, net als bij *Meerdere* selecteren op de kaart; hoeveelheden zijn het totaal en staan bij het
+  eerste object. Niet bij storingen en niet bij een gedeeltelijke afmelding.
+
+## Bolletjes bij ver uitzoomen
+
+Op de kaarten met objecten (Kaart & GIS, objecten- en inspectiekaart, dashboard en de werkpakketkaart) zijn kleine
+vlakken en lijnen ver uitgezoomd bijna onzichtbaar. Elk vlak of elke lijn die op het scherm kleiner is dan ongeveer
+12 pixels krijgt dan een **bolletje in zijn eigen kleur** op zijn midden. Aanwijzen toont code en naam; klikken zoomt in
+op het object. Inzoomen laat de bolletjes vanzelf verdwijnen. Punten hebben al een bolletje en krijgen er geen extra.
 
 ## Volgorde op de kaart: vlakken onder, lijnen erboven, punten bovenop
 

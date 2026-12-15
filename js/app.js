@@ -10943,14 +10943,18 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
   // Per werkpakket instelbaar; standaard zijn start- en einddatum gelijk.
   const datumsGelijk = pakket ? pakket.datumsGelijk !== false : true;
   let eindHandmatig = Boolean(bestaand?.eindDatum && bestaand.eindDatum !== bestaand.datum);
+  // Nieuwe werkzaamheid in een werkpakket: er kunnen objecten bij (dan per object een registratie, zoals bij kiezen op de kaart).
+  const kanMeer = !bestaand && !isStoring && Boolean(pakket) && !batch && !metDelen;
+  let extraObj = [];
   const velden = `
     ${objectVeld}
+    ${kanMeer ? '<div class="veld breed meerobjecten" id="f-meerveld"></div>' : ''}
     ${storingVelden}
     <div class="veld breed"><label for="f-soort" class="vereist">Soort werkzaamheid</label>
       <select id="f-soort" name="soort" required><option value="">– kies –</option>${[...new Set([...(isStoring ? [STORING_SOORT] : []), ...werkSoorten(), ...(w.soort ? [w.soort] : [])])].map((s) => optie(s, s, w.soort)).join('')}</select></div>
     <div class="veld"><label for="f-datum" class="vereist">Startdatum</label><input id="f-datum" name="datum" type="date" required value="${esc(w.datum)}"></div>
-    <div class="veld"><label for="f-eind" class="vereist">Einddatum</label><input id="f-eind" name="eindDatum" type="date" required value="${esc(w.eindDatum || (datumsGelijk ? w.datum : ''))}" min="${esc(w.datum)}">
-      ${datumsGelijk ? '<small class="zacht">Gaat standaard mee met de startdatum.</small>' : ''}</div>
+    <div class="veld"><label for="f-eind" class="vereist">Einddatum</label><input id="f-eind" name="eindDatum" type="date" required value="${esc(w.eindDatum || w.datum)}" min="${esc(w.datum)}">
+      <small class="zacht">${datumsGelijk ? 'Gaat standaard mee met de startdatum.' : 'Staat standaard op de startdatum; pas aan bij werk van meerdere dagen.'}</small></div>
     ${toonUren() && !isStoring ? `<div class="veld"><label for="f-uren">Uren</label><input id="f-uren" name="uren" type="number" min="0" max="1000" step="0.25" inputmode="decimal" value="${esc(w.uren)}"></div>` : ''}
     <div class="veld breed"><label for="f-omschrijving" ${isStoring ? 'class="vereist"' : ''}>${isStoring ? 'Wat heb je gedaan om het op te lossen?' : 'Wat is er gedaan?'}</label>
       <textarea id="f-omschrijving" name="omschrijving" maxlength="4000" placeholder="${isStoring ? 'bijv. zekering vervangen, tak verwijderd en weg vrijgemaakt' : 'Korte omschrijving van het uitgevoerde werk'}">${esc(w.omschrijving)}</textarea></div>
@@ -11011,6 +11015,40 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
     </form>`;
 
   const form = app.querySelector('#form');
+  const tekenMeerW = () => {
+    const el = form.querySelector('#f-meerveld');
+    if (!el) return;
+    const hoofd = form.elements.objectId?.value;
+    extraObj = extraObj.filter((x) => x !== hoofd && objecten.some((o) => o.id === x));
+    if (!extraObj.length) {
+      el.innerHTML = `<button type="button" class="linkknop" data-meerw-kies="zoek">＋ Meer objecten bij deze werkzaamheid</button>
+        <small class="zacht">Hetzelfde werk op meerdere objecten van dit werkpakket: per object wordt een registratie vastgelegd.</small>`;
+      return;
+    }
+    el.innerHTML = `<label>Ook uitgevoerd op <span class="teller">${extraObj.length}</span></label>
+      <div class="meerchips">${extraObj.map((oid) => { const o = objecten.find((x) => x.id === oid); return `<span class="meerchip"><strong>${esc(o.code)}</strong> ${esc(o.naam ?? '')}
+        <button type="button" data-meerw-weg="${esc(oid)}" aria-label="${esc(o.code)} weghalen">×</button></span>`; }).join('')}</div>
+      <div class="knoppen"><button type="button" class="knop klein" data-meerw-kies="zoek">${I.lijst} ＋ Object</button><button type="button" class="knop klein" data-meerw-kies="kaart">${I.kaart} Op kaart</button></div>
+      <small class="zacht">Per object wordt een registratie vastgelegd met dezelfde gegevens en foto's. Hoeveelheden vul je in als totaal voor alle objecten samen.</small>`;
+  };
+  if (kanMeer) {
+    tekenMeerW();
+    form.addEventListener('click', async (e) => {
+      const kies = e.target.closest('[data-meerw-kies]');
+      const weg = e.target.closest('[data-meerw-weg]');
+      if (weg) { extraObj = extraObj.filter((x) => x !== weg.dataset.meerwWeg); formulierGewijzigd = true; tekenMeerW(); return; }
+      if (!kies) return;
+      const hoofd = form.elements.objectId?.value;
+      if (!hoofd) return melding('Kies eerst het object.', 'fout');
+      const oid = await kiesObject(objecten, { modus: kies.dataset.meerwKies });
+      if (!oid) return;
+      if (oid === hoofd || extraObj.includes(oid)) return melding('Dit object staat al bij de werkzaamheid.');
+      extraObj.push(oid);
+      formulierGewijzigd = true;
+      tekenMeerW();
+    });
+    form.addEventListener('change', (e) => { if (e.target.name === 'objectId') tekenMeerW(); });
+  }
   koppelObjectKeuze(form, objecten);
   const extraB = await extraBlok(app.querySelector('#extra-blok'), await projectVelden('werk', () => form.elements.soort.value), bestaand);
   form.addEventListener('change', (e) => { if (e.target.name === 'soort') extraB.teken(); });
@@ -11194,6 +11232,8 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
       app.querySelector('#fotos-na')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return melding("Maak minstens één foto van het deel dat je hebt gedaan.", 'fout');
     }
+    // Extra objecten gekozen: opslaan zoals meerdere objecten van de kaart (per object een registratie).
+    if (kanMeer && extraObj.length) batch = [data.objectId, ...extraObj.filter((x) => x !== data.objectId)];
     const fouten = extraB.fouten();
     if (fouten.length) {
       app.querySelector('#extra-blok').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -14966,11 +15006,17 @@ async function tekenGisKaart(el, { groepen, kleur, groepVan }) {
   // Over alle GIS-lagen heen: vlakken onder, lijnen erboven, punten bovenop.
   const stapelGis = () => stapelLagen([...kaartlagen.values()].filter((g) => map.hasLayer(g)).flatMap((g) => g.getLayers()));
   stapelGis();
+  const alleObjecten = new Map(groepen.flatMap((g) => g.objecten.map((o) => [o.id, o])));
+  const stippen = stippenBijUitzoomen(L, map, {
+    vormen: () => [...kaartlagen.values()].filter((g) => map.hasLayer(g)).flatMap((g) => g.getLayers()).filter((l) => !l.feature?.geometry?.type?.includes('Point')),
+    naam: (l) => { const o = alleObjecten.get(l.feature?.properties?.id); return o ? `<strong>${esc(o.code ?? '')}</strong> ${esc(o.naam ?? '')}` : ''; },
+  });
   app.querySelectorAll('[data-laag]').forEach((c) => {
     c.onchange = () => {
       const l = kaartlagen.get(c.dataset.laag);
       if (!l) return;
       if (c.checked) { l.addTo(map); stapelGis(); } else l.remove();
+      stippen.werkBij();
     };
   });
   return {
@@ -14980,6 +15026,7 @@ async function tekenGisKaart(el, { groepen, kleur, groepVan }) {
         const o = laag.objectMap.get(l.feature.properties.id);
         l.setStyle(stijl(o, l.feature.geometry.type.includes('Point')));
       }));
+      stippen.werkBij();
     },
   };
 }
@@ -15050,6 +15097,42 @@ function houdTipsBinnen(map) {
   };
   const plan = () => { if (!vraag) vraag = requestAnimationFrame(pas); };
   map.on('tooltipopen mousemove zoomend moveend', plan);
+}
+
+/**
+ * Ver uitgezoomd zijn kleine vlakken en lijnen nauwelijks te zien. Elke vorm die op het scherm kleiner is dan `drempel`
+ * pixels krijgt dan een bolletje in zijn eigen kleur op zijn midden; klikken zoomt in op de vorm. Ingezoomd verdwijnen
+ * de bolletjes vanzelf. `vormen()` geeft de zichtbare (niet-punt)vormen; `naam(vorm)` de tekst bij aanwijzen.
+ * @returns {{ werkBij: () => void }}
+ */
+function stippenBijUitzoomen(L, map, { vormen, naam = () => '', drempel = 12 }) {
+  if (!map.getPane('stippen')) map.createPane('stippen').style.zIndex = 445;
+  const renderer = L.canvas({ pane: 'stippen', tolerance: 6 });
+  const groep = L.layerGroup().addTo(map);
+  const kleurVan = (v) => { const o = v.options?.fillColor ? v.options : (v.getLayers?.()[0]?.options ?? v.options ?? {}); return o.fillColor || o.color || '#0b57d0'; };
+  const aanwijzen = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  let vraag = 0;
+  const werkBij = () => {
+    vraag = 0;
+    groep.clearLayers();
+    if (!map._loaded) return;
+    for (const v of vormen()) {
+      const b = v.getBounds?.();
+      if (!b?.isValid()) continue;
+      const a = map.latLngToLayerPoint(b.getSouthWest());
+      const c = map.latLngToLayerPoint(b.getNorthEast());
+      if (Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) >= drempel) continue;
+      const m = L.circleMarker(b.getCenter(), { renderer, pane: 'stippen', radius: 6, color: '#fff', weight: 2, opacity: 1, fillColor: kleurVan(v), fillOpacity: 1 });
+      const tekst = naam(v);
+      if (aanwijzen && tekst) m.bindTooltip(`${tekst}<br><small>Klik om in te zoomen</small>`, { direction: 'top', offset: [0, -6], className: 'objtip', opacity: 1 });
+      m.on('click', (e) => { L.DomEvent.stop(e); map.fitBounds(b, { padding: [40, 40], maxZoom: 18 }); });
+      groep.addLayer(m);
+    }
+  };
+  const plan = () => { if (!vraag) vraag = requestAnimationFrame(werkBij); };
+  map.on('zoomend', plan);
+  map.whenReady(plan);
+  return { werkBij: plan };
 }
 
 async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, popup = null, opKlik = null, opOpen = null, geheugen = '' }) {
@@ -15138,6 +15221,10 @@ async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, po
   if (!hersteld) passend(groep.getBounds());
   beeld?.volg();
   let zichtbaar = new Set(lagen.keys());
+  const stippen = stippenBijUitzoomen(L, map, {
+    vormen: () => [...lagen.values()].filter((l) => !l.punt && groep.hasLayer(l)),
+    naam: (l) => `<strong>${esc(l.object.code ?? '')}</strong> ${esc(l.object.naam ?? '')}`,
+  });
   let jij = null;
   let markering = null;
   return {
@@ -15156,11 +15243,13 @@ async function tekenObjectenKaart(el, { objecten, kleurVan, statusVan = null, po
       });
       if (inzoomen && zichtbaar.size) passend(groep.getBounds());
       bovenop();
+      stippen.werkBij();
       return zichtbaar.size;
     },
     herkleur() {
       lagen.forEach((laag) => laag.setStyle(stijl(laag.object, laag.punt)));
       bovenop();
+      stippen.werkBij();
     },
     /** Selectiemodus aan: kiesbaar(o) bepaalt welke objecten mogen; opWijzig(set) na elke tik. */
     selecteer({ kiesbaar, opWijzig, opNiet = null, begin = [], groepVan = null }) {
@@ -18313,6 +18402,10 @@ async function tekenPakketKaart(el, { pakket, objecten, statusVan, positie = nul
   laag.eachLayer((l) => perId.set(l.feature.properties.id, l));
   const bovenop = () => stapelLagen(perId.values(), { teDoen: (l) => isTeDoen(statusVan(l.feature.properties.id)), opKaart: (l) => laag.hasLayer(l) });
   bovenop();
+  const stippen = stippenBijUitzoomen(L, map, {
+    vormen: () => [...perId.values()].filter((l) => laag.hasLayer(l) && !l.feature.geometry.type.includes('Point')),
+    naam: (l) => { const o = objectMap.get(l.feature.properties.id); return o ? `<strong>${esc(o.code ?? '')}</strong> ${esc(o.naam ?? '')}` : ''; },
+  });
   gebrekLaag.eachLayer((l) => l.bringToFront());
   let markering = null;
   /** Element/beheerobject van dit object aanwijzen: alle bouwdelen in dit werkpakket gemarkeerd en in beeld. */
@@ -18338,6 +18431,7 @@ async function tekenPakketKaart(el, { pakket, objecten, statusVan, positie = nul
       });
       bovenop();
       gebrekLaag.eachLayer((l) => l.bringToFront());
+      stippen.werkBij();
     },
     zoomNaar(id) {
       markering?.wis(); markering = null;
@@ -19329,7 +19423,7 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
           <div class="veld breed" data-fn="ecologie"><label class="vink"><input type="checkbox" name="vrijgaveVereist" ${p.vrijgaveVereist ? 'checked' : ''}>
             <span><strong>Flora- en fauna-vrijgave vereist</strong><small>Uitvoerders zien per object of er een geldige ecologische vrijgave is.</small></span></label></div>
           <div class="veld breed"><label class="vink"><input type="checkbox" name="datumsGelijk" ${p.datumsGelijk !== false ? 'checked' : ''}>
-            <span><strong>Start- en einddatum standaard gelijk</strong><small>In het werkformulier gaat de einddatum mee met de startdatum (werk op één dag). Uitzetten voor werk dat meerdere dagen duurt; de uitvoerder vult dan zelf de einddatum in.</small></span></label></div>
+            <span><strong>Start- en einddatum standaard gelijk</strong><small>In het werkformulier gaat de einddatum mee met de startdatum (werk op één dag). Uitgezet staat de einddatum eerst ook op de startdatum, maar gaat hij niet meer vanzelf mee: handig voor werk dat meerdere dagen duurt.</small></span></label></div>
           ${(() => {
     const idx = decompIndex();
     const niveaus = idx ? GR.NIVEAUS.filter((n) => idx.knopen.some((k) => k.niveau === n)) : [];
