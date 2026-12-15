@@ -189,11 +189,23 @@ export function telling(lijst) {
 const LETTER = { storing: 'S', gebrek: 'G', schade: 'D', melding: 'M', calamiteit: 'C', anders: 'A' };
 export const soortLetter = (type) => LETTER[String(type ?? '').trim().split(/\s/)[0].toLowerCase()] ?? 'S';
 
+/**
+ * Zelf ingestelde afkorting netjes maken: hoofdletters, cijfers en streepjes (bijv. TEB-FF), geen streepje aan het begin
+ * of eind en geen dubbele; maximaal 12 tekens. Leeg als er geen letter of cijfer in staat.
+ */
+export function schoonAfkorting(x) {
+  const a = String(x ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[\s_]+/g, '-').replace(/[^A-Z0-9-]/g, '')
+    .replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 12).replace(/-$/, '');
+  return /[A-Z0-9]/.test(a) ? a : '';
+}
+
 /** Afkorting voor het project: zelf ingesteld, de projectcode, of de beginletters van de naam (zonder getallen). */
 export function projectAfkorting(project) {
   const schoon = (x) => String(x ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const eigen = schoon(project?.registerAfkorting) || schoon(project?.code);
-  if (eigen) return eigen.slice(0, 8);
+  const eigen = schoonAfkorting(project?.registerAfkorting);
+  if (eigen) return eigen;
+  const code = schoon(project?.code);
+  if (code) return code.slice(0, 8);
   const woorden = String(project?.naam ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[\s\-_/]+/).filter((w) => /^[A-Za-z]/.test(w));
   const letters = woorden.map((w) => w[0].toUpperCase()).join('').slice(0, 4);
   return letters.length >= 2 ? letters : (schoon(project?.naam).slice(0, 3) || 'REG');

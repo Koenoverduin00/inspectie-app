@@ -654,6 +654,8 @@ Andere browsers tonen de standaard uitklaplijst, maar wel met het nieuwe dichte 
     je ook `xxx` typen. Voorbeeld: **`TEB-FF-xxx`** geeft `TEB-FF-001`, `TEB-FF-002`, …
   - **Volgnummer:** loopt door vanaf het hoogste nummer met dezelfde opbouw. Staat het jaar in de opbouw, dan begint
     het elk jaar opnieuw; anders loopt het altijd door. Met `{S}` erin kan het ook **per soort apart**.
+  - **Afkorting project** (`{AFK}`): letters, cijfers en streepjes, max. 12 tekens, bijv. `TEB-FF` (kleine letters en
+    spaties worden hoofdletters en streepjes). Met opbouw `{AFK}-xxx` geeft dat `TEB-FF-001`.
   - **Beginnen bij:** het laagste volgnummer, bijv. 154 om verder te tellen na een eerder register.
   - Het venster toont meteen de volgende nummers. **Bestaande nummers blijven zoals ze zijn**; alleen nieuwe zaken
     krijgen de nieuwe opbouw. *Standaard* zet de opbouw terug.

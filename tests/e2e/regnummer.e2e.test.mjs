@@ -61,8 +61,19 @@ test('Registernummer: eigen opbouw instellen, beginnummer, oude nummers blijven'
   assert.equal((await lokaal(P, 'meldingen')).find((m) => m.melding === 'Eerste melding').nummer, eerste, 'oud nummer blijft');
   await P.waitForSelector(`#s-lijstblok:has-text("TEB-FF-155")`);
 
-  // Met de onderdeelknoppen: jaar en soort erbij, per soort tellen.
+  // Afkorting met een streepje: {AFK} = TEB-FF telt door op de nummers hierboven.
   await P.click('#s-afk');
+  await P.fill('#rn-afk', 'teb-ff');
+  await P.fill('#rn-formaat', '{AFK}-xxx');
+  await P.waitForSelector('.rn-voorbeeld:has-text("TEB-FF-156")');
+  await P.click('dialog.regnummerdialoog button[type=submit]');
+  await P.waitForSelector('dialog.regnummerdialoog', { state: 'detached' });
+  assert.equal((await lokaal(P, 'projecten')).find((x) => x.id === project.id).registerAfkorting, 'TEB-FF');
+  assert.equal(await klaarzetten('Melding met streepje'), 'TEB-FF-156');
+  await P.click('#s-afk');
+  await P.fill('#rn-afk', 'TEB');
+
+  // Met de onderdeelknoppen: jaar en soort erbij, per soort tellen.
   await P.fill('#rn-formaat', 'TEB-');
   await P.click('.rn-delen [data-deel="{S}"]');
   await P.click('.rn-delen [data-deel="{JJJJ}"]');

@@ -18474,7 +18474,8 @@ async function registerNummeringDialoog(project, bestaande) {
       <small>Vaste tekst typ je gewoon, bijv. <code>TEB-FF-</code>. Het volgnummer is <code>{NNN}</code> (of <code>xxx</code>): het aantal N's of x'en is het aantal cijfers.
         Staat het jaar erin, dan begint het volgnummer elk jaar opnieuw.</small></div>
     <div class="velden">
-      <div class="veld"><label for="rn-afk">Afkorting project <small>({AFK})</small></label><input id="rn-afk" value="${esc(inst.afkorting)}" maxlength="8" autocomplete="off"></div>
+      <div class="veld"><label for="rn-afk">Afkorting project <small>({AFK})</small></label><input id="rn-afk" value="${esc(inst.afkorting)}" maxlength="12" autocomplete="off">
+        <small>Letters, cijfers en streepjes, bijv. TEB-FF.</small></div>
       <div class="veld"><label for="rn-begin">Beginnen bij</label><input id="rn-begin" type="number" min="1" max="999999999" step="1" value="${inst.begin}">
         <small>Laagste volgnummer, bijv. om verder te tellen na een eerder register.</small></div>
     </div>
@@ -18487,7 +18488,7 @@ async function registerNummeringDialoog(project, bestaande) {
   const $ = (sel) => d.querySelector(sel);
   const lees = () => {
     const formaat = SR.normaliseerFormaat($('#rn-formaat').value);
-    const afkorting = String($('#rn-afk').value).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    const afkorting = SR.schoonAfkorting($('#rn-afk').value);
     const begin = Math.floor(Number($('#rn-begin').value) || 0);
     return { formaat, afkorting, begin, perSoort: $('#rn-persoort').checked && formaat.includes('{S}') };
   };

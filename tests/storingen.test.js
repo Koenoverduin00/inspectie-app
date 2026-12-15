@@ -73,6 +73,13 @@ test('registernummer: opbouw, volgnummer per project en jaar, bijwerken en ontdu
   assert.equal(S.projectAfkorting({ naam: 'X', code: 'pz-01' }), 'PZ01');
   assert.equal(S.projectAfkorting({ naam: 'Gemeente', registerAfkorting: 'gem' }), 'GEM');
   assert.equal(S.projectAfkorting({ naam: 'Brug' }), 'BRU');
+  // Streepjes mogen in de eigen afkorting (niet aan begin of eind, niet dubbel); de projectcode blijft zonder.
+  assert.equal(S.projectAfkorting({ naam: 'X', registerAfkorting: 'teb-ff' }), 'TEB-FF');
+  assert.equal(S.schoonAfkorting('-TEB--FF-'), 'TEB-FF');
+  assert.equal(S.schoonAfkorting(' teb ff '), 'TEB-FF');
+  assert.equal(S.schoonAfkorting('---'), '');
+  assert.equal(S.schoonAfkorting('TEB-FF-ABCDEFGHI'), 'TEB-FF-ABCDE');
+  assert.equal(S.nieuwNummer({ afkorting: 'TEB-FF', type: 'Storing', datum: '2026-12-15', formaat: '{AFK}-{NNN}', bestaande: ['TEB-FF-009', 'TEB-FX-050'] }), 'TEB-FF-010');
   assert.equal(S.soortLetter('Gebrek'), 'G');
   assert.equal(S.soortLetter('Melding (burger of klant)'), 'M');
   assert.equal(S.nieuwNummer({ afkorting: 'OPZ', type: 'Storing', datum: '2026-11-27', bestaande: [] }), 'OPZ-S26-0001');
