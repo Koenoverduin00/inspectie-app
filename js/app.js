@@ -15847,7 +15847,12 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     const som = per.length ? PL.balk({ start: PL.isoVan(Math.min(...per.map((q) => q.start))), eind: PL.isoVan(Math.max(...per.map((q) => q.eind))) }, b) : null;
     const dicht = isIngeklapt(p.id, rondes.length);
     const laat = rondes.filter((r) => PL.teLaat(r, vandaag())).length;
-    // Ingeklapt: elke ronde als smal balkje op de pakketregel.
+    // Ingeklapt: elke ronde als balkje op de pakketregel, met naam (of alleen R3) als het past.
+    const miniTekst = (r, letter, w) => {
+      const kort = `${letter}${r.nummer}`;
+      const tekst = w >= 70 ? `${kort} ${r.naam}` : w >= 26 ? kort : w >= 12 ? String(r.nummer) : '';
+      return tekst ? `<span class="mini-tekst">${esc(tekst)}</span>` : '';
+    };
     const mini = rondes.map((r) => {
       const pos = PL.balk(r, b);
       if (!pos) return '';
@@ -15855,7 +15860,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
       const letter = r.afroep ? 'A' : 'R';
       return `<button type="button" class="bord-mini status-${esc(r.status)} ${PL.teLaat(r, vandaag()) ? 'te-laat' : ''}" data-pakket="${esc(p.id)}" data-ronde="${esc(r.id)}"
         style="left:${pos.left}px;width:${Math.max(pos.width, 4)}px;--kleur:${BORD_KLEUR[r.soort] ?? BORD_KLEUR.werk}"
-        title="${esc(`${letter}${r.nummer} ${r.naam} · ${periodeTekst(g.views.get(`${p.id}:${r.id}`)) || 'nog niet ingepland'} · ${vg?.percentage ?? 0}%`)}"><span style="width:${vg?.percentage ?? 0}%"></span></button>`;
+        title="${esc(`${letter}${r.nummer} ${r.naam} · ${periodeTekst(g.views.get(`${p.id}:${r.id}`)) || 'nog niet ingepland'} · ${vg?.percentage ?? 0}%`)}"><span class="mini-vg" style="width:${vg?.percentage ?? 0}%"></span>${miniTekst(r, letter, Math.max(pos.width, 4))}</button>`;
     }).join('');
     return `<div class="bord-pakket ${focusPakket === p.id ? 'focus' : ''} ${dicht ? 'ingeklapt' : ''}" id="bord-${esc(p.id)}">
             <div class="bord-rij pakketrij">

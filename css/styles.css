@@ -3355,10 +3355,13 @@ button.tegel.actief { outline: 2px solid var(--primair); outline-offset: 1px; }
 .bord-pakket.ingeklapt:not(.zoekopen) .bord-rij[data-ronde] { display: none; }
 .bord-pakket:not(.ingeklapt) .bord-mini, .bord-pakket.zoekopen .bord-mini, .bord-pakket:not(.ingeklapt) .bord-klapinfo { display: none; }
 .bord-pakket.ingeklapt:not(.zoekopen) .bord-somlijn { opacity: .35; }
-.bord-mini { position: absolute; top: 50%; height: 16px; margin-top: -8px; padding: 0; border: 1px solid rgba(255,255,255,.7); border-radius: 4px; background: var(--kleur); overflow: hidden; cursor: pointer; min-height: 0; }
-.bord-mini > span { display: block; height: 100%; background: rgba(255,255,255,.35); }
+.bord-mini { position: absolute; top: 7px; bottom: 7px; height: auto; padding: 0; border: 1px solid rgba(255,255,255,.7); border-radius: 6px; background: var(--kleur); overflow: hidden; cursor: pointer; min-height: 0;
+  display: flex; align-items: center; justify-content: center; color: #fff; font: inherit; font-size: .72rem; font-weight: 600; line-height: 1; box-shadow: 0 1px 3px rgba(16,32,48,.18); }
+.bord-mini .mini-vg { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,255,255,.28); }
+.bord-mini .mini-tekst { position: relative; padding: 0 .15rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.bord-pakket.ingeklapt:not(.zoekopen) .bord-rij.pakketrij { min-height: 52px; }
 .bord-mini.status-gepland { background: repeating-linear-gradient(45deg, var(--kleur) 0 5px, color-mix(in srgb, var(--kleur) 70%, #fff) 5px 10px); }
 .bord-mini.status-afgerond { background: #1a7f37; }
-.bord-mini.status-afgerond > span { display: none; }
+.bord-mini.status-afgerond .mini-vg { display: none; }
 .bord-mini.te-laat { outline: 2px solid #c62828; outline-offset: -1px; }
 .bord-mini:hover, .bord-mini:focus-visible { z-index: 2; box-shadow: 0 0 0 2px var(--accent); }

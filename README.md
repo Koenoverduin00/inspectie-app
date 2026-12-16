@@ -2359,8 +2359,8 @@ op het object. Inzoomen laat de bolletjes vanzelf verdwijnen. Punten hebben al e
 
 ## Planning: werkpakketten inklappen
 
-Met ▸/▾ voor de pakketnaam klap je de rondes van een werkpakket in of uit. Ingeklapt staan alle rondes als smalle
-balkjes op de pakketregel (zelfde kleuren: gepland gestreept, afgerond groen, te laat rode rand), met het aantal rondes
+Met ▸/▾ voor de pakketnaam klap je de rondes van een werkpakket in of uit. Ingeklapt staan alle rondes als balkjes op
+de pakketregel, met de rondenaam erin (smalle balkjes: R3 of alleen het nummer) (zelfde kleuren: gepland gestreept, afgerond groen, te laat rode rand), met het aantal rondes
 en eventueel het aantal te late rondes. Een balkje aanklikken opent die ronde. Pakketten met 8 of meer rondes (bijv.
 wekelijks werk) staan standaard ingeklapt; je keuze wordt per project op het apparaat onthouden. **Alles inklappen** /
 **Alles uitklappen** werkt voor het hele bord. Zoek je op een rondenaam, dan klapt het pakket voor die zoekactie open.
