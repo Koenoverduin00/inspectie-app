@@ -2357,6 +2357,14 @@ vlakken en lijnen ver uitgezoomd bijna onzichtbaar. Elk vlak of elke lijn die op
 12 pixels krijgt dan een **bolletje in zijn eigen kleur** op zijn midden. Aanwijzen toont code en naam; klikken zoomt in
 op het object. Inzoomen laat de bolletjes vanzelf verdwijnen. Punten hebben al een bolletje en krijgen er geen extra.
 
+## Planning: werkpakketten inklappen
+
+Met ▸/▾ voor de pakketnaam klap je de rondes van een werkpakket in of uit. Ingeklapt staan alle rondes als smalle
+balkjes op de pakketregel (zelfde kleuren: gepland gestreept, afgerond groen, te laat rode rand), met het aantal rondes
+en eventueel het aantal te late rondes. Een balkje aanklikken opent die ronde. Pakketten met 8 of meer rondes (bijv.
+wekelijks werk) staan standaard ingeklapt; je keuze wordt per project op het apparaat onthouden. **Alles inklappen** /
+**Alles uitklappen** werkt voor het hele bord. Zoek je op een rondenaam, dan klapt het pakket voor die zoekactie open.
+
 ## Volgorde op de kaart: vlakken onder, lijnen erboven, punten bovenop
 
 Op alle kaarten met objecten (Kaart & GIS, objecten- en inspectiekaart, dashboard, planning en rondevenster, werkpakketkaart en de

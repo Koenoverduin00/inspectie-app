@@ -15671,6 +15671,13 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
   };
   document.addEventListener('click', sluitSoortMenu);
   let zoekTekst = '';
+  // Ingeklapte werkpakketten (per project op dit apparaat). Zonder keuze: ingeklapt vanaf INKLAP_VANAF rondes.
+  const INKLAP_VANAF = 8;
+  const klapSleutel = () => `planIngeklapt:${huidigProject?.id ?? ''}`;
+  let klapKeuze = {};
+  try { klapKeuze = JSON.parse(instelling.lees(klapSleutel(), '{}')) || {}; } catch { /* oude of lege waarde */ }
+  const isIngeklapt = (id, aantal) => (id in klapKeuze ? Boolean(klapKeuze[id]) : id !== focusPakket && aantal >= INKLAP_VANAF);
+  const bewaarKlap = () => instelling.schrijf(klapSleutel(), JSON.stringify(klapKeuze));
   const vandaagNr = PL.dagNr(vandaag());
   // Zoeken op naam (werkpakket, code of ronde): rijen tonen of verbergen zonder het bord opnieuw te tekenen.
   const pasZoekToe = () => {
@@ -15686,6 +15693,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
         if (past) rondes += 1;
       });
       pk.hidden = !rondes;
+      pk.classList.toggle('zoekopen', termen.length > 0 && !pakketPast && rondes > 0);
       if (rondes) zichtbaar += 1;
     });
     const m = el.querySelector('#bord-zoekmelding');
@@ -15807,6 +15815,7 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
         ${periodeKiezer(g.pakketten.flatMap((p) => rondesVan(p)))}
         <select id="bord-soort" aria-label="Soort">${optie('', 'Werk en inspecties', filterSoort)}${optie('werk', 'Werkzaamheden', filterSoort)}${optie('inspectie', 'Inspecties', filterSoort)}</select>
         ${soortFilter(project, g.pakketten)}
+        ${pakketten.length > 1 ? `<button type="button" class="knop klein" id="bord-klapalles">${pakketten.every(({ p, rondes }) => isIngeklapt(p.id, rondes.length)) ? 'Alles uitklappen' : 'Alles inklappen'}</button>` : ''}
         <input type="search" id="bord-zoek" placeholder="Zoek pakket of ronde…" value="${esc(zoekTekst)}" aria-label="Zoek op naam van werkpakket of ronde">
       </div>
       <div class="bord-status">
@@ -15836,12 +15845,24 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
     const per = rondes.map((r) => PL.periode(r)).filter(Boolean);
     const totaal = g.voortgangen.get(p.id);
     const som = per.length ? PL.balk({ start: PL.isoVan(Math.min(...per.map((q) => q.start))), eind: PL.isoVan(Math.max(...per.map((q) => q.eind))) }, b) : null;
-    return `<div class="bord-pakket ${focusPakket === p.id ? 'focus' : ''}" id="bord-${esc(p.id)}">
+    const dicht = isIngeklapt(p.id, rondes.length);
+    const laat = rondes.filter((r) => PL.teLaat(r, vandaag())).length;
+    // Ingeklapt: elke ronde als smal balkje op de pakketregel.
+    const mini = rondes.map((r) => {
+      const pos = PL.balk(r, b);
+      if (!pos) return '';
+      const vg = g.rondeVoortgang.get(`${p.id}:${r.id}`);
+      const letter = r.afroep ? 'A' : 'R';
+      return `<button type="button" class="bord-mini status-${esc(r.status)} ${PL.teLaat(r, vandaag()) ? 'te-laat' : ''}" data-pakket="${esc(p.id)}" data-ronde="${esc(r.id)}"
+        style="left:${pos.left}px;width:${Math.max(pos.width, 4)}px;--kleur:${BORD_KLEUR[r.soort] ?? BORD_KLEUR.werk}"
+        title="${esc(`${letter}${r.nummer} ${r.naam} · ${periodeTekst(g.views.get(`${p.id}:${r.id}`)) || 'nog niet ingepland'} · ${vg?.percentage ?? 0}%`)}"><span style="width:${vg?.percentage ?? 0}%"></span></button>`;
+    }).join('');
+    return `<div class="bord-pakket ${focusPakket === p.id ? 'focus' : ''} ${dicht ? 'ingeklapt' : ''}" id="bord-${esc(p.id)}">
             <div class="bord-rij pakketrij">
-              <div class="bord-label"><div class="bord-pakketnaam">${nietIngepland(p).length ? `${inplanLet(nietIngepland(p).length, `${nietIngepland(p).length === 1 ? '1 ronde is' : `${nietIngepland(p).length} rondes zijn`} nog niet ingepland`)} ` : ''}<a href="#/werkpakketten/${esc(p.id)}" title="${esc(metCode(p))}"><strong>${wpNaam(p)}</strong></a></div>
-                <small>${(p.objecten ?? []).length} objecten · ${totaal.percentage}% gedaan${p.toegewezen?.length ? ` · ${I.gebruiker} ${p.toegewezen.length}` : ''}</small>
+              <div class="bord-label"><div class="bord-pakketnaam"><button type="button" class="bord-klap" data-klap="${esc(p.id)}" aria-expanded="${!dicht}" title="Rondes in- of uitklappen">▸</button>${nietIngepland(p).length ? `${inplanLet(nietIngepland(p).length, `${nietIngepland(p).length === 1 ? '1 ronde is' : `${nietIngepland(p).length} rondes zijn`} nog niet ingepland`)} ` : ''}<a href="#/werkpakketten/${esc(p.id)}" title="${esc(metCode(p))}"><strong>${wpNaam(p)}</strong></a></div>
+                <small>${(p.objecten ?? []).length} objecten · ${totaal.percentage}% gedaan<span class="bord-klapinfo"> · ${rondes.length} ronde${rondes.length === 1 ? '' : 's'}${laat ? ` · <b class="fouttekst">${laat} te laat</b>` : ''}</span>${p.toegewezen?.length ? ` · ${I.gebruiker} ${p.toegewezen.length}` : ''}</small>
                 ${beheer ? `<button type="button" class="knop klein bord-reeks" data-reeks="${esc(p.id)}" title="Meerdere rondes in één keer inplannen">${I.kalender} Reeks</button>` : ''}</div>
-              <div class="bord-spoor" style="width:${breedte}px">${som ? `<div class="bord-somlijn" style="left:${som.left}px;width:${som.width}px"></div>` : ''}</div>
+              <div class="bord-spoor" style="width:${breedte}px">${som ? `<div class="bord-somlijn" style="left:${som.left}px;width:${som.width}px"></div>` : ''}${mini}</div>
             </div>
             ${rondes.map((r) => rondeRij(p, r)).join('')}
           </div>`;
@@ -15891,6 +15912,26 @@ async function planningsbord(el, { focusPakket = '' } = {}) {
       sel.dispatchEvent(new Event('change', { bubbles: true }));
     });
     el.querySelector('#bord-zoek').oninput = (e) => { zoekTekst = e.target.value; pasZoekToe(); };
+    // In- en uitklappen zonder het bord opnieuw te tekenen.
+    const zetKlap = (pk, dicht) => {
+      pk.classList.toggle('ingeklapt', dicht);
+      pk.querySelector('[data-klap]')?.setAttribute('aria-expanded', String(!dicht));
+      klapKeuze[pk.id.replace(/^bord-/, '')] = dicht;
+    };
+    const werkKlapAllesBij = () => {
+      const k2 = el.querySelector('#bord-klapalles');
+      if (k2) k2.textContent = [...el.querySelectorAll('.bord-pakket')].every((pk) => pk.classList.contains('ingeklapt')) ? 'Alles uitklappen' : 'Alles inklappen';
+    };
+    el.querySelectorAll('[data-klap]').forEach((k2) => {
+      k2.onclick = () => { const pk = k2.closest('.bord-pakket'); zetKlap(pk, !pk.classList.contains('ingeklapt')); bewaarKlap(); werkKlapAllesBij(); };
+    });
+    el.querySelector('#bord-klapalles')?.addEventListener('click', () => {
+      const pks = [...el.querySelectorAll('.bord-pakket')];
+      const dicht = !pks.every((pk) => pk.classList.contains('ingeklapt'));
+      pks.forEach((pk) => zetKlap(pk, dicht));
+      bewaarKlap(); werkKlapAllesBij();
+    });
+    el.querySelectorAll('.bord-mini').forEach((m) => { m.onclick = () => rondeDialoog(m, beheer); });
     pasZoekToe();
     koppelPeriodeKiezer(el.querySelector('.bord-balkje'), () => {
       // Valt vandaag buiten de gekozen periode, spring dan naar het begin ervan.

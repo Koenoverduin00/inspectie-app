@@ -3347,3 +3347,18 @@ button.tegel.actief { outline: 2px solid var(--primair); outline-offset: 1px; }
 .rn-voorbeeld { margin: .75rem 0; padding: .6rem .75rem; border-radius: 10px; background: var(--primair-licht); }
 .rn-voorbeeld p { margin: 0; }
 .rn-voorbeeld .rn-fout { color: var(--gevaar, #b3261e); }
+
+/* Planning: werkpakket in- en uitklappen; ingeklapt staan de rondes als smalle balkjes op de pakketregel. */
+.bord-klap { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--tekst-zacht); font-size: .9rem; line-height: 1; cursor: pointer; transform: rotate(90deg); transition: transform .15s; }
+.bord-klap:hover { background: color-mix(in srgb, var(--primair) 10%, transparent); color: var(--tekst); }
+.bord-pakket.ingeklapt .bord-klap { transform: none; }
+.bord-pakket.ingeklapt:not(.zoekopen) .bord-rij[data-ronde] { display: none; }
+.bord-pakket:not(.ingeklapt) .bord-mini, .bord-pakket.zoekopen .bord-mini, .bord-pakket:not(.ingeklapt) .bord-klapinfo { display: none; }
+.bord-pakket.ingeklapt:not(.zoekopen) .bord-somlijn { opacity: .35; }
+.bord-mini { position: absolute; top: 50%; height: 16px; margin-top: -8px; padding: 0; border: 1px solid rgba(255,255,255,.7); border-radius: 4px; background: var(--kleur); overflow: hidden; cursor: pointer; min-height: 0; }
+.bord-mini > span { display: block; height: 100%; background: rgba(255,255,255,.35); }
+.bord-mini.status-gepland { background: repeating-linear-gradient(45deg, var(--kleur) 0 5px, color-mix(in srgb, var(--kleur) 70%, #fff) 5px 10px); }
+.bord-mini.status-afgerond { background: #1a7f37; }
+.bord-mini.status-afgerond > span { display: none; }
+.bord-mini.te-laat { outline: 2px solid #c62828; outline-offset: -1px; }
+.bord-mini:hover, .bord-mini:focus-visible { z-index: 2; box-shadow: 0 0 0 2px var(--accent); }
