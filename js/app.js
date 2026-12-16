@@ -7619,9 +7619,9 @@ async function fotoOpslagBlok(el) {
       <div class="veld breed"><label for="f-fotosvooraf">Foto's van collega's op dit apparaat</label>
         <select id="f-fotosvooraf">
           ${optie('project', 'Huidig project vooraf (aanbevolen)', vooraf)}
-          ${optie('opvraag', 'Pas downloaden als ik een inspectie of werkzaamheid open (zuinig)', vooraf)}
+          ${optie('opvraag', 'Pas bij openen (zuinig)', vooraf)}
         </select>
-        <small>Vooraf downloaden zorgt dat je foto's ook offline kunt bekijken.</small></div>
+        <small>Vooraf downloaden: foto's ook offline zichtbaar.</small></div>
     </div>
     <dl class="gegevens" style="margin-top:.75rem">
       <dt>Foto's op dit apparaat</dt><dd>${fotos.length} · ${mb(totaal)}${wachtend.size ? ` · ${wachtend.size} nog te versturen` : ''}</dd>
@@ -7632,7 +7632,7 @@ async function fotoOpslagBlok(el) {
       <button type="button" class="knop" id="fotos-opruimen" ${anders.length ? '' : 'disabled'}>${I.opruimen} ${anders.length ? `${anders.length} foto's van andere projecten verwijderen (${mb(andersBytes)})` : 'Geen foto’s van andere projecten'}</button>
       ${vast === false ? '<button type="button" class="knop" id="opslag-vast">' + I.slot + ' Opslag beschermen</button>' : ''}
     </div>
-    <p><small>Opruimen verwijdert alleen foto's die al online staan; ze worden opnieuw geladen als je ze weer opent.</small></p>`;
+    <p><small>Opruimen raakt alleen foto's die al online staan.</small></p>`;
 
   el.querySelector('#f-fotosvooraf').addEventListener('change', (e) => {
     instelling.schrijf('fotosVooraf', e.target.value);
@@ -7773,7 +7773,7 @@ async function inspectiepakketKiezer(objectId, { mobiel = false, taakId = null, 
         ${voortgangBalk(voortgang)}</span></a></li>`).join('')}</ul>`
     : `<div class="kaart leeg"><p>${leeg}</p>
       <p><small>${magBeheren()
-    ? 'Maak een werkpakket met een inspectieronde aan (of voeg het object toe) en zet de ronde in de planning op actief.'
+    ? 'Maak een werkpakket met inspectieronde en zet de ronde op actief.'
     : 'Vraag de beheerder om een werkpakket aan te maken of de ronde actief te zetten.'}</small></p>
       ${magBeheren() && !mobiel ? `<div class="knoppen" style="justify-content:center"><a class="knop primair" href="#/werkpakketten/nieuw${objectId ? `?object=${esc(objectId)}` : ''}">+ Werkpakket${object ? ' met dit object' : ''}</a>
         <a class="knop" href="#/planning">Naar de planning</a></div>` : ''}</div>`}
@@ -10049,7 +10049,7 @@ function installKaart() {
     ? `<ol><li>Tik onderin Safari op ${deel} <strong>Deel</strong></li><li>Kies <strong>Zet op beginscherm</strong></li><li>Tik op <strong>Voeg toe</strong></li></ol>`
     : `<p id="install-uitleg">Open het browsermenu <strong>⋮</strong> en kies <strong>App installeren</strong> of <strong>Toevoegen aan startscherm</strong>.</p>`;
   return `<section class="minstall"><img src="icons/icon-192.png" alt="" width="44" height="44">
-    <div><strong>Zet de app op je beginscherm</strong><small>Opent op volledig scherm en werkt betrouwbaarder offline.</small>
+    <div><strong>Zet de app op je beginscherm</strong><small>Volledig scherm, beter offline.</small>
       ${uitleg}
       <div class="knoppen"><button class="knop primair" id="installeer-knop" type="button" ${installPrompt ? '' : 'hidden'}>${I.installeer} Installeren</button>
         <button class="knop" id="install-later" type="button">Later</button></div></div></section>`;
@@ -10223,7 +10223,7 @@ async function mobielVrijgaven(_, q = new URLSearchParams()) {
     const href = (x) => (x.vrijgave ? `#/m/vrijgave/${encodeURIComponent(x.vrijgave.id)}` : `#/m/vrijgave/nieuw?object=${encodeURIComponent(x.object.id)}${pakket ? `&pakket=${encodeURIComponent(pakket.id)}` : ''}`);
     const statusChip = (x) => `<span class="ffstatus" style="--k:${eco.OBJECT_STATUS[x.status].kleur}">${esc(eco.OBJECT_STATUS[x.status].label)}${x.vrijgave?.geldigTot && ['geldig', 'voorwaarden'].includes(x.status) ? ` t/m ${datumNL(x.vrijgave.geldigTot)}` : ''}</span>`;
     if (!ov.totaal) {
-      inhoud.innerHTML = `<p class="mleeg">${pakket ? 'Dit werkpakket heeft geen objecten.' : 'Er zijn nog geen vrijgaven en geen werkpakketten met “vrijgave vereist”. Kies hierboven een werkpakket om de objecten te zien en een vrijgave aan te vragen.'}</p>`;
+      inhoud.innerHTML = `<p class="mleeg">${pakket ? 'Dit werkpakket heeft geen objecten.' : 'Nog geen vrijgaven. Kies hierboven een werkpakket.'}</p>`;
       return;
     }
     if (keuze.weergave === 'lijst') {
@@ -10704,7 +10704,7 @@ async function werkpakketKiezer(objectId, { mobiel = false, taakId = null, maatr
     : `Er ${mobiel ? 'is voor jou' : 'is'} geen actieve werkronde.`;
   const storingHref = `${mobiel ? '#/m/storing' : '#/storing'}${objectId || maatregel ? `?${new URLSearchParams({ ...(objectId ? { object: objectId } : {}), ...(maatregel ? { maatregel } : {}) })}` : ''}`;
   const storingOptie = mag('storing') ? `<a class="kaart storingoptie" href="${storingHref}">${I.let}
-    <span><strong>Storing of gebrek oplossen</strong><small>Zonder werkpakket – voor iets wat direct opgelost moet worden, ook buiten werktijd.</small></span></a>` : '';
+    <span><strong>Storing of gebrek oplossen</strong><small>Zonder werkpakket, direct oplossen.</small></span></a>` : '';
   app.innerHTML = `${kop}
     ${storingOptie}
     ${lijst.length ? `<ul class="mlijst pakketlijst ${mobiel ? '' : 'kaart'}">${lijst.map(({ pakket: v, voortgang }) => `
@@ -10908,7 +10908,7 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
     <div class="veld breed"><label class="vereist">Herstel</label>${segment('resultaat', st.resultaat ?? 'opgelost', Object.entries(STORING_RESULTAAT).map(([k, x]) => [k, x.kort]))}
       <small class="zacht"><strong>Functioneel</strong>: werkt weer, melding blijft open. <strong>Definitief</strong>: melding dicht. <strong>Niet hersteld</strong>: vervolg nodig.</small></div>
     <div class="veld breed inzetveld"><label class="vereist">Bestede uren</label>
-      <small class="zacht">Per regel wat er is ingezet: werknemers, auto, boot, enz. Aantal × uren telt op.</small>
+      <small class="zacht">Per regel: mensen of materieel, aantal × uren.</small>
       <div class="tabelhouder"><table class="inzettabel"><thead><tr><th>Wat</th><th>Wie / welke</th><th>Aantal</th><th>Uren</th><th></th></tr></thead>
         <tbody id="inzet-rijen"></tbody></table></div>
       <div class="inzetvoet"><button type="button" class="knop klein" id="inzet-erbij">＋ Regel toevoegen</button><span id="inzet-totaal"></span></div></div>`
@@ -10965,7 +10965,7 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
     extraObj = extraObj.filter((x) => x !== hoofd && objecten.some((o) => o.id === x));
     if (!extraObj.length) {
       el.innerHTML = `<button type="button" class="linkknop" data-meerw-kies="zoek">＋ Meer objecten bij deze werkzaamheid</button>
-        <small class="zacht">Hetzelfde werk op meerdere objecten van dit werkpakket: per object wordt een registratie vastgelegd.</small>`;
+        <small class="zacht">Eén registratie per gekozen object.</small>`;
       return;
     }
     el.innerHTML = `<label>Ook uitgevoerd op <span class="teller">${extraObj.length}</span></label>
@@ -19120,7 +19120,7 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
     ${mobiel ? '' : `<div class="veld"><label for="f-toegewezen">Wie lost het op?</label><select id="f-toegewezen" name="toegewezenAan">${optie('', 'Iedereen', m.toegewezenAan)}${leden.map((e) => optie(e, naamVan(e), m.toegewezenAan)).join('')}</select></div>
     <div class="veld breed"><label for="f-opmerking">Instructie voor buiten</label><textarea id="f-opmerking" name="opmerking" maxlength="1000" style="min-height:60px" placeholder="bijv. sleutel bij de beheerder ophalen, melder bellen: 06-…">${esc(m.opmerking ?? '')}</textarea></div>`}`;
   const titel = bestaand ? 'Melding bewerken' : mobiel ? 'Storing of gebrek melden' : 'Storing of gebrek klaarzetten';
-  const uitleg = mobiel ? 'Je lost het nu niet op: de melding komt in het register en blijft open tot iemand hem oplost.' : 'De melding verschijnt op de telefoons onder "Storingen en gebreken" en blijft open tot een registratie hem oplost.';
+  const uitleg = mobiel ? 'Komt open in het register tot iemand hem oplost.' : 'De melding verschijnt op de telefoons onder "Storingen en gebreken" en blijft open tot een registratie hem oplost.';
   app.innerHTML = mobiel ? `
     <div class="mkop"><a href="${terug}" class="mterug" aria-label="Terug">←</a><div><small>Register</small><h1>${titel}</h1></div></div>
     <div class="kaart mhier">${I.lijst} <small>${uitleg}</small></div>
@@ -19202,7 +19202,7 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
     extra = extra.filter((x) => x !== gekozenObject && objecten.some((o) => o.id === x));
     if (!extra.length) {
       el.innerHTML = `<button type="button" class="linkknop" data-meer-kies="zoek">＋ Meer objecten bij deze melding</button>
-        <small class="zacht">Alleen nodig als één storing of gebrek meerdere objecten raakt.</small>`;
+        <small class="zacht">Alleen als het meerdere objecten raakt.</small>`;
       return;
     }
     el.innerHTML = `<label>Ook betrokken objecten <span class="teller">${extra.length}</span></label>
@@ -22655,7 +22655,7 @@ async function vrijgaveFormulier(id, q = new URLSearchParams(), { mobiel = false
           <div class="veld breed" id="voorwaarden-veld"><label for="v-voorw">Voorwaarden / maatregelen voor de uitvoerder</label>
             <textarea id="v-voorw" data-v="voorwaarden" placeholder="bijv. zone van 25 m rond nest (markering) ontzien; van binnen naar buiten maaien; maaihoogte min. 10 cm">${esc(v.voorwaarden)}</textarea></div>
           <div class="veld"><label for="v-geldig" class="vereist">Geldig t/m</label><input id="v-geldig" data-v="geldigTot" type="date" value="${esc(v.geldigTot)}">
-            <small>De gedragscode noemt geen vaste termijn; houd die kort, zeker in het broedseizoen.</small></div>
+            <small>Houd kort, zeker in het broedseizoen.</small></div>
           <div class="veld"><label>&nbsp;</label><label class="vink"><input type="checkbox" data-v="begeleiding" ${v.begeleiding ? 'checked' : ''}><span>Ecologische begeleiding tijdens uitvoering nodig</span></label></div>
           <div class="veld breed" id="begeleiding-veld" ${v.begeleiding ? '' : 'hidden'}><label for="v-beg">Wanneer / hoe begeleiden</label>
             <input id="v-beg" data-v="begeleidingToelichting" value="${esc(v.begeleidingToelichting)}"></div>
