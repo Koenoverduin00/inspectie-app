@@ -3339,6 +3339,8 @@ function koppelObjectKeuze(root, objecten, { idVeld = 'f-object' } = {}) {
 // Ingetekende locaties (bijv. schade): magenta met witte rand en arcering, zodat ze afsteken tegen de statuskleuren
 // (oranje/groen/geel/grijs) en de luchtfoto. Eigen laag bovenop; klikken gaat door naar de vlakken eronder.
 const INTEKEN_KLEUR = '#e6007e';
+// Pas zichtbaar vanaf straatniveau; uitgezoomd geven ze alleen ruis.
+const INTEKEN_VANAF_ZOOM = 17;
 let intekenPatroonNr = 0;
 function intekeningLaag(L, map, lijst) {
   if (!map.getPane('intekenen')) {
@@ -3372,6 +3374,18 @@ function intekeningLaag(L, map, lijst) {
       <rect width="10" height="10" fill="${INTEKEN_KLEUR}" fill-opacity="0.22"></rect><line x1="0" y1="0" x2="0" y2="10" stroke="${INTEKEN_KLEUR}" stroke-width="3" stroke-opacity="0.75"></line></pattern>`;
     svg.prepend(defs);
   }
+  // Pas tonen bij ver inzoomen (de svg met het patroon blijft bestaan, alleen de lagen gaan weg).
+  const lagen = groep.getLayers();
+  const zichtbaar = () => map.getZoom() >= INTEKEN_VANAF_ZOOM;
+  let aan = true;
+  const werkBij = () => {
+    if (!map._loaded || zichtbaar() === aan) return;
+    aan = zichtbaar();
+    for (const l of lagen) (aan ? groep.addLayer(l) : groep.removeLayer(l));
+  };
+  map.on('zoomend', werkBij);
+  groep.on('remove', () => map.off('zoomend', werkBij));
+  if (map._loaded) werkBij(); else map.whenReady(werkBij);
   return groep;
 }
 
@@ -20044,7 +20058,12 @@ async function pakketFormulier(id, q = new URLSearchParams()) {
       const k = await kaartKlaar;
       const x = intekeningen[Number(z.dataset.intZoom)];
       const b = gis.bbox(x.geometrie);
-      if (k && b) { k.map.fitBounds([[b[1], b[0]], [b[3], b[2]]], { padding: [60, 60], maxZoom: 20 }); kaartInBeeld(); }
+      if (k && b) {
+        // Minstens zo ver ingezoomd dat de tekening zichtbaar is.
+        const grenzen = window.L.latLngBounds([[b[1], b[0]], [b[3], b[2]]]);
+        const zoom = Math.max(INTEKEN_VANAF_ZOOM, Math.min(20, k.map.getBoundsZoom(grenzen.pad(0.2))));
+        k.map.setView(grenzen.getCenter(), zoom); kaartInBeeld();
+      }
       return;
     }
     const w = e.target.closest('[data-int-weg]');

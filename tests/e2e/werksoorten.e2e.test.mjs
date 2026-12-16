@@ -101,11 +101,16 @@ test('Locatie intekenen per werksoort: standaard uit; ingetekende schade koppelt
   assert.ok(pakket.objecten.includes(vlak.id) && pakket.intekeningen[0].objectIds.includes(vlak.id));
   // Pakketpagina: de schade valt op (label met omschrijving, magenta met arcering)
   await P.goto(`${server.url}/#/werkpakketten/${pakket.id}`);
+  await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('#pakketkaart')?.leafletKaart)), { wat: 'pakketkaart' });
+  // Uitgezoomd geen schade (pas vanaf straatniveau), ingezoomd wel.
+  await P.evaluate(([lng, lat]) => document.querySelector('#pakketkaart').leafletKaart.setView([lat, lng], 14, { animate: false }), midden);
+  await P.waitForTimeout(300);
+  assert.equal(await P.locator('#pakketkaart .intekenlabel').count(), 0, 'uitgezoomd geen schadelabel');
+  await P.evaluate(([lng, lat]) => document.querySelector('#pakketkaart').leafletKaart.setView([lat, lng], 20, { animate: false }), midden);
   await P.waitForSelector('#pakketkaart .intekenlabel');
   assert.match(await P.textContent('[data-referentie]'), /PO-2026-0815/, 'referentie op de pakketpagina');
   assert.match(await P.textContent('#pakketkaart .intekenlabel'), /Schade zetsteen/);
   assert.equal(await P.locator('#pakketkaart pattern[id^=arcering]').count(), 1, 'arcering');
-  await P.evaluate(([lng, lat]) => document.querySelector('#pakketkaart').leafletKaart.setView([lat, lng], 20, { animate: false }), midden);
   await P.waitForTimeout(800);
   if (FOTO) await (await P.$('#pakketkaart')).screenshot({ path: `${FOTO}/pakket-schade-kaart.png` });
   // Telefoonkaart: de schade staat ook daar bovenop het grote vlak
@@ -124,6 +129,8 @@ test('Locatie intekenen per werksoort: standaard uit; ingetekende schade koppelt
   await P.setViewportSize({ width: 390, height: 844 });
   await P.goto(`${server.url}/#/m/kaart`);
   await P.reload();
+  await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('#veldkaart')?.leafletKaart)), { wat: 'telefoonkaart' });
+  await P.evaluate(([lng, lat]) => document.querySelector('#veldkaart').leafletKaart.setView([lat, lng], 18, { animate: false }), midden);
   await P.waitForSelector('#veldkaart .intekenlabel');
   assert.match(await P.textContent('#veldkaart .intekenlabel'), /Schade zetsteen/);
   if (FOTO) await (await P.$('#veldkaart')).screenshot({ path: `${FOTO}/mobiel-schade-kaart.png` });
