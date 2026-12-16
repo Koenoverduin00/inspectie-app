@@ -9591,6 +9591,13 @@ async function mobielKaart() {
   });
   if (!kaart) return;
   const L = window.L;
+  // Ingetekende locaties (bijv. schade) van de werkpakketten op de kaart, bovenop de grote vlakken.
+  const getekend = new Map();
+  for (const { pakket: v } of rondes) {
+    if (eff && !eff.has(v.id)) continue;
+    for (const x of v.intekeningen ?? []) if (x?.geometrie && !getekend.has(x.id)) getekend.set(x.id, x);
+  }
+  if (getekend.size) kaart.toonIntekeningen([...getekend.values()]);
   // --- Meerdere objecten selecteren (alleen werkzaamheden, niet bij inspecties en schouw) ---
   const kiesKnop = app.querySelector('#mkies');
   const werkKeuzes = () => rondes.filter(({ pakket: v, voortgang: vg }) => v.soort !== 'inspectie' && (!eff || eff.has(v.id))

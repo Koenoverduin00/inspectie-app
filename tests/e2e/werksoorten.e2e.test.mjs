@@ -108,6 +108,26 @@ test('Locatie intekenen per werksoort: standaard uit; ingetekende schade koppelt
   await P.evaluate(([lng, lat]) => document.querySelector('#pakketkaart').leafletKaart.setView([lat, lng], 20, { animate: false }), midden);
   await P.waitForTimeout(800);
   if (FOTO) await (await P.$('#pakketkaart')).screenshot({ path: `${FOTO}/pakket-schade-kaart.png` });
+  // Telefoonkaart: de schade staat ook daar bovenop het grote vlak
+  // (alleen actieve rondes staan op de telefoonkaart)
+  await P.evaluate((id) => new Promise((r, mis) => {
+    const q = indexedDB.open('inspectie-app');
+    q.onsuccess = () => {
+      const tx = q.result.transaction('werkpakketten', 'readwrite');
+      const s = tx.objectStore('werkpakketten');
+      const g = s.get(id);
+      g.onsuccess = () => { const p = g.result; p.rondes = p.rondes.map((x) => ({ ...x, status: 'actief' })); s.put(p); };
+      tx.oncomplete = () => { q.result.close(); r(); };
+      tx.onerror = () => mis(tx.error);
+    };
+  }), pakket.id);
+  await P.setViewportSize({ width: 390, height: 844 });
+  await P.goto(`${server.url}/#/m/kaart`);
+  await P.reload();
+  await P.waitForSelector('#veldkaart .intekenlabel');
+  assert.match(await P.textContent('#veldkaart .intekenlabel'), /Schade zetsteen/);
+  if (FOTO) await (await P.$('#veldkaart')).screenshot({ path: `${FOTO}/mobiel-schade-kaart.png` });
+  await P.setViewportSize({ width: 1280, height: 900 });
   // Bewerken: tekening is er nog; verwijderen met de vlakken erbij
   await P.goto(`${server.url}/#/werkpakketten/${pakket.id}/bewerken`);
   await P.waitForSelector('#pk-int-lijst li');
