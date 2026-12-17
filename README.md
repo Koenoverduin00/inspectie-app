@@ -2366,6 +2366,9 @@ Op de telefoonkaart (*Kaart*) staan de **open storingen en gebreken** uit het re
 - Tik op een driehoekje: nummer, soort, object, status, urgentie en omschrijving, met **Oplossen** (met het recht *Storingen oplossen*) en **Object**.
 - Aan/uit onder **Filter → Werkpakketten**: de optie *Storingen en gebreken* (met het aantal open) staat bovenaan de lijst. De keuze wordt
   per apparaat onthouden (standaard aan); uit telt mee in het aantal filters. *Wis filters* zet hem weer aan.
+- **Alleen storingen en gebreken**: zet in het filter alle werkpakketten uit (*Alle uit*) en laat *Storingen en gebreken* aan; de knop
+  wordt *Toon n storingen en gebreken*. De kaart toont dan geen objecten van werkpakketten, alle open storingen op elk zoomniveau en zoomt
+  erop in. De chip *Alleen storingen en gebreken* staat boven de kaart; het kruisje zet alle werkpakketten terug.
 - Alleen als de functie *Storingen* in het project aanstaat en er een kaart met werkpakketten is.
 
 ## Planning: werkpakketten inklappen

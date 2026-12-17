@@ -48,6 +48,27 @@ test('Telefoonkaart: laag met open storingen en gebreken', { timeout: 240_000 },
   await P.click('.leaflet-popup-content a:has-text("Oplossen")');
   await wachtTot(() => P.url().includes('#/m/storing?zaak=mk-open'), { wat: 'naar oplossen' });
 
+  // Alleen storingen en gebreken: alle werkpakketten uit, storingen aan.
+  await P.goto(`${server.url}/#/m/kaart`);
+  await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('#veldkaart')?.leafletKaart)), { wat: 'telefoonkaart' });
+  await zoom(11);
+  await P.click('#mfilter');
+  await P.waitForSelector('dialog.mfilterblad[open] #mf-storingen:checked');
+  await P.click('#mf-geen');
+  await wachtTot(async () => /Toon 1 storing en gebreken/.test(await P.textContent('#mf-toon')), { wat: 'knop alleen storingen' });
+  assert.equal(await P.isDisabled('#mf-toon'), false);
+  await P.click('#mf-toon');
+  await P.waitForSelector('#mpkchip.actief:has-text("Alleen storingen en gebreken")');
+  await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('#veldkaart')?.leafletKaart)), { wat: 'telefoonkaart' });
+  await P.waitForSelector('#veldkaart .storingpin');
+  assert.match(await P.textContent('#mtelling'), /^1 open storing en gebreken/, 'geen objecten van werkpakketten');
+  assert.equal(await P.isVisible('.mtedoenseg'), false);
+  if (FOTO) await P.screenshot({ path: `${FOTO}/mobiel-alleen-storingen.png` });
+  // Terug naar alle werkpakketten met het kruisje.
+  await P.click('#mpkchip [data-wis=pakketten]');
+  await wachtTot(async () => !/Alleen storingen/.test(await P.textContent('#mfilterchips')), { wat: 'weer alle werkpakketten' });
+  await wachtTot(async () => /te doen/.test(await P.textContent('#mtelling')), { wat: 'objecten terug' });
+
   // Uitzetten onder Filter (bij de werkpakketten): weg, telt als filter, en na herladen nog steeds uit.
   await P.goto(`${server.url}/#/m/kaart`);
   await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('#veldkaart')?.leafletKaart)), { wat: 'telefoonkaart' });

@@ -9410,12 +9410,14 @@ async function mobielKaart() {
       .filter((z) => (z.status === 'open' || z.status === 'bezig') && zaakPlek(z, g.objectMap))
     : [];
   let storingenAan = instelling.lees('mKaartStoringen', '1') === '1';
-  const eff = effectief(m, gekozenPk, st.soorten);
+  // Alleen storingen en gebreken: geen werkpakket aangevinkt, wel de storingen.
+  const alleenStoringen = Boolean(openZaken.length && storingenAan && instelling.lees('mKaartGeenPakketten', '') === '1');
+  const eff = alleenStoringen ? new Set() : effectief(m, gekozenPk, st.soorten);
   const inPk = () => zichtbaar(m, eff, false);
   const openInPk = () => inPk().filter(({ o }) => isTeDoen(statusVan(o.id))).length;
-  const aantalFilters = () => (openZaken.length && !storingenAan ? 1 : 0) + (gekozenPk.size ? 1 : 0) + (st.soorten.size ? 1 : 0) + (st.periode !== PL.PERIODE_STANDAARD ? 1 : 0) + (st.bereik === 'alle' ? 1 : 0);
+  const aantalFilters = () => (openZaken.length && !storingenAan ? 1 : 0) + (gekozenPk.size || alleenStoringen ? 1 : 0) + (st.soorten.size ? 1 : 0) + (st.periode !== PL.PERIODE_STANDAARD ? 1 : 0) + (st.bereik === 'alle' ? 1 : 0);
   const soortChipTekst = () => (st.soorten.size === 1 ? [...st.soorten][0] : `${st.soorten.size} soorten werk`);
-  const pkChipTekst = () => (gekozenPk.size === 1 ? metCode(pakketten.get([...gekozenPk][0])) : gekozenPk.size ? `${gekozenPk.size} van ${pakketten.size} werkpakketten` : `Alle werkpakketten (${pakketten.size})`);
+  const pkChipTekst = () => (alleenStoringen ? 'Alleen storingen en gebreken' : gekozenPk.size === 1 ? metCode(pakketten.get([...gekozenPk][0])) : gekozenPk.size ? `${gekozenPk.size} van ${pakketten.size} werkpakketten` : `Alle werkpakketten (${pakketten.size})`);
 
   app.innerHTML = `
     <div class="mkaartbalk">
@@ -9428,7 +9430,7 @@ async function mobielKaart() {
       <button type="button" class="mfchip" data-open="bereik">${I.gebruiker} ${st.bereik === 'alle' ? 'Alle actuele' : 'Aan mij'}</button>
       <button type="button" class="mfchip" data-open="periode">${I.kalender} ${esc(periodeLabel(st.periode))}</button>
       ${m.soorten.size > 1 ? `<span class="mfchip ${st.soorten.size ? 'actief' : ''}" id="msoortchip"><button type="button" data-open="soort">${I.werk} <span>${esc(st.soorten.size ? soortChipTekst() : 'Alle soorten werk')}</span></button>${st.soorten.size ? '<button type="button" class="mfwis" data-wis="soorten" aria-label="Alle soorten werk tonen">×</button>' : ''}</span>` : ''}
-      ${pakketten.size > 1 ? `<span class="mfchip ${gekozenPk.size ? 'actief' : ''}" id="mpkchip"><button type="button" data-open="pakketten">${I.pakket} <span>${esc(pkChipTekst())}</span></button>${gekozenPk.size ? '<button type="button" class="mfwis" data-wis="pakketten" aria-label="Alle werkpakketten tonen">×</button>' : ''}</span>` : ''}
+      ${pakketten.size > 1 || alleenStoringen ? `<span class="mfchip ${gekozenPk.size || alleenStoringen ? 'actief' : ''}" id="mpkchip"><button type="button" data-open="pakketten">${I.pakket} <span>${esc(pkChipTekst())}</span></button>${gekozenPk.size || alleenStoringen ? '<button type="button" class="mfwis" data-wis="pakketten" aria-label="Alle werkpakketten tonen">×</button>' : ''}</span>` : ''}
     </div>
     ${rondes.length ? `<div class="segment mtedoenseg" role="radiogroup" aria-label="Welke objecten">
       <label><input type="radio" name="mtd" value="" ${st.teDoen ? '' : 'checked'}><span>Alles <b id="mtdalles"></b></span></label>
@@ -9450,7 +9452,7 @@ async function mobielKaart() {
     const c = { bereik: st.bereik, periode: st.periode, teDoen: st.teDoen, labels: st.labels, storingen: storingenAan };
     let mm = model(c.bereik, c.periode);
     // Aangevinkte werkpakketten; standaard alle aangevinkt (= alles tonen).
-    c.sel = new Set(gekozenPk.size ? [...gekozenPk].filter((id) => mm.pakketten.has(id)) : mm.pakketten.keys());
+    c.sel = new Set(alleenStoringen ? [] : gekozenPk.size ? [...gekozenPk].filter((id) => mm.pakketten.has(id)) : mm.pakketten.keys());
     const allesAan = () => mm.pakketten.size > 0 && c.sel.size === mm.pakketten.size;
     /** Nieuw model (ander bereik of periode): stond alles aan, dan ook nu alles; anders de keuze behouden waar het pakket nog bestaat. */
     const herbouw = () => {
@@ -9497,9 +9499,10 @@ async function mobielKaart() {
     };
     const telling = () => {
       const n = tel(c.teDoen);
-      const geen = mm.pakketten.size && geenOver();
+      const alleenSt = Boolean(openZaken.length && c.storingen && !c.sel.size);
+      const geen = mm.pakketten.size && geenOver() && !alleenSt;
       const knop = d.querySelector('#mf-toon');
-      knop.textContent = geen ? 'Vink minstens één werkpakket aan' : n ? `Toon ${n} object${n === 1 ? '' : 'en'}` : 'Toon kaart (0 objecten)';
+      knop.textContent = alleenSt ? `Toon ${openZaken.length} storing${openZaken.length === 1 ? '' : 'en'} en gebreken` : geen ? 'Vink minstens één werkpakket of de storingen aan' : n ? `Toon ${n} object${n === 1 ? '' : 'en'}` : 'Toon kaart (0 objecten)';
       knop.disabled = Boolean(geen);
       d.querySelector('#mf-tdopen').textContent = tel(true);
       d.querySelector('#mf-tdalles').textContent = tel(false);
@@ -9561,7 +9564,7 @@ async function mobielKaart() {
     d.querySelector('#mf-alle').onclick = () => { (d._gevonden ?? []).forEach((id) => c.sel.add(id)); tekenPakketten(); telling(); };
     d.querySelector('#mf-geen').onclick = () => { (d._gevonden ?? []).forEach((id) => c.sel.delete(id)); tekenPakketten(); telling(); };
     d.querySelector('#mf-labels')?.addEventListener('change', (e) => { c.labels = e.target.checked; });
-    d.querySelector('#mf-storingen')?.addEventListener('change', (e) => { c.storingen = e.target.checked; e.target.closest('.mfpk').classList.toggle('aan', c.storingen); });
+    d.querySelector('#mf-storingen')?.addEventListener('change', (e) => { c.storingen = e.target.checked; e.target.closest('.mfpk').classList.toggle('aan', c.storingen); telling(); });
     d.querySelector('#mf-wis').onclick = () => {
       Object.assign(c, { bereik: 'mij', periode: PL.PERIODE_STANDAARD, teDoen: false, storingen: true });
       const stv = d.querySelector('#mf-storingen');
@@ -9582,6 +9585,7 @@ async function mobielKaart() {
       instelling.schrijf('mKaartTeDoen', c.teDoen ? '1' : '');
       instelling.schrijf('mKaartLabels', c.labels ? '1' : '0');
       instelling.schrijf('mKaartStoringen', c.storingen ? '1' : '0');
+      instelling.schrijf('mKaartGeenPakketten', openZaken.length && c.storingen && !c.sel.size ? '1' : '');
       // Alles aangevinkt = alles tonen (ook werkpakketten die later actueel worden).
       instelling.schrijf('mKaartPakketten', JSON.stringify(allesAan() ? [] : [...c.sel]));
       instelling.schrijf('mKaartSoorten', JSON.stringify([...c.soorten]));
@@ -9657,12 +9661,18 @@ async function mobielKaart() {
     }
     const STORING_VANAF_ZOOM = 15;
     const werkStoringenBij = () => {
-      const tonen = storingenAan && kaart.map.getZoom() >= STORING_VANAF_ZOOM;
+      const tonen = storingenAan && (alleenStoringen || kaart.map.getZoom() >= STORING_VANAF_ZOOM);
       if (tonen && !kaart.map.hasLayer(stLaag)) stLaag.addTo(kaart.map);
       else if (!tonen && kaart.map.hasLayer(stLaag)) stLaag.remove();
     };
     kaart.map.on('zoomend', werkStoringenBij);
     werkStoringenBij();
+    if (alleenStoringen) {
+      // Inzoomen op de storingen (tenzij het onthouden beeld er al een toont).
+      const b = L.latLngBounds(stLaag.getLayers().map((l) => l.getLatLng()));
+      const inBeeldNu = stLaag.getLayers().some((l) => kaart.map.getBounds().contains(l.getLatLng()));
+      if (b.isValid() && (!kaart.hersteld || !inBeeldNu)) kaart.map.fitBounds(b, { padding: [40, 40], maxZoom: 17, animate: false });
+    }
   }
   // --- Meerdere objecten selecteren (alleen werkzaamheden, niet bij inspecties en schouw) ---
   const kiesKnop = app.querySelector('#mkies');
@@ -9783,7 +9793,10 @@ async function mobielKaart() {
   const werkTellingBij = () => {
     const n = inPk().length;
     const o = openInPk();
-    app.querySelector('#mtelling').textContent = `${o} te doen · ${n - o} klaar`;
+    app.querySelector('#mtelling').textContent = alleenStoringen ? `${openZaken.length} open storing${openZaken.length === 1 ? '' : 'en'} en gebreken` : `${o} te doen · ${n - o} klaar`;
+    // Alleen storingen: geen keuze tussen alles en te doen, en geen objecten kiezen.
+    app.querySelector('.mtedoenseg')?.toggleAttribute('hidden', alleenStoringen);
+    app.querySelector('#mkies')?.toggleAttribute('hidden', alleenStoringen);
     app.querySelector('#mtdalles').textContent = n;
     app.querySelector('#mtdopen').textContent = o;
   };
@@ -9823,6 +9836,7 @@ async function mobielKaart() {
   }));
   app.querySelector('[data-wis=pakketten]')?.addEventListener('click', () => {
     instelling.schrijf('mKaartPakketten', '[]');
+    instelling.schrijf('mKaartGeenPakketten', '');
     mobielKaart();
   });
   app.querySelector('[data-wis=soorten]')?.addEventListener('click', () => {
