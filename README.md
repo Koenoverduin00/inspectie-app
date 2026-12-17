@@ -694,6 +694,12 @@ behandeling is. Aan (standaard, ook voor bestaande meldingen): de melding staat 
 (veld `buiten` in de melding, gesynchroniseerd). Buiten gemelde zaken staan altijd buiten. De kolom heeft een filter (Ja / Nee) en
 is net als de andere kolommen te verplaatsen of te verbergen via *Kolommen*.
 
+## Storing of gebrek oplossen vanuit het register
+
+Open je het formulier vanuit het storingen- en gebrekenregister (klaargezette melding of vervolg), dan liggen **Wat is het?** en
+**Soort werkzaamheid** vast: ze staan als alleen-lezen vak met een slotje en gaan ongewijzigd mee bij opslaan. Het meldmoment
+uit het register staat ingevuld in **Gemeld / ontdekt om** (in de eigen tijdzone). Zonder register (zelf oplossen) blijven beide keuzelijsten.
+
 ## Storingen- en gebrekenregister op de kaart
 
 Het register heeft een omschakeling **Lijst / Kaart**, op de pc en op de telefoon. De keuze wordt per apparaat

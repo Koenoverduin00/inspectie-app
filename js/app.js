@@ -3310,7 +3310,7 @@ function objectKeuzeVeld(objecten, gekozenId, { label = 'Object', idVeld = 'f-ob
   return `<div class="veld breed objectkeuzeveld"><label class="vereist">${esc(label)}</label>
     <input type="hidden" id="${idVeld}" name="objectId" value="${esc(gekozenId ?? '')}">
     <div class="objectkeuze">
-      <div class="objectkeuze-tekst" data-okeuze-tekst>${o ? `<strong>${esc(o.code)}</strong> – ${esc(o.naam)}${o.type ? `<small>${esc(o.type)}</small>` : ''}` : '<span class="zacht">Nog geen object gekozen</span>'}</div>
+      <div class="objectkeuze-tekst" data-okeuze-tekst>${o ? `<span><strong>${esc(o.code)}</strong> – ${esc(o.naam)}</span>${o.type ? `<small>${esc(o.type)}</small>` : ''}` : '<span class="zacht">Nog geen object gekozen</span>'}</div>
       <div class="knoppen">
         <button type="button" class="knop klein${o ? '' : ' primair'}" data-okies="zoek">${I.lijst} Zoeken</button>
         <button type="button" class="knop klein" data-okies="kaart">${I.kaart} Op kaart</button>
@@ -3328,7 +3328,7 @@ function koppelObjectKeuze(root, objecten, { idVeld = 'f-object' } = {}) {
     if (!id || id === veld.value) return;
     veld.value = id;
     const o = objecten.find((x) => x.id === id);
-    root.querySelector('[data-okeuze-tekst]').innerHTML = `<strong>${esc(o.code)}</strong> – ${esc(o.naam)}${o.type ? `<small>${esc(o.type)}</small>` : ''}`;
+    root.querySelector('[data-okeuze-tekst]').innerHTML = `<span><strong>${esc(o.code)}</strong> – ${esc(o.naam)}</span>${o.type ? `<small>${esc(o.type)}</small>` : ''}`;
     root.querySelectorAll('[data-okies="zoek"]').forEach((b) => b.classList.remove('primair'));
     formulierGewijzigd = true;
     veld.dispatchEvent(new Event('change', { bubbles: true }));
@@ -10837,7 +10837,7 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
   if (isStoring && !bestaand && (zaakMelding || zaakEerder)) {
     const bron = zaakMelding ?? { ...zaakEerder.storing, objectId: zaakEerder.objectId };
     w.objectId = w.objectId || bron.objectId || '';
-    w.storing = { ...w.storing, type: bron.type || w.storing.type, melding: bron.melding || '', referentie: bron.referentie || '', gemeldOp: bron.gemeldOp || w.storing.gemeldOp };
+    w.storing = { ...w.storing, type: bron.type || w.storing.type, melding: bron.melding || '', referentie: bron.referentie || '', gemeldOp: alsLokaleTijd(bron.gemeldOp) || w.storing.gemeldOp };
   }
   // Eerder functioneel hersteld? Dan is dit het definitieve herstel: laat zien wat er toen is gedaan en wat er nog moest.
   const functioneelEerder = isStoring && zaakId ? (await inProject('werkzaamheden'))
@@ -10963,9 +10963,13 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
   const st = w.storing ?? {};
   // Bestede uren (tabel): bestaande regels, of één regel voor de uitvoerder.
   let inzet = (st.inzet?.length ? st.inzet : [{ middel: IZ.MENS, omschrijving: w.uitvoerder || '', aantal: 1, uren: '' }]).map((r) => ({ ...r }));
+  // Vanuit het storingen- en gebrekenregister: soort en type werk liggen vast.
+  const uitRegister = isStoring && Boolean(zaakMelding || zaakEerder);
+  const vastVeld = (label, naam, waarde) => `<div class="veld${mobiel ? ' breed' : ''}"><span class="label">${esc(label)}</span>
+      <input type="hidden" name="${naam}" value="${esc(waarde)}"><div class="vastwaarde" title="Uit het storingen- en gebrekenregister">${I.slot} <span>${esc(waarde)}</span></div></div>`;
   const storingVelden = isStoring ? `
-    <div class="veld${mobiel ? ' breed' : ''}"><label for="f-stype" class="vereist">Wat is het?</label>
-      <select id="f-stype" name="stype">${STORING_TYPEN.map((x) => optie(x, x, st.type)).join('')}</select></div>
+    ${uitRegister ? vastVeld('Wat is het?', 'stype', st.type || STORING_TYPEN[0]) : `<div class="veld${mobiel ? ' breed' : ''}"><label for="f-stype" class="vereist">Wat is het?</label>
+      <select id="f-stype" name="stype">${STORING_TYPEN.map((x) => optie(x, x, st.type)).join('')}</select></div>`}
     <div class="veld${mobiel ? ' breed' : ''}"><label for="f-gemeld">Gemeld / ontdekt om</label><input id="f-gemeld" name="gemeldOp" type="datetime-local" value="${esc(st.gemeldOp ?? '')}"></div>
     <div class="veld${mobiel ? ' breed' : ''}"><label for="f-referentie">Referentie</label><input id="f-referentie" name="referentie" maxlength="80" autocomplete="off" value="${esc(st.referentie ?? '')}" placeholder="bijv. ticketnummer"></div>
     <div class="veld breed"><label for="f-melding" class="vereist">Wat was er aan de hand?</label>
@@ -10980,8 +10984,8 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
     ${objectVeld}
     ${kanMeer ? '<div class="veld breed meerobjecten" id="f-meerveld"></div>' : ''}
     ${storingVelden}
-    <div class="veld breed"><label for="f-soort" class="vereist">Soort werkzaamheid</label>
-      <select id="f-soort" name="soort" required><option value="">– kies –</option>${[...new Set([...(isStoring ? [STORING_SOORT] : []), ...werkSoorten(), ...(w.soort ? [w.soort] : [])])].map((s) => optie(s, s, w.soort)).join('')}</select></div>
+    ${uitRegister ? vastVeld('Soort werkzaamheid', 'soort', w.soort || STORING_SOORT).replace('class="veld', 'class="veld breed') : `<div class="veld breed"><label for="f-soort" class="vereist">Soort werkzaamheid</label>
+      <select id="f-soort" name="soort" required><option value="">– kies –</option>${[...new Set([...(isStoring ? [STORING_SOORT] : []), ...werkSoorten(), ...(w.soort ? [w.soort] : [])])].map((s) => optie(s, s, w.soort)).join('')}</select></div>`}
     <div class="veld"><label for="f-datum" class="vereist">Startdatum</label><input id="f-datum" name="datum" type="date" required value="${esc(w.datum)}"></div>
     <div class="veld"><label for="f-eind" class="vereist">Einddatum</label><input id="f-eind" name="eindDatum" type="date" required value="${esc(w.eindDatum || w.datum)}" min="${esc(w.datum)}">
       <small class="zacht">${datumsGelijk ? 'Gaat standaard mee met de startdatum.' : 'Staat standaard op de startdatum; pas aan bij werk van meerdere dagen.'}</small></div>
@@ -11490,6 +11494,15 @@ const STORING_RESULTAAT = {
   opgelost: { label: SR.RESULTAAT.opgelost.label, kort: SR.RESULTAAT.opgelost.kort, kleur: '#1a7f37' },
   niet: { label: SR.RESULTAAT.niet.label, kort: SR.RESULTAAT.niet.kort, kleur: '#d1452f' },
 };
+/** Tijdstip (ISO of al lokaal) als waarde voor een datetime-local-veld: 'jjjj-mm-ddTuu:mm' in de eigen tijdzone. */
+const alsLokaleTijd = (v) => {
+  const t = String(v ?? '');
+  if (!t || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(t)) return t;
+  const d = new Date(t);
+  if (Number.isNaN(d.getTime())) return '';
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
 const nuLokaal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const storingLabel = (w) => (w?.storing ? `<span class="label-status storinglabel" style="--k:${STORING_RESULTAAT[w.storing.resultaat]?.kleur ?? '#5b6875'}">${I.let} ${esc(w.storing.type || 'Storing')}</span>` : '');
 const datumTijdNL = (v) => (v ? `${datumNL(String(v).slice(0, 10))} ${String(v).slice(11, 16)}`.trim() : '');
@@ -11531,7 +11544,7 @@ function weerAutomatisch(sel, bronEl, objectFn, zet) {
 function persoonVeld(naam, label, waarde, { vereist = false } = {}) {
   const v = String(waarde ?? '').trim();
   if (v) return `<input type="hidden" name="${naam}" id="f-${naam}" value="${esc(v)}">
-    <div class="veld persoonveld"><span class="label">${esc(label)}</span><p class="zacht" style="margin:.2rem 0">${I.gebruiker ?? ''} ${esc(v)}<br><small>Uit je account</small></p></div>`;
+    <div class="veld persoonveld"><span class="label">${esc(label)}</span><div class="persoonwaarde">${I.gebruiker ?? ''} <span>${esc(v)}</span></div><small class="zacht">Uit je account</small></div>`;
   return `<div class="veld"><label for="f-${naam}"${vereist ? ' class="vereist"' : ''}>${esc(label)}</label><input id="f-${naam}" name="${naam}" maxlength="100" value=""></div>`;
 }
 /** Toegangsregels gelden voor ingelogde projectleden; beheerders en lokaal gebruik zien alles. */

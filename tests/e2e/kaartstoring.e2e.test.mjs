@@ -73,6 +73,13 @@ test('Telefoonkaart: laag met open storingen en gebreken', { timeout: 240_000 },
   if (FOTO) await (await P.$('#veldkaart')).screenshot({ path: `${FOTO}/mobiel-storing-popup.png` });
   await P.click('.leaflet-popup-content a:has-text("Oplossen")');
   await wachtTot(() => P.url().includes('#/m/storing?zaak=mk-open'), { wat: 'naar oplossen' });
+  // Vanuit het register: type en soort werk liggen vast, het meldmoment staat ingevuld.
+  await P.waitForSelector('form .vastwaarde');
+  assert.equal(await P.$('select[name=stype]'), null, 'type niet aan te passen');
+  assert.equal(await P.$('select[name=soort]'), null, 'soort werk niet aan te passen');
+  assert.equal(await P.$eval('input[name=stype]', (e) => e.value), 'Storing');
+  assert.ok(await P.$eval('input[name=soort]', (e) => e.value), 'soort werk ingevuld');
+  assert.match(await P.$eval('#f-gemeld', (e) => e.value), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'meldmoment ingevuld');
 
   // Alleen storingen en gebreken: alle werkpakketten uit, storingen aan.
   await P.goto(`${server.url}/#/m/kaart`);
