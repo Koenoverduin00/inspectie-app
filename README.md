@@ -2406,6 +2406,34 @@ vlakken en lijnen ver uitgezoomd bijna onzichtbaar. Elk vlak of elke lijn die op
 12 pixels krijgt dan een **bolletje in zijn eigen kleur** op zijn midden. Aanwijzen toont code en naam; klikken zoomt in
 op het object. Inzoomen laat de bolletjes vanzelf verdwijnen. Punten hebben al een bolletje en krijgen er geen extra.
 
+## Geschiedenis en aantekeningen bij storingen en gebreken
+
+Elke storing of elk gebrek heeft een **geschiedenis**: een tijdlijn, oudste eerst. Daarin staan:
+- **Gemeld of klaargezet:** wanneer, door wie, de melding en de opmerking van kantoor.
+- **Elk bezoek** met het resultaat: functioneel hersteld, definitief hersteld, of *Geweest, niet hersteld*. Daarbij staan wat er is
+  gedaan en welk vervolg nodig is.
+- **Aantekeningen:** korte notities zonder bezoek, bijv. "klant gebeld" of "sleutel ligt bij de portier".
+
+**Waarom niet hersteld?** Kies je bij *Herstel* voor *Niet hersteld*, dan vraagt het formulier de reden:
+- Geen toegang
+- Materiaal of onderdeel nodig
+- Andere ploeg of specialist nodig
+- Niet aangetroffen
+- Weer of veiligheid
+- Anders
+
+De reden staat als rood label in de geschiedenis, zodat wie hierna komt ziet dat er al iemand is geweest.
+
+**Waar staat de geschiedenis?**
+- **Oplosformulier:** bovenaan, open zodra er al iemand is geweest of er aantekeningen zijn.
+- **Telefoonregister:** elke kaart toont het laatste bezoek of de laatste aantekening (met de reden). Met de knop *Geschiedenis*
+  (met het aantal) open je de hele tijdlijn.
+- **Pc-register:** de knop *Geschiedenis* staat bij elke regel. Zoeken vindt ook tekst uit aantekeningen.
+
+**Aantekening toevoegen** kan op al deze plekken. De aantekening wordt meteen bewaard, ook zonder het formulier op te slaan. De
+opdrachtgever kan alleen lezen. Aantekeningen worden alleen toegevoegd, niet gewijzigd. Ze staan op de melding (of bij een buiten gemelde
+zaak op de eerste registratie). Bij synchroniseren worden aantekeningen van verschillende toestellen samengevoegd, zonder conflict.
+
 ## Telefoonkaart: storingen en gebreken als laag
 
 Op de telefoonkaart (*Kaart*) staan de **open storingen en gebreken** uit het register als eigen laag. Ze hebben hetzelfde **icoontje per soort** als de registerkaart (storing geel met stroomteken, gebrek oranje, enz.).

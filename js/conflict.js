@@ -9,7 +9,9 @@ export const STORES = ['werkzaamheden', 'inspecties', 'meldingen', 'vrijgaven', 
 /** Velden die niet tot de inhoud horen (tijden, sync-administratie). */
 const META = new Set(['id', 'projectId', 'gewijzigd', 'gewijzigdDoor', 'aangemaakt', '_basis', 'conflict', 'sync_tijd',
   // Administratie die bij elke opslag meeverandert (opnieuw ingediend); gaat mee met de gekozen versie.
-  'beoordeling']);
+  'beoordeling',
+  // Aantekeningen worden altijd samengevoegd (metAantekeningen), nooit als conflict gezien.
+  'aantekeningen']);
 
 /** De inhoud van een record, zonder administratie. */
 export function inhoud(rec) {
@@ -48,6 +50,19 @@ export function isConflict(lokaal, server) {
   if (zelfdeTijd(server.gewijzigd, lokaal._basis) || zelfdeTijd(server.gewijzigd, lokaal.gewijzigd)) return false;
   if (server.verwijderd) return true; // op een ander toestel verwijderd
   return verschilt(lokaal, server.data);
+}
+
+/**
+ * Aantekeningen (een lijst met id's, alleen toevoegen) van twee versies samengevoegd. Zo gaat een aantekening van een
+ * ander toestel nooit verloren en geeft alleen een nieuwe aantekening geen conflict. Gewijzigd wordt 'nu' als er iets
+ * bij kwam, zodat de samengevoegde versie wint.
+ */
+export function metAantekeningen(lokaal, serverData, { nu = new Date().toISOString() } = {}) {
+  const eigen = lokaal?.aantekeningen ?? [];
+  const ids = new Set(eigen.map((x) => x.id));
+  const extra = (serverData?.aantekeningen ?? []).filter((x) => x?.id && !ids.has(x.id));
+  if (!extra.length) return lokaal;
+  return { ...lokaal, aantekeningen: [...eigen, ...extra].sort((x, y) => String(x.op ?? '').localeCompare(String(y.op ?? ''))), gewijzigd: nu };
 }
 
 /**

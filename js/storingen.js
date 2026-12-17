@@ -89,6 +89,11 @@ export const RESULTAAT = {
   niet: { label: 'Niet hersteld – vervolg nodig', kort: 'Niet hersteld' },
 };
 
+/** Waarom niet hersteld? Zo is zichtbaar dat iemand is geweest maar niets kon doen. */
+export const REDENEN = [['toegang', 'Geen toegang'], ['materiaal', 'Materiaal of onderdeel nodig'], ['specialist', 'Andere ploeg of specialist nodig'],
+  ['nietgevonden', 'Niet aangetroffen'], ['weer', 'Weer of veiligheid'], ['anders', 'Anders']];
+export const REDEN_LABEL = Object.fromEntries(REDENEN);
+
 export const STATUS = {
   open: { label: 'Open', klasse: 'binnenkort' },
   bezig: { label: 'In behandeling', klasse: 'deels' },
@@ -160,7 +165,49 @@ function maak(id, bron, m, acties) {
     functioneelOp: moment(acties.find((a) => ['tijdelijk', 'opgelost'].includes(a.storing?.resultaat))) || '',
     herstel: status === 'bezig' && laatste?.storing?.resultaat === 'tijdelijk' ? 'functioneel' : status === 'opgelost' ? 'definitief' : '',
     uren: IZ.totalen(inzet),
+    // Aantekeningen staan op de melding, of bij een buiten gemelde zaak op de eerste registratie (zie aantekeningPlek).
+    aantekeningen: uniekOpId([...(m.aantekeningen ?? []), ...acties.flatMap((a) => a.aantekeningen ?? [])]).sort((a, b) => tijdVan(a.op) - tijdVan(b.op)),
   };
+}
+
+const uniekOpId = (l) => l.filter((x, i) => x?.id && l.findIndex((y) => y?.id === x.id) === i);
+/** Tijdstip als getal: ISO (UTC) en lokale tijden uit het formulier ('jjjj-mm-ddTuu:mm') door elkaar. */
+const tijdVan = (v) => { const t = Date.parse(String(v ?? '')); return Number.isFinite(t) ? t : 0; };
+
+/** Waar komt een nieuwe aantekening bij een zaak: op de melding, anders op de eerste registratie. */
+export function aantekeningPlek(z) {
+  if (z?.melding?.id) return { store: 'meldingen', id: z.melding.id };
+  const eerste = z?.acties?.find((a) => a.id === z.id) ?? z?.acties?.[0];
+  return eerste ? { store: 'werkzaamheden', id: eerste.id } : null;
+}
+
+/** Nieuwe aantekening (alleen toevoegen; aantekeningen worden bij synchroniseren samengevoegd). */
+export function nieuweAantekening(tekst, { door = '', nu = new Date().toISOString(), id = `an-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` } = {}) {
+  return { id, op: nu, door, tekst: String(tekst ?? '').trim() };
+}
+
+/**
+ * Geschiedenis van een zaak, oudste eerst: gemeld, elk bezoek (met resultaat, en bij niet hersteld de reden),
+ * aantekeningen en vervallen.
+ * @returns {{ soort: 'gemeld'|'bezoek'|'aantekening'|'vervallen', op: string, door: string, titel: string, tekst: string,
+ *   resultaat?: string, reden?: string, vervolg?: string, werkId?: string }[]}
+ */
+export function geschiedenis(z) {
+  if (!z) return [];
+  const uit = [];
+  uit.push({ soort: 'gemeld', op: z.gemeldOp || '', door: z.door || '', titel: z.bron === 'kantoor' ? 'Klaargezet' : 'Gemeld',
+    tekst: [z.omschrijving, z.melding?.opmerking].filter(Boolean).join('\n') });
+  for (const a of z.acties ?? []) {
+    const r = a.storing?.resultaat || 'opgelost';
+    uit.push({ soort: 'bezoek', op: moment(a), door: a.uitvoerder || '', resultaat: r,
+      titel: r === 'niet' ? 'Geweest, niet hersteld' : RESULTAAT[r]?.kort ?? 'Geweest',
+      reden: r === 'niet' ? (REDEN_LABEL[a.storing?.reden] ?? '') : '', tekst: a.omschrijving || '', vervolg: r === 'opgelost' ? '' : (a.vervolg || ''), werkId: a.id });
+  }
+  for (const n of z.aantekeningen ?? []) uit.push({ soort: 'aantekening', op: n.op, door: n.door || '', titel: 'Aantekening', tekst: n.tekst || '' });
+  if (z.status === 'vervallen') uit.push({ soort: 'vervallen', op: z.melding?.gewijzigd || '', door: '', titel: 'Vervallen', tekst: '' });
+  // Gemeld blijft vooraan (ook zonder tijdstip); de rest op tijd.
+  const [eerst, ...rest] = uit;
+  return [eerst, ...rest.map((x, i) => [x, i]).sort(([a, i], [b, j]) => (tijdVan(a.op) - tijdVan(b.op)) || i - j).map(([x]) => x)];
 }
 
 /** Wat een ploeg buiten nog moet doen: open en in behandeling; toegewezen aan mij of aan niemand. */

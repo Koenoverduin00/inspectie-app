@@ -583,6 +583,8 @@ async function verstuurRecords(store, regels) {
   const conflicten = [];
   for (const x of items) {
     const srv = opServer.get(x.item.id);
+    // Aantekeningen van een ander toestel eerst overnemen: die geven geen conflict.
+    if (srv && !srv.verwijderd && !CF.zelfdeTijd(srv.gewijzigd, x.item._basis)) x.item = CF.metAantekeningen(x.item, srv.data);
     if (CF.isConflict(x.item, srv)) {
       x.item = CF.metConflict(x.item, srv, { door });
       conflicten.push(x.item);
@@ -833,8 +835,16 @@ async function verwerkRij(tabel, rij) {
     // versie gaat bij de volgende synchronisatie mee, met de andere erbij, zodat iemand kan kiezen.
     if (CF.STORES.includes(tabel) && lokaal) {
       const srv = { gewijzigd: rij.gewijzigd, verwijderd: rij.verwijderd, data: rij.data };
-      if (rij.verwijderd || CF.verschilt(lokaal, rij.data)) {
-        const met = CF.metConflict(lokaal, srv, { door: sessie()?.gebruiker?.email ?? '' });
+      // Aantekeningen tellen niet als conflict: die van beide kanten samenvoegen. Heeft de eigen versie er een die nog
+      // niet op de server staat, dan gaat de samengevoegde versie straks mee.
+      const samen = rij.verwijderd ? lokaal : CF.metAantekeningen(lokaal, rij.data);
+      const opServer = new Set((rij.data?.aantekeningen ?? []).map((x) => x.id));
+      if (!rij.verwijderd && !CF.verschilt(samen, rij.data) && (lokaal.aantekeningen ?? []).some((x) => !opServer.has(x.id))) {
+        await db.sync.bewaar(tabel, { ...samen, _basis: rij.gewijzigd });
+        return true;
+      }
+      if (rij.verwijderd || CF.verschilt(samen, rij.data)) {
+        const met = CF.metConflict(samen, srv, { door: sessie()?.gebruiker?.email ?? '' });
         await db.sync.bewaar(tabel, { ...met, _basis: rij.gewijzigd });
         zetStatus({ conflicten: (status.conflicten ?? 0) + 1 });
         return true;

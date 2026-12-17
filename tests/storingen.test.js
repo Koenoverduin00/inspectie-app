@@ -262,3 +262,32 @@ test('storingenregister: vrij voor buiten – kantoor houdt een melding van de t
   assert.equal(z.find((x) => x.id === 'w1').buiten, true, 'buiten gemeld staat altijd buiten');
   assert.deepEqual(S.voorBuiten(z).map((x) => x.id).sort(), ['m1', 'w1']);
 });
+
+test('storingenregister: geschiedenis met bezoeken, reden van niet hersteld en aantekeningen', () => {
+  const meldingen = [{ id: 'm1', objectId: 'o', type: 'Storing', melding: 'Slagboom blijft dicht', bron: 'kantoor', door: 'Kantoor', gemeldOp: '2026-12-01T08:00',
+    opmerking: 'Sleutel bij de portier', aantekeningen: [{ id: 'a1', op: '2026-12-01T12:00:00.000Z', door: 'Piet', tekst: 'Klant belde: nog steeds dicht' }] }];
+  const werk = [
+    { id: 'w1', objectId: 'o', datum: '2026-12-01', uitvoerder: 'Jan', omschrijving: 'Kast zat op slot', vervolg: 'Sleutel regelen',
+      storing: { meldingId: 'm1', resultaat: 'niet', reden: 'toegang', opgelostOp: '2026-12-01T10:00' } },
+    { id: 'w2', objectId: 'o', datum: '2026-12-02', uitvoerder: 'Kees', omschrijving: 'Motor vervangen',
+      storing: { meldingId: 'm1', resultaat: 'opgelost', opgelostOp: '2026-12-02T09:00' }, aantekeningen: [{ id: 'a2', op: '2026-12-02T10:00:00.000Z', door: 'Kees', tekst: 'Getest, werkt' }] },
+  ];
+  const [z] = S.zaken({ meldingen, werk });
+  assert.deepEqual(z.aantekeningen.map((a) => a.id), ['a1', 'a2']);
+  const g = S.geschiedenis(z);
+  assert.deepEqual(g.map((x) => x.soort), ['gemeld', 'bezoek', 'aantekening', 'bezoek', 'aantekening']);
+  assert.equal(g[0].titel, 'Klaargezet');
+  assert.match(g[0].tekst, /Sleutel bij de portier/);
+  assert.equal(g[1].titel, 'Geweest, niet hersteld');
+  assert.equal(g[1].reden, 'Geen toegang');
+  assert.equal(g[1].vervolg, 'Sleutel regelen');
+  assert.equal(g[3].titel, 'Definitief hersteld');
+  assert.equal(g[3].vervolg, '');
+  // Waar komt een nieuwe aantekening: op de melding; bij een buiten gemelde zaak op de eerste registratie.
+  assert.deepEqual(S.aantekeningPlek(z), { store: 'meldingen', id: 'm1' });
+  const [v] = S.zaken({ werk: [{ id: 'w9', objectId: 'o', datum: '2026-12-03', storing: { type: 'Gebrek', resultaat: 'niet', opgelostOp: '2026-12-03T08:00' } }] });
+  assert.deepEqual(S.aantekeningPlek(v), { store: 'werkzaamheden', id: 'w9' });
+  const n = S.nieuweAantekening('  Hek kapot  ', { door: 'Jan', nu: '2026-12-03T09:00:00.000Z' });
+  assert.equal(n.tekst, 'Hek kapot');
+  assert.ok(n.id);
+});

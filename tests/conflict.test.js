@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isConflict, metConflict, verschillen, oplossen, verschilt, kanBeide, beide, waardeTekst } from '../js/conflict.js';
+import { isConflict, metConflict, metAantekeningen, verschillen, oplossen, verschilt, kanBeide, beide, waardeTekst } from '../js/conflict.js';
 
 const T0 = '2026-11-30T08:00:00.000Z';
 const TA = '2026-11-30T09:00:00.000Z';
@@ -97,4 +97,17 @@ test('onterechte conflicten opruimen: alleen de decompositiekoppeling van GIS-ob
   const deels = zonderOnterecht('objecten', { ...obj, conflict: { versies: [alleenKoppeling, echteWijziging] } });
   assert.deepEqual(deels.conflict.versies, [echteWijziging]);
   assert.equal(zonderOnterecht('objecten', { ...obj, conflict: { versies: [echteWijziging] } }), null, 'niets te doen');
+});
+
+test('aantekeningen: samengevoegd, nooit een conflict', () => {
+  const a1 = { id: 'a1', op: '2026-11-30T09:00:00.000Z', door: 'Jan', tekst: 'Geen toegang' };
+  const a2 = { id: 'a2', op: '2026-11-30T09:01:00.000Z', door: 'Piet', tekst: 'Klant gebeld' };
+  const lokaal = { ...basis, aantekeningen: [a1], gewijzigd: TA, _basis: T0 };
+  const server = { gewijzigd: TB, data: { ...basis, aantekeningen: [a2], gewijzigd: TB } };
+  const samen = metAantekeningen(lokaal, server.data, { nu: '2026-11-30T09:10:00.000Z' });
+  assert.deepEqual(samen.aantekeningen.map((x) => x.id), ['a1', 'a2']);
+  assert.equal(isConflict(samen, server), false, 'alleen aantekeningen verschillen');
+  assert.equal(metAantekeningen(samen, server.data), samen, 'niets nieuws: zelfde record');
+  // Een echte wijziging blijft wel een conflict.
+  assert.equal(isConflict({ ...samen, omschrijving: 'Anders' }, server), true);
 });
