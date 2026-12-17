@@ -8012,6 +8012,7 @@ async function inspectieFormulier(id, objectId, { mobiel = false, taakId = null,
         <button type="button" data-foto-weg="${esc(sleutel)}:${n}" aria-label="Foto verwijderen">×</button>${fotoOnderschrift(f.info ?? FOTO_INFO.get(f.id), { kort: true })}</div>`).join('')}
       <label class="knop fotoknop">${I.camera} Foto${mobiel ? '' : ' toevoegen'}
         <input type="file" accept="image/*" capture="environment" multiple data-foto-bij="${esc(sleutel)}"></label>
+      ${bibKnop(`data-foto-bij="${esc(sleutel)}"`)}
     </div>`;
 
   const scoreVoor = (g) => scoreLabel(gebrekScore(g));
@@ -11100,7 +11101,8 @@ async function werkFormulier(id, objectId, { mobiel = false, taakId = null, maat
       app.querySelector(`#fotos-${fase}`).innerHTML = `<div class="fotos">
       ${fotos.map((f, n) => (f.fase !== fase ? '' : `<div class="foto"><img src="${esc(f.data)}" alt="Foto ${fase}" data-lichtbak>
         <button type="button" data-foto-weg="${n}" aria-label="Foto verwijderen">×</button>${fotoOnderschrift(f.info ?? FOTO_INFO.get(f.id), { kort: true })}</div>`)).join('')}
-      <label class="knop fotoknop">${I.camera} Foto ${fase === 'voor' ? 'vóór' : 'ná'}<input type="file" accept="image/*" capture="environment" multiple class="foto-input" data-fase="${fase}" id="foto-input-${fase}"></label></div>`;
+      <label class="knop fotoknop">${I.camera} Foto ${fase === 'voor' ? 'vóór' : 'ná'}<input type="file" accept="image/*" capture="environment" multiple class="foto-input" data-fase="${fase}" id="foto-input-${fase}"></label>
+      ${bibKnop(`class="foto-input" data-fase="${fase}"`)}</div>`;
     }
   };
 
@@ -17021,7 +17023,7 @@ function extraInvoerHtml(d, waarde, fotos = [], ns = '') {
     case 'foto':
       return `<div class="fotos">${fotos.map((f, n) => `<div class="foto"><img src="${esc(f.data)}" alt="Foto ${n + 1}" data-lichtbak>
         <button type="button" data-extra-foto-weg="${esc(d.id)}:${n}" aria-label="Foto verwijderen">×</button>${fotoOnderschrift(f.info ?? FOTO_INFO.get(f.id), { kort: true })}</div>`).join('')}
-        <label class="knop fotoknop">${I.camera} Foto<input type="file" accept="image/*" capture="environment" multiple data-extra-foto="${esc(d.id)}"></label></div>`;
+        <label class="knop fotoknop">${I.camera} Foto<input type="file" accept="image/*" capture="environment" multiple data-extra-foto="${esc(d.id)}"></label>${bibKnop(`data-extra-foto="${esc(d.id)}"`)}</div>`;
     case 'meerkeuze':
       return `<div class="keuzechips meerkeuze">${(d.opties ?? []).map((o) => `
         <label class="keuzechip-vink"><input type="checkbox" ${attr} value="${esc(o)}" ${(waarde ?? []).includes(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div>`;
@@ -19350,7 +19352,7 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
   const toonFotos = () => {
     form.querySelector('#f-fotos').innerHTML = `<div class="fotos">${fotos.map((f, n) => `<div class="foto"><img src="${esc(f.data)}" alt="Foto ${n + 1}" data-lichtbak>
       <button type="button" data-foto-weg="${n}" aria-label="Foto verwijderen">×</button>${fotoOnderschrift(f.info ?? FOTO_INFO.get(f.id), { kort: true })}</div>`).join('')}
-      <label class="knop fotoknop">${I.camera} Foto toevoegen<input type="file" accept="image/*" ${mobiel ? 'capture="environment"' : ''} multiple id="f-foto-input"></label></div>`;
+      <label class="knop fotoknop">${I.camera} Foto toevoegen<input type="file" accept="image/*" ${mobiel ? 'capture="environment"' : ''} multiple id="f-foto-input" class="f-foto-input"></label>${mobiel ? bibKnop('class="f-foto-input"') : ''}</div>`;
   };
   toonFotos();
   form.addEventListener('click', (e) => {
@@ -19363,7 +19365,7 @@ async function meldingFormulier(id, { mobiel = false, objectId = null, pakketId 
 
   // Ander object gekozen: de werkpakketten en de locatie van dat object.
   form.addEventListener('change', async (e) => {
-    if (e.target.id === 'f-foto-input') {
+    if (e.target.classList?.contains('f-foto-input')) {
       if (!e.target.files?.length) return;
       melding(`${e.target.files.length} foto('s) verwerken…`);
       try { for (const bestand of [...e.target.files]) fotos.push(await nieuweFoto(bestand)); formulierGewijzigd = true; } catch (fout) { melding(fout.message, 'fout'); }
@@ -21581,10 +21583,13 @@ function inspectieOordeel(i) {
 const segment = (naam, waarde, opties, attr = '') => `<div class="segment" role="radiogroup">${opties.map(([k, l]) => `
   <label><input type="radio" name="${esc(naam)}" value="${esc(k)}" ${String(waarde) === String(k) ? 'checked' : ''} ${attr}><span>${esc(l)}</span></label>`).join('')}</div>`;
 
+/** Knop "Uit bibliotheek" naast de cameraknop: zelfde invoer zonder capture, zodat je bestaande foto's kiest (alleen op de telefoon zichtbaar). */
+const bibKnop = (attrs) => `<label class="knop fotoknop fotobib">${I.afbeelding} Uit bibliotheek<input type="file" accept="image/*" multiple ${attrs}></label>`;
+
 function fotoRij(fotos, sleutel) {
   return `<div class="fotos">${fotos.map((f, n) => `<div class="foto"><img src="${esc(f.data)}" alt="Foto ${n + 1}" data-lichtbak>
     <button type="button" data-foto-weg="${esc(sleutel)}:${n}" aria-label="Foto verwijderen">×</button>${fotoOnderschrift(f.info ?? FOTO_INFO.get(f.id), { kort: true })}</div>`).join('')}
-    <label class="knop fotoknop">${I.camera} Foto<input type="file" accept="image/*" capture="environment" multiple data-foto-bij="${esc(sleutel)}"></label></div>`;
+    <label class="knop fotoknop">${I.camera} Foto<input type="file" accept="image/*" capture="environment" multiple data-foto-bij="${esc(sleutel)}"></label>${bibKnop(`data-foto-bij="${esc(sleutel)}"`)}</div>`;
 }
 
 async function bewaarFotoLijsten(lijsten, origineel, meta) {

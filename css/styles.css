@@ -3417,3 +3417,6 @@ ul.mregister { list-style: none; margin: 0; padding: 0; display: grid; gap: .65r
 .mregleeg { display: grid; justify-items: center; gap: .25rem; text-align: center; padding: 1.6rem 1rem; border: 1px dashed var(--rand); border-radius: 14px; color: var(--tekst-zacht); }
 .mregleeg > .ico, .mregleeg > svg { width: 28px; height: 28px; color: var(--goed, #1a7f37); }
 .mregleeg strong { color: var(--tekst); }
+
+/* "Uit bibliotheek" naast de cameraknop: alleen op de telefoon (op de pc kiest de gewone knop al een bestand). */
+body:not(.modus-mobiel) .fotobib { display: none; }

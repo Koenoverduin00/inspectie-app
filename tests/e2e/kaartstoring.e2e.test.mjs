@@ -80,6 +80,13 @@ test('Telefoonkaart: laag met open storingen en gebreken', { timeout: 240_000 },
   assert.equal(await P.$eval('input[name=stype]', (e) => e.value), 'Storing');
   assert.ok(await P.$eval('input[name=soort]', (e) => e.value), 'soort werk ingevuld');
   assert.match(await P.$eval('#f-gemeld', (e) => e.value), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'meldmoment ingevuld');
+  // Foto vóór uit de bibliotheek (invoer zonder camera-capture) naast de cameraknop.
+  const bib = P.locator('#fotos-voor .fotobib input');
+  assert.equal(await bib.count(), 1, 'knop Uit bibliotheek');
+  assert.equal(await bib.getAttribute('capture'), null, 'bibliotheek opent geen camera');
+  assert.ok(await P.isVisible('#fotos-voor .fotobib'));
+  await bib.setInputFiles({ name: 'oud.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  await P.waitForSelector('#fotos-voor .foto img');
 
   // Alleen storingen en gebreken: alle werkpakketten uit, storingen aan.
   await P.goto(`${server.url}/#/m/kaart`);

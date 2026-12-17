@@ -694,6 +694,12 @@ behandeling is. Aan (standaard, ook voor bestaande meldingen): de melding staat 
 (veld `buiten` in de melding, gesynchroniseerd). Buiten gemelde zaken staan altijd buiten. De kolom heeft een filter (Ja / Nee) en
 is net als de andere kolommen te verplaatsen of te verbergen via *Kolommen*.
 
+## Foto's uit de bibliotheek (telefoon)
+
+Naast elke cameraknop (foto's vóór en ná het werk, foto's bij inspecties en bevindingen, extra fotovelden en *Alleen melden*)
+staat op de telefoon een knop **Uit bibliotheek**: die opent de fotogalerij in plaats van de camera, zodat je eerder gemaakte
+foto's toevoegt (ook meerdere tegelijk). Op de pc is die knop er niet; daar kiest de gewone fotoknop al een bestand.
+
 ## Storingen en gebreken op de telefoon (opmaak)
 
 Het register op de telefoon (*Storingen en gebreken*) heeft twee tegels bovenaan (**Oplossen** en **Alleen melden**), een kop
