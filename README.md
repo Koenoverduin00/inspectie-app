@@ -724,11 +724,25 @@ uit het register staat ingevuld in **Gemeld / ontdekt om** (in de eigen tijdzone
 
 Het register heeft een omschakeling **Lijst / Kaart**, op de pc en op de telefoon. De keuze wordt per apparaat
 onthouden.
-- **Stippen:** elke storing of elk gebrek is een stip in de kleur van status en urgentie: open met de meest urgente
-  urgentie donkerrood, de tweede rood, overige open oranje, in behandeling geel, opgelost groen, vervallen grijs. Er staat een legenda onder de
-  kaart.
+- **Icoontjes per soort:** elke soort heeft een eigen vorm en kleur (ook herkenbaar bij kleurenblindheid):
+  - Storing: geel driehoekje met een stroomteken.
+  - Gebrek: oranje ruit met uitroepteken.
+  - Schade: rood rondje met een scheur.
+  - Melding (burger of klant): blauw tekstballonnetje.
+  - Calamiteit: donkerrode achthoek met uitroepteken.
+  - Anders: grijs vierkantje met vraagteken.
+- **Stip onder het icoon:** het icoon staat op een steeltje dat de plek precies aanwijst. De stip onderaan heeft de kleur van status en urgentie:
+  - open, meest urgent: donkerrood;
+  - open, tweede urgentie: rood;
+  - overige open: oranje;
+  - in behandeling: geel;
+  - opgelost: groen;
+  - vervallen: grijs.
+  Afgehandelde zaken zijn kleiner en vager. Er staat een legenda onder de kaart.
+- **Object altijd zichtbaar:** het object waar de zaak aan hangt (vlak, lijn of punt) staat als omtrek in de kleur van de soort onder het
+  icoon, ook als het in geen getoond werkpakket zit.
 - **Plek:** de exacte locatie van de melding (op de kaart gekozen bij een lijn of vlak, of uit het koppelschema), anders het midden van het object.
-  - Meer meldingen op hetzelfde object staan in een klein kringetje eromheen, zodat je ze apart kunt aantikken.
+  - Meer meldingen op hetzelfde object staan naast elkaar (op elk zoomniveau), zodat je ze apart kunt aantikken.
   - Meldingen bij een object zonder ligging staan alleen in de lijst; de kaart meldt hoeveel dat er zijn.
 - **pc:** de kaart volgt dezelfde filters als de lijst (zoeken, status, soort, herkomst).
   - De popup toont object, status, urgentie, soort, wanneer en door wie gemeld, en de melding.
@@ -2394,10 +2408,11 @@ op het object. Inzoomen laat de bolletjes vanzelf verdwijnen. Punten hebben al e
 
 ## Telefoonkaart: storingen en gebreken als laag
 
-Op de telefoonkaart (*Kaart*) staan de **open storingen en gebreken** uit het register als eigen laag: een **geel waarschuwingsdriehoekje**.
-- De plek is de vastgelegde locatie van de melding, anders het midden van het object. Meer zaken op één plek staan in een klein kringetje.
+Op de telefoonkaart (*Kaart*) staan de **open storingen en gebreken** uit het register als eigen laag. Ze hebben hetzelfde **icoontje per soort** als de registerkaart (storing geel met stroomteken, gebrek oranje, enz.).
+- Het object van elke zaak staat er altijd als omtrek onder, ook als zijn werkpakket niet op de kaart staat.
+- De plek is de vastgelegde locatie van de melding, anders het midden van het object. Meer zaken op één plek staan naast elkaar.
 - Pas zichtbaar vanaf **zoomniveau 15**; uitgezoomd blijven ze weg.
-- Tik op een driehoekje: nummer, soort, object, status, urgentie en omschrijving, met **Oplossen** (met het recht *Storingen oplossen*) en **Object**.
+- Tik op een icoontje: nummer, soort, object, status, urgentie en omschrijving, met **Oplossen** (met het recht *Storingen oplossen*) en **Object**.
 - Aan/uit onder **Filter → Werkpakketten**: de optie *Storingen en gebreken* (met het aantal open) staat bovenaan de lijst. De keuze wordt
   per apparaat onthouden (standaard aan); uit telt mee in het aantal filters. *Wis filters* zet hem weer aan.
 - **Alleen storingen en gebreken**: zet in het filter alle werkpakketten uit (*Alle uit*) en laat *Storingen en gebreken* aan; de knop

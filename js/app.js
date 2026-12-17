@@ -9629,10 +9629,13 @@ async function mobielKaart() {
     for (const x of v.intekeningen ?? []) if (x?.geometrie && !getekend.has(x.id)) getekend.set(x.id, x);
   }
   if (getekend.size) kaart.toonIntekeningen([...getekend.values()]);
-  // Laag met open storingen en gebreken: geel waarschuwingsdriehoekje, pas vanaf wijkniveau (aan/uit onder Filter).
+  // Laag met open storingen en gebreken: per soort een eigen icoontje boven de omtrek van het object, pas vanaf wijkniveau
+  // (aan/uit onder Filter).
   if (openZaken.length) {
     if (!kaart.map.getPane('storingen')) kaart.map.createPane('storingen').style.zIndex = 620;
     const stLaag = L.layerGroup();
+    // De omtrek van het object hoort bij het speldje: zichtbaar en onzichtbaar samen.
+    zaakObjectenLaag(L, openZaken, g.objectMap).addTo(stLaag);
     const perPlek = new Map();
     for (const z of openZaken) {
       const p = zaakPlek(z, g.objectMap);
@@ -9644,7 +9647,7 @@ async function mobielKaart() {
       const o = g.objectMap.get(z.objectId);
       const urg = z.urgentie ? ` <span class="label-status urg-${SR.urgentieNiveau(z.urgentie, urgenties)}">${esc(SR.urgentieNaam(z.urgentie, urgenties))}</span>` : '';
       const oplos = `#/m/storing?zaak=${encodeURIComponent(z.id)}${z.objectId ? `&object=${encodeURIComponent(z.objectId)}` : ''}`;
-      return `${z.nummer ? `<small class="zacht">${esc(z.nummer)}</small><br>` : ''}<strong>${I.let} ${esc(z.type || 'Storing')}</strong>${o ? ` · ${esc(o.code)} – ${esc(o.naam)}` : ''}<br>
+      return `${z.nummer ? `<small class="zacht">${esc(z.nummer)}</small><br>` : ''}<strong><i class="storingdriehoek">${zaakSymbool(zaakSoort(z))}</i> ${esc(z.type || 'Storing')}</strong>${o ? ` · ${esc(o.code)} – ${esc(o.naam)}` : ''}<br>
         <span class="label-status ${SR.statusKlasse(z)}">${esc(SR.statusLabel(z))}</span>${urg}${z.gemeldOp ? ` <small>${datumTijdNL(z.gemeldOp)}</small>` : ''}
         ${z.omschrijving ? `<br><small>${esc(String(z.omschrijving).slice(0, 160))}</small>` : ''}
         <div class="popupknoppen">${mag('storing') ? `<a class="knop klein primair" href="${oplos}">${I.start} ${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>` : ''}
@@ -9652,11 +9655,9 @@ async function mobielKaart() {
     };
     for (const groep of perPlek.values()) {
       groep.forEach(({ z, p }, n) => {
-        // Meer zaken op dezelfde plek: een klein kringetje, zodat je ze apart kunt aantikken.
-        const hoek = (2 * Math.PI * n) / groep.length;
-        const r = groep.length > 1 ? 0.00005 * Math.min(4, Math.ceil(groep.length / 6)) : 0;
-        const icon = L.divIcon({ className: 'storingpin', html: STORING_DRIEHOEK, iconSize: [34, 31], iconAnchor: [17, 27], popupAnchor: [0, -24] });
-        L.marker([p[1] + r * Math.sin(hoek), p[0] + r * Math.cos(hoek) * 1.6], { icon, pane: 'storingen', keyboard: false, title: `${z.nummer ? `${z.nummer} · ` : ''}${z.type || 'Storing'}` })
+        // Meer zaken op dezelfde plek staan naast elkaar.
+        const icon = zaakIcoon(L, z, n, groep.length);
+        L.marker([p[1], p[0]], { icon, pane: 'storingen', keyboard: false, title: `${z.nummer ? `${z.nummer} · ` : ''}${z.type || 'Storing'}` })
           .bindPopup(() => popupZaak(z), { maxWidth: 300 }).addTo(stLaag);
       });
     }
@@ -9670,8 +9671,9 @@ async function mobielKaart() {
     werkStoringenBij();
     if (alleenStoringen) {
       // Inzoomen op de storingen (tenzij het onthouden beeld er al een toont).
-      const b = L.latLngBounds(stLaag.getLayers().map((l) => l.getLatLng()));
-      const inBeeldNu = stLaag.getLayers().some((l) => kaart.map.getBounds().contains(l.getLatLng()));
+      const spelden = stLaag.getLayers().filter((l) => l.getLatLng);
+      const b = L.latLngBounds(spelden.map((l) => l.getLatLng()));
+      const inBeeldNu = spelden.some((l) => kaart.map.getBounds().contains(l.getLatLng()));
       if (b.isValid() && (!kaart.hersteld || !inBeeldNu)) kaart.map.fitBounds(b, { padding: [40, 40], maxZoom: 17, animate: false });
     }
   }
@@ -18719,8 +18721,62 @@ const pakketTekstVan = (pakketten, id) => { const p = id ? pakketten.find((x) =>
 
 // --- Register op de kaart ------------------------------------------------------
 /** Kleur van een zaak op de kaart: open (naar urgentie), in behandeling, opgelost of vervallen. */
-/** Geel waarschuwingsdriehoekje voor een open storing of gebrek (kaart en filter). */
-const STORING_DRIEHOEK = '<svg viewBox="0 0 28 26" aria-hidden="true"><path d="M14 2.5 26.3 23.5H1.7Z" fill="#ffcc00" stroke="#1f1f1f" stroke-width="2.2" stroke-linejoin="round"/><path d="M14 9.5v7" stroke="#1f1f1f" stroke-width="2.6" stroke-linecap="round"/><circle cx="14" cy="20" r="1.5" fill="#1f1f1f"/></svg>';
+// Elke soort uit het register een eigen icoontje op de kaart (vorm én kleur, ook herkenbaar bij kleurenblindheid).
+// Het symbool past in 30×30; op de kaart staat het op een steeltje met onderaan een stip in de kleur van status en
+// urgentie, zodat de punt precies de plek aanwijst en het object eronder zichtbaar blijft.
+const ZK = '#1f1f1f';
+const ZAAK_SOORTEN = {
+  storing: { naam: 'Storing', kleur: '#ffcc00', vorm: `<path d="M15 2.5 28.3 27.5H1.7Z" fill="#ffcc00" stroke="${ZK}" stroke-width="2.2" stroke-linejoin="round"/><path d="M16.6 9.5 10.8 19h4.1l-1.6 6.6 6-9.9h-4.2Z" fill="${ZK}" stroke="${ZK}" stroke-width=".8" stroke-linejoin="round"/>` },
+  gebrek: { naam: 'Gebrek', kleur: '#f28c18', vorm: `<path d="M15 1.8 28.2 15 15 28.2 1.8 15Z" fill="#f28c18" stroke="${ZK}" stroke-width="2.2" stroke-linejoin="round"/><path d="M15 8.5v8" stroke="${ZK}" stroke-width="2.8" stroke-linecap="round"/><circle cx="15" cy="21" r="1.7" fill="${ZK}"/>` },
+  schade: { naam: 'Schade', kleur: '#d93025', vorm: `<circle cx="15" cy="15" r="13" fill="#d93025" stroke="${ZK}" stroke-width="2.2"/><path d="M12.5 4.5 16.5 11 11.5 15.5 17.5 20 14.5 25.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>` },
+  melding: { naam: 'Melding', kleur: '#1a73e8', vorm: `<path d="M5 3h20a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H13l-6 5v-5H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z" fill="#1a73e8" stroke="${ZK}" stroke-width="2" stroke-linejoin="round"/><circle cx="10" cy="13" r="1.8" fill="#fff"/><circle cx="15" cy="13" r="1.8" fill="#fff"/><circle cx="20" cy="13" r="1.8" fill="#fff"/>` },
+  calamiteit: { naam: 'Calamiteit', kleur: '#8e1c1c', vorm: `<path d="M9.6 2h10.8L28 9.6v10.8L20.4 28H9.6L2 20.4V9.6Z" fill="#8e1c1c" stroke="${ZK}" stroke-width="2" stroke-linejoin="round"/><path d="M15 7.5v9" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="15" cy="21.8" r="1.9" fill="#fff"/>` },
+  anders: { naam: 'Anders', kleur: '#6b7785', vorm: `<rect x="2.5" y="2.5" width="25" height="25" rx="6" fill="#6b7785" stroke="${ZK}" stroke-width="2"/><path d="M11.3 11.5a3.8 3.8 0 1 1 5.4 3.4c-1.1.6-1.7 1.3-1.7 2.6v.8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="15" cy="22.3" r="1.6" fill="#fff"/>` },
+};
+/** Soort van een zaak (eerste woord van het type: "Melding (burger of klant)" → melding); onbekend → anders. */
+const zaakSoort = (z) => { const k = String(z?.type ?? '').trim().split(/\s/)[0].toLowerCase(); return ZAAK_SOORTEN[k] ? k : (k ? 'anders' : 'storing'); };
+/** Alleen het symbool (legenda, filter, venster). */
+const zaakSymbool = (k) => `<svg viewBox="0 0 30 30" aria-hidden="true">${ZAAK_SOORTEN[k]?.vorm ?? ZAAK_SOORTEN.anders.vorm}</svg>`;
+/** Symbool op een steeltje met een stip in de kleur van status/urgentie (de kaartspeld). */
+const zaakSpeld = (k, stip) => `<svg viewBox="0 0 30 41" aria-hidden="true">${ZAAK_SOORTEN[k]?.vorm ?? ZAAK_SOORTEN.anders.vorm}<path d="M15 31v6" stroke="${ZK}" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="38.2" r="2.4" fill="${stip}" stroke="${ZK}" stroke-width="1.4"/></svg>`;
+/**
+ * Leaflet-icoon voor een zaak; afgehandelde zaken kleiner en vager. Meer zaken op dezelfde plek (`n` van `van`) staan
+ * naast elkaar (in schermpixels, dus op elk zoomniveau los aan te tikken).
+ */
+const zaakIcoon = (L, z, n = 0, van = 1) => {
+  const dicht = z.status === 'opgelost' || z.status === 'vervallen';
+  const [b, h] = dicht ? [26, 36] : [32, 44];
+  const per = Math.min(van, 4);
+  const dx = ((n % per) - (per - 1) / 2) * 30;
+  const dy = Math.floor(n / per) * 40;
+  return L.divIcon({ className: `storingpin soort-${zaakSoort(z)}${dicht ? ' dicht' : ''}`, html: zaakSpeld(zaakSoort(z), zaakKleur(z)),
+    iconSize: [b, h], iconAnchor: [b / 2 - dx, h * 38.2 / 41 + dy], popupAnchor: [dx, -h * 0.75 - dy] });
+};
+/** Het filter op de telefoonkaart toont het stroomteken van een storing. */
+const STORING_DRIEHOEK = zaakSymbool('storing');
+/**
+ * De objecten waar de zaken aan hangen, als omtrek in de kleur van de soort (niet aanklikbaar, zodat klikken naar de
+ * objecten en speldjes gaan). Zo blijft het vlak, de lijn of het punt altijd zichtbaar, ook als zijn werkpakket niet
+ * op de kaart staat.
+ */
+function zaakObjectenLaag(L, zaken, objectMap) {
+  const groep = L.layerGroup();
+  const gehad = new Set();
+  for (const z of zaken) {
+    if (!z.objectId || gehad.has(z.objectId)) continue;
+    gehad.add(z.objectId);
+    const geo = objectGeometrie(objectMap.get(z.objectId) ?? {});
+    if (!geo) continue;
+    const kleur = ZAAK_SOORTEN[zaakSoort(z)].kleur;
+    const dicht = z.status === 'opgelost' || z.status === 'vervallen';
+    L.geoJSON({ type: 'Feature', geometry: geo, properties: {} }, {
+      interactive: false,
+      style: () => ({ color: kleur, weight: 3, opacity: dicht ? 0.5 : 0.95, fillColor: kleur, fillOpacity: dicht ? 0.06 : 0.18, interactive: false }),
+      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 7, interactive: false }),
+    }).addTo(groep);
+  }
+  return groep;
+}
 const zaakKleur = (z) => (z.status === 'opgelost' ? '#1a7f37' : z.status === 'vervallen' ? '#9aa5b1' : z.herstel === 'functioneel' ? '#2b7bb9' : z.status === 'bezig' ? '#e8a33d'
   : { 1: '#b3261e', 2: '#d1452f' }[SR.urgentieNiveau(z.urgentie, regUrgenties())] ?? '#e8710a');
 /** Urgenties van het actieve project (eigen lijst uit het contract, anders de standaard). */
@@ -18734,8 +18790,9 @@ function zaakPlek(z, objectMap) {
 }
 
 /**
- * Kaart van het storingen- en gebrekenregister: elke zaak als stip in de kleur van status en urgentie, met een venster
- * om hem op te lossen of te bewerken. Meerdere zaken op hetzelfde object staan in een kringetje rond het object.
+ * Kaart van het storingen- en gebrekenregister: elke zaak met het icoontje van zijn soort (stip in de kleur van status en
+ * urgentie) boven de omtrek van zijn object, met een venster om hem op te lossen of te bewerken. Meerdere zaken op
+ * hetzelfde object staan naast elkaar.
  */
 async function tekenRegisterKaart(el, { objectMap, popup }) {
   let L;
@@ -18745,6 +18802,7 @@ async function tekenRegisterKaart(el, { objectMap, popup }) {
   const map = L.map(el, { preferCanvas: true, renderer: L.canvas({ tolerance: 6 }) });
   el.leafletKaart = map;
   voegAchtergrondToe(L, map);
+  const objLaag = L.layerGroup().addTo(map);
   const laag = L.featureGroup().addTo(map);
   map.setView([52.1, 5.1], 8, { animate: false });
   let eerste = true;
@@ -18752,6 +18810,9 @@ async function tekenRegisterKaart(el, { objectMap, popup }) {
     map,
     toon(zaken) {
       laag.clearLayers();
+      objLaag.clearLayers();
+      // Eerst de open zaken, zodat hun soort de kleur van het object bepaalt.
+      zaakObjectenLaag(L, [...zaken].sort((a, b) => (['open', 'bezig'].includes(a.status) ? 0 : 1) - (['open', 'bezig'].includes(b.status) ? 0 : 1)), objectMap).addTo(objLaag);
       const perPlek = new Map();
       let zonder = 0;
       for (const z of zaken) {
@@ -18761,13 +18822,11 @@ async function tekenRegisterKaart(el, { objectMap, popup }) {
         perPlek.set(sl, [...(perPlek.get(sl) ?? []), { z, p }]);
       }
       for (const groep of perPlek.values()) {
+        // Open zaken vooraan; meer zaken op dezelfde plek staan naast elkaar.
+        groep.sort((a, b) => (['open', 'bezig'].includes(a.z.status) ? 0 : 1) - (['open', 'bezig'].includes(b.z.status) ? 0 : 1));
         groep.forEach(({ z, p }, n) => {
-          // Meer zaken op dezelfde plek: een klein kringetje eromheen, zodat je ze apart kunt aantikken.
-          const hoek = (2 * Math.PI * n) / groep.length;
-          const r = groep.length > 1 ? 0.00006 * Math.min(4, Math.ceil(groep.length / 6)) : 0;
-          const lat = p[1] + r * Math.sin(hoek); const lng = p[0] + r * Math.cos(hoek) * 1.6;
           const actief = z.status === 'open' || z.status === 'bezig';
-          L.circleMarker([lat, lng], { radius: actief ? 9 : 7, color: '#fff', weight: 2, fillColor: zaakKleur(z), fillOpacity: actief ? 0.95 : 0.75 })
+          L.marker([p[1], p[0]], { icon: zaakIcoon(L, z, n, groep.length), keyboard: false, zIndexOffset: actief ? 1000 : 0, title: `${z.nummer ? `${z.nummer} · ` : ''}${z.type || 'Storing'}` })
             .bindPopup(() => popup(z), { maxWidth: 320 }).addTo(laag);
         });
       }
@@ -18779,7 +18838,8 @@ async function tekenRegisterKaart(el, { objectMap, popup }) {
     },
   };
 }
-const registerLegenda = (alleenOpen = false) => `<div class="mlegenda reglegenda">
+const registerLegenda = (alleenOpen = false) => `<div class="mlegenda reglegenda soortlegenda">${Object.entries(ZAAK_SOORTEN).map(([k, s]) => `<span><i class="storingdriehoek">${zaakSymbool(k)}</i>${s.naam}</span>`).join('')}</div>
+<div class="mlegenda reglegenda"><small class="zacht">Stip onder het icoon:</small>
   <span><i class="regstip" style="background:#b3261e"></i>Open, meest urgent</span><span><i class="regstip" style="background:#e8710a"></i>Open</span>
   <span><i class="regstip" style="background:#e8a33d"></i>In behandeling</span><span><i class="regstip" style="background:#2b7bb9"></i>Functioneel hersteld</span>${alleenOpen ? '' : '<span><i class="regstip" style="background:#1a7f37"></i>Definitief hersteld</span><span><i class="regstip" style="background:#9aa5b1"></i>Vervallen</span>'}</div>`;
 

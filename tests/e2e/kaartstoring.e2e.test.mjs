@@ -1,4 +1,4 @@
-// Telefoonkaart: open storingen en gebreken als eigen laag (driehoekje in de kleur van de urgentie), pas bij inzoomen,
+// Telefoonkaart: open storingen en gebreken als eigen laag (icoontje per soort boven de omtrek van het object), pas bij inzoomen,
 // met een venster om op te lossen; aan/uit onder Filter bij de werkpakketten, de keuze blijft bewaard.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -64,6 +64,7 @@ test('Telefoonkaart: laag met open storingen en gebreken', { timeout: 240_000 },
   await zoom(18);
   await P.waitForSelector('#veldkaart .storingpin');
   assert.equal(await P.locator('#veldkaart .storingpin').count(), 1, 'alleen de open storing');
+  assert.equal(await P.locator('#veldkaart .storingpin.soort-storing').count(), 1, 'icoon van de soort storing');
   if (FOTO) await (await P.$('#veldkaart')).screenshot({ path: `${FOTO}/mobiel-storingen-kaart.png` });
 
   // Venster: nummer, omschrijving en Oplossen.
@@ -103,6 +104,12 @@ test('Telefoonkaart: laag met open storingen en gebreken', { timeout: 240_000 },
   await P.waitForSelector('#veldkaart .storingpin');
   assert.match(await P.textContent('#mtelling'), /^1 open storing en gebreken/, 'geen objecten van werkpakketten');
   assert.equal(await P.isVisible('.mtedoenseg'), false);
+  // Het object van de storing blijft zichtbaar (omtrek in de kleur van de soort), ook zonder werkpakket op de kaart.
+  assert.ok(await P.evaluate(() => {
+    let omtrek = false;
+    document.querySelector('#veldkaart').leafletKaart.eachLayer((l) => { if (l.getLatLngs && l.options?.color === '#ffcc00') omtrek = true; });
+    return omtrek;
+  }), 'omtrek van het object');
   if (FOTO) await P.screenshot({ path: `${FOTO}/mobiel-alleen-storingen.png` });
   // Terug naar alle werkpakketten met het kruisje.
   await P.click('#mpkchip [data-wis=pakketten]');
