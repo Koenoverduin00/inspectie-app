@@ -2358,6 +2358,16 @@ vlakken en lijnen ver uitgezoomd bijna onzichtbaar. Elk vlak of elke lijn die op
 12 pixels krijgt dan een **bolletje in zijn eigen kleur** op zijn midden. Aanwijzen toont code en naam; klikken zoomt in
 op het object. Inzoomen laat de bolletjes vanzelf verdwijnen. Punten hebben al een bolletje en krijgen er geen extra.
 
+## Telefoonkaart: storingen en gebreken als laag
+
+Op de telefoonkaart (*Kaart*) staan de **open storingen en gebreken** uit het register als eigen laag: een driehoekje met **!** in de kleur
+van de urgentie (zelfde kleuren als de registerkaart: donkerrood meest urgent, oranje open, geel in behandeling, blauw functioneel hersteld).
+- De plek is de vastgelegde locatie van de melding, anders het midden van het object. Meer zaken op één plek staan in een klein kringetje.
+- Pas zichtbaar vanaf **zoomniveau 15**; uitgezoomd blijven ze weg.
+- Tik op een driehoekje: nummer, soort, object, status, urgentie en omschrijving, met **Oplossen** (met het recht *Storingen oplossen*) en **Object**.
+- De knop **Storingen _n_** bij de filters zet de laag aan of uit; de keuze wordt per apparaat onthouden (standaard aan).
+- Alleen als de functie *Storingen* in het project aanstaat en er een kaart met werkpakketten is.
+
 ## Planning: werkpakketten inklappen
 
 Met ▸/▾ voor de pakketnaam klap je de rondes van een werkpakket in of uit. Ingeklapt staan alle rondes als balkjes op

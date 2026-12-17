@@ -9404,6 +9404,12 @@ async function mobielKaart() {
     return [...mp.values()].sort((a, b) => (isTeDoen(a.st) ? 0 : 1) - (isTeDoen(b.st) ? 0 : 1) || a.pk.naam.localeCompare(b.pk.naam, 'nl'));
   };
   const bereik = st.bereik;
+  // Open storingen en gebreken uit het register (eigen laag, aan/uit per apparaat).
+  const openZaken = FN.aan(huidigProject, 'storingen')
+    ? SR.zaken({ meldingen: await inProject('meldingen'), werk: await inProject('werkzaamheden'), urgenties: regUrgenties() })
+      .filter((z) => (z.status === 'open' || z.status === 'bezig') && zaakPlek(z, g.objectMap))
+    : [];
+  let storingenAan = instelling.lees('mKaartStoringen', '1') === '1';
   const eff = effectief(m, gekozenPk, st.soorten);
   const inPk = () => zichtbaar(m, eff, false);
   const openInPk = () => inPk().filter(({ o }) => isTeDoen(statusVan(o.id))).length;
@@ -9419,6 +9425,7 @@ async function mobielKaart() {
       ${rondes.length ? `<button class="knop micoonknop" id="mijnlocatie" type="button" aria-label="Mijn locatie" title="Mijn locatie">${I.locatie}</button>` : ''}
     </div>
     <div class="mfilterchips" id="mfilterchips">
+      ${rondes.length && openZaken.length ? `<button type="button" class="mfchip storingchip ${storingenAan ? 'actief' : ''}" id="mstoringen" aria-pressed="${storingenAan}" title="Open storingen en gebreken op de kaart">${I.let} Storingen <b>${openZaken.length}</b></button>` : ''}
       <button type="button" class="mfchip" data-open="bereik">${I.gebruiker} ${st.bereik === 'alle' ? 'Alle actuele' : 'Aan mij'}</button>
       <button type="button" class="mfchip" data-open="periode">${I.kalender} ${esc(periodeLabel(st.periode))}</button>
       ${m.soorten.size > 1 ? `<span class="mfchip ${st.soorten.size ? 'actief' : ''}" id="msoortchip"><button type="button" data-open="soort">${I.werk} <span>${esc(st.soorten.size ? soortChipTekst() : 'Alle soorten werk')}</span></button>${st.soorten.size ? '<button type="button" class="mfwis" data-wis="soorten" aria-label="Alle soorten werk tonen">×</button>' : ''}</span>` : ''}
@@ -9612,6 +9619,54 @@ async function mobielKaart() {
     for (const x of v.intekeningen ?? []) if (x?.geometrie && !getekend.has(x.id)) getekend.set(x.id, x);
   }
   if (getekend.size) kaart.toonIntekeningen([...getekend.values()]);
+  // Laag met open storingen en gebreken: driehoekje in de kleur van de urgentie, pas vanaf wijkniveau.
+  if (openZaken.length) {
+    if (!kaart.map.getPane('storingen')) kaart.map.createPane('storingen').style.zIndex = 620;
+    const stLaag = L.layerGroup();
+    const perPlek = new Map();
+    for (const z of openZaken) {
+      const p = zaakPlek(z, g.objectMap);
+      const sl = `${p[0].toFixed(6)},${p[1].toFixed(6)}`;
+      perPlek.set(sl, [...(perPlek.get(sl) ?? []), { z, p }]);
+    }
+    const urgenties = regUrgenties();
+    const popupZaak = (z) => {
+      const o = g.objectMap.get(z.objectId);
+      const urg = z.urgentie ? ` <span class="label-status urg-${SR.urgentieNiveau(z.urgentie, urgenties)}">${esc(SR.urgentieNaam(z.urgentie, urgenties))}</span>` : '';
+      const oplos = `#/m/storing?zaak=${encodeURIComponent(z.id)}${z.objectId ? `&object=${encodeURIComponent(z.objectId)}` : ''}`;
+      return `${z.nummer ? `<small class="zacht">${esc(z.nummer)}</small><br>` : ''}<strong>${I.let} ${esc(z.type || 'Storing')}</strong>${o ? ` · ${esc(o.code)} – ${esc(o.naam)}` : ''}<br>
+        <span class="label-status ${SR.statusKlasse(z)}">${esc(SR.statusLabel(z))}</span>${urg}${z.gemeldOp ? ` <small>${datumTijdNL(z.gemeldOp)}</small>` : ''}
+        ${z.omschrijving ? `<br><small>${esc(String(z.omschrijving).slice(0, 160))}</small>` : ''}
+        <div class="popupknoppen">${mag('storing') ? `<a class="knop klein primair" href="${oplos}">${I.start} ${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>` : ''}
+          ${o ? `<a class="knop klein" href="${locatiePagina(o.id)}">Object</a>` : ''}</div>`;
+    };
+    for (const groep of perPlek.values()) {
+      groep.forEach(({ z, p }, n) => {
+        // Meer zaken op dezelfde plek: een klein kringetje, zodat je ze apart kunt aantikken.
+        const hoek = (2 * Math.PI * n) / groep.length;
+        const r = groep.length > 1 ? 0.00005 * Math.min(4, Math.ceil(groep.length / 6)) : 0;
+        const icon = L.divIcon({ className: 'storingpin', html: `<span style="--k:${zaakKleur(z)}">!</span>`, iconSize: [26, 24], iconAnchor: [13, 20], popupAnchor: [0, -18] });
+        L.marker([p[1] + r * Math.sin(hoek), p[0] + r * Math.cos(hoek) * 1.6], { icon, pane: 'storingen', keyboard: false, title: `${z.nummer ? `${z.nummer} · ` : ''}${z.type || 'Storing'}` })
+          .bindPopup(() => popupZaak(z), { maxWidth: 300 }).addTo(stLaag);
+      });
+    }
+    const STORING_VANAF_ZOOM = 15;
+    const werkStoringenBij = () => {
+      const tonen = storingenAan && kaart.map.getZoom() >= STORING_VANAF_ZOOM;
+      if (tonen && !kaart.map.hasLayer(stLaag)) stLaag.addTo(kaart.map);
+      else if (!tonen && kaart.map.hasLayer(stLaag)) stLaag.remove();
+    };
+    kaart.map.on('zoomend', werkStoringenBij);
+    werkStoringenBij();
+    app.querySelector('#mstoringen')?.addEventListener('click', (e) => {
+      storingenAan = !storingenAan;
+      instelling.schrijf('mKaartStoringen', storingenAan ? '1' : '0');
+      e.currentTarget.classList.toggle('actief', storingenAan);
+      e.currentTarget.setAttribute('aria-pressed', String(storingenAan));
+      werkStoringenBij();
+      if (storingenAan && kaart.map.getZoom() < STORING_VANAF_ZOOM) melding('Storingen verschijnen bij inzoomen.');
+    });
+  }
   // --- Meerdere objecten selecteren (alleen werkzaamheden, niet bij inspecties en schouw) ---
   const kiesKnop = app.querySelector('#mkies');
   const werkKeuzes = () => rondes.filter(({ pakket: v, voortgang: vg }) => v.soort !== 'inspectie' && (!eff || eff.has(v.id))

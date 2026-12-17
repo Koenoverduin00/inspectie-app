@@ -1762,6 +1762,11 @@ span.mfchip { padding: 0; }
 span.mfchip > button { border: 0; background: none; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: .3rem; padding: .28rem .2rem .28rem .65rem; min-width: 0; }
 span.mfchip > button > span { overflow: hidden; text-overflow: ellipsis; }
 .mfchip.actief { background: var(--primair-zacht, #e3f0f5); border-color: var(--primair); color: var(--primair); font-weight: 600; }
+.mfchip.storingchip.actief { background: #fdecea; border-color: #b3261e; color: #b3261e; }
+.mfchip.storingchip b { font-weight: 700; }
+/* Open storing of gebrek op de telefoonkaart: driehoek in de kleur van de urgentie. */
+.storingpin { background: none; border: 0; }
+.storingpin span { display: flex; align-items: flex-end; justify-content: center; width: 26px; height: 24px; padding-bottom: 2px; box-sizing: border-box; background: var(--k, #e8710a); clip-path: polygon(50% 0, 100% 100%, 0 100%); color: #fff; font: 800 13px/1 system-ui, sans-serif; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
 .mfwis { border: 0; background: none; font: inherit; font-size: 1.05rem; line-height: 1; color: inherit; padding: .2rem .55rem .2rem .3rem !important; }
 .mtedoenseg { display: flex; margin: 0 0 .45rem; }
 .mtedoenseg label { flex: 1; }
