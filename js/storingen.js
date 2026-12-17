@@ -151,6 +151,8 @@ function maak(id, bron, m, acties) {
     pakketId: m.pakketId || acties.map((a) => a.werkpakketId).find(Boolean) || '',
     gemeldOp: m.gemeldOp || '', urgentie: m.urgentie || '', toegewezenAan: m.toegewezenAan || '', door: m.door || '',
     locatie: m.locatie ?? null, fotoIds: m.fotoIds ?? [],
+    // Vrij voor buiten: kantoor kan een melding (nog) van de telefoons houden; buiten gemelde zaken staan altijd buiten.
+    buiten: m.buiten !== false,
     objectIds: [...new Set([m.objectId, ...(m.extraObjectIds ?? [])].filter(Boolean))],
     acties, laatste, laatsteOp: laatste ? moment(laatste) : '', status,
     opgelostOp: status === 'opgelost' ? moment(laatste) : '',
@@ -164,7 +166,7 @@ function maak(id, bron, m, acties) {
 /** Wat een ploeg buiten nog moet doen: open en in behandeling; toegewezen aan mij of aan niemand. */
 export function voorBuiten(lijst, email = '') {
   const ik = String(email).toLowerCase();
-  return lijst.filter((z) => (z.status === 'open' || z.status === 'bezig') && (!z.toegewezenAan || !ik || z.toegewezenAan.toLowerCase() === ik));
+  return lijst.filter((z) => z.buiten !== false && (z.status === 'open' || z.status === 'bezig') && (!z.toegewezenAan || !ik || z.toegewezenAan.toLowerCase() === ik));
 }
 
 /** Telling per status (voor tegels en badges). */

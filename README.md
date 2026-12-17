@@ -686,6 +686,14 @@ Andere browsers tonen de standaard uitklaplijst, maar wel met het nieuwe dichte 
     - een kolom per eigen formuliervraag.
   - Blad **Bestede uren**: elke regel uit de tabel Bestede uren.
 
+## Storingen- en gebrekenregister: vrij voor buiten
+
+In het register op de pc staat de kolom **Vrij voor buiten** met een **schuifje** per klaargezette melding die nog open of in
+behandeling is. Aan (standaard, ook voor bestaande meldingen): de melding staat op de telefoons (lijst *Storingen en gebreken*,
+*Vandaag* en de telefoonkaart). Uit: alleen op kantoor, bijv. zolang de melding nog wordt voorbereid. Het schuifje slaat direct op
+(veld `buiten` in de melding, gesynchroniseerd). Buiten gemelde zaken staan altijd buiten. De kolom heeft een filter (Ja / Nee) en
+is net als de andere kolommen te verplaatsen of te verbergen via *Kolommen*.
+
 ## Storingen- en gebrekenregister op de kaart
 
 Het register heeft een omschakeling **Lijst / Kaart**, op de pc en op de telefoon. De keuze wordt per apparaat

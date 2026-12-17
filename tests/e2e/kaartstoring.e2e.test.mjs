@@ -25,6 +25,32 @@ test('Telefoonkaart: laag met open storingen en gebreken', { timeout: 240_000 },
     return gis.middelpunt(o.geometrie);
   }, { projectId: project.id, objectId: pakket.objecten[0] });
 
+  // Pc-register: kolom "Vrij voor buiten" met een schuifje; uit = niet op de telefoons.
+  const buitenVan = (id) => P.evaluate(async (i) => (await (await import('/js/db.js')).haal('meldingen', i))?.buiten, id);
+  const regPc = async () => {
+    await P.setViewportSize({ width: 1300, height: 900 });
+    await P.goto(`${server.url}/#/storingen`);
+    await P.reload();
+    if (await P.locator('input[name=regw][value=lijst]').count()) await P.check('input[name=regw][value=lijst]');
+    await P.waitForSelector('[data-buiten="mk-open"]', { state: 'attached' });
+  };
+  await regPc();
+  assert.match(await P.textContent('#s-kop'), /Vrij voor buiten/);
+  assert.equal(await P.isChecked('[data-buiten="mk-open"]'), true, 'standaard vrij voor buiten');
+  await P.locator('label.schuifje:has([data-buiten="mk-open"])').click();
+  await wachtTot(async () => (await buitenVan('mk-open')) === false, { wat: 'uit voor buiten opgeslagen' });
+  assert.match(await P.textContent('label.schuifje:has([data-buiten="mk-open"])'), /Nee/);
+  if (FOTO) await P.screenshot({ path: `${FOTO}/pc-register-vrij-buiten.png` });
+  await P.setViewportSize({ width: 390, height: 844 });
+  await P.goto(`${server.url}/#/m/storingen`);
+  await P.reload();
+  await P.waitForSelector('.mkop, .mleeg');
+  await P.waitForTimeout(500);
+  assert.doesNotMatch(await P.textContent('#app'), /TEST-S-001|Slagboom blijft dicht/, 'niet op de telefoon');
+  await regPc();
+  await P.locator('label.schuifje:has([data-buiten="mk-open"])').click();
+  await wachtTot(async () => (await buitenVan('mk-open')) === true, { wat: 'weer vrij voor buiten' });
+
   await P.setViewportSize({ width: 390, height: 844 });
   await P.goto(`${server.url}/#/m/kaart`);
   await P.reload();

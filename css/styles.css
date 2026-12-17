@@ -3372,3 +3372,13 @@ button.tegel.actief { outline: 2px solid var(--primair); outline-offset: 1px; }
 .bord-mini.status-afgerond .mini-vg { display: none; }
 .bord-mini.te-laat { outline: 2px solid #c62828; outline-offset: -1px; }
 .bord-mini:hover, .bord-mini:focus-visible { z-index: 2; box-shadow: 0 0 0 2px var(--accent); }
+
+/* Schuifje (aan/uit), bijv. "Vrij voor buiten" in het storingenregister. */
+.schuifje { display: inline-flex; align-items: center; gap: .45rem; cursor: pointer; user-select: none; }
+.schuifje input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.schuifbaan { position: relative; width: 38px; height: 22px; border-radius: 999px; background: #c3ccd5; transition: background .15s; flex: 0 0 auto; }
+.schuifbaan::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+.schuifje input:checked + .schuifbaan { background: var(--goed, #1a7f37); }
+.schuifje input:checked + .schuifbaan::after { transform: translateX(16px); }
+.schuifje input:focus-visible + .schuifbaan { outline: 2px solid var(--primair); outline-offset: 2px; }
+.schuiftekst { font-size: .82rem; min-width: 2ch; }

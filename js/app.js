@@ -9407,7 +9407,7 @@ async function mobielKaart() {
   // Open storingen en gebreken uit het register (eigen laag, aan/uit per apparaat).
   const openZaken = FN.aan(huidigProject, 'storingen')
     ? SR.zaken({ meldingen: await inProject('meldingen'), werk: await inProject('werkzaamheden'), urgenties: regUrgenties() })
-      .filter((z) => (z.status === 'open' || z.status === 'bezig') && zaakPlek(z, g.objectMap))
+      .filter((z) => z.buiten !== false && (z.status === 'open' || z.status === 'bezig') && zaakPlek(z, g.objectMap))
     : [];
   let storingenAan = instelling.lees('mKaartStoringen', '1') === '1';
   // Alleen storingen en gebreken: geen werkpakket aangevinkt, wel de storingen.
@@ -18880,6 +18880,10 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
         <small class="subregel">${z.referentie ? `Ref. opdrachtgever: ${esc(z.referentie)} <button type="button" class="refknop" data-ref="${esc(z.id)}" title="Referentie opdrachtgever wijzigen" aria-label="Referentie opdrachtgever wijzigen">${I.concept}</button>`
     : `<button type="button" class="linkknop refkoppel" data-ref="${esc(z.id)}" title="Referentie van de opdrachtgever koppelen">＋ Ref. opdrachtgever</button>`}</small>` },
     { id: 'status', kop: 'Status', cel: (z) => statusChip(z) },
+    { id: 'buiten', kop: 'Vrij voor buiten', filter: { keuzes: [['ja', 'Ja, op de telefoons'], ['nee', 'Nee, alleen kantoor']] }, test: (z, v) => (v === 'ja') === (z.buiten !== false), klasse: 'nowrap',
+      cel: (z) => (z.melding && ['open', 'bezig'].includes(z.status)
+        ? `<label class="schuifje" title="${z.buiten !== false ? 'Staat op de telefoons. Uitzetten houdt hem op kantoor.' : 'Alleen op kantoor. Aanzetten zet hem op de telefoons.'}"><input type="checkbox" role="switch" data-buiten="${esc(z.id)}" ${z.buiten !== false ? 'checked' : ''} aria-label="Vrij voor buiten: ${esc(z.nummer || z.omschrijving || 'melding')}"><span class="schuifbaan" aria-hidden="true"></span><span class="schuiftekst">${z.buiten !== false ? 'Ja' : 'Nee'}</span></label>`
+        : `<small class="zacht">${z.melding ? '–' : 'Buiten gemeld'}</small>`) },
     { id: 'urgentie', kop: 'Urgentie', filter: { keuzes: urgenties.map((u) => [u.id, u.label]) }, test: (z, v) => z.urgentie === v, cel: (z) => urgChip(z).trim() || '<small class="zacht">–</small>' },
     { id: 'object', kop: 'Object', filter: { tekst: 'Code of naam' }, test: (z, v) => bevat(objectenVan(z).map((o) => `${o.code} ${o.naam}`).join(' '), v), klasse: 'regobject',
       cel: (z) => { const os = objectenVan(z); return `${objectNaam(os[0] ?? objectMap.get(z.objectId))}${zaakPlek(z, objectMap) ? ` <button type="button" class="kaartpin" data-regkaart="${esc(z.id)}" title="Op de kaart tonen" aria-label="Op de kaart tonen">${I.locatie}</button>` : ''}${os.length > 1 ? `<small class="subregel regmeer" title="${esc(os.slice(1).map((o) => `${o.code} – ${o.naam}`).join('\n'))}">＋ ${os.length - 1} object${os.length > 2 ? 'en' : ''}: ${esc(os.slice(1, 4).map((o) => o.code).join(', '))}${os.length > 4 ? ', …' : ''}</small>` : ''}`; } },
@@ -19104,6 +19108,20 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
     download(`storingen-en-gebreken-${String(project?.naam ?? 'project').replace(/[^\w-]+/g, '_')}-${vandaag()}.xlsx`, buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     const nReg = selectie.filter((z) => regKeuze === 'alle' || z.status === 'opgelost').reduce((t, z) => t + z.acties.length, 0);
     melding(`${selectie.length} storing${selectie.length === 1 ? ' of gebrek' : 'en en gebreken'} geëxporteerd${regKeuze !== 'geen' ? `, met ${nReg} registratie${nReg === 1 ? '' : 's'} van het verhelpen` : ''}`);
+  });
+  // Schuifje "Vrij voor buiten": de melding op de telefoons zetten of op kantoor houden.
+  app.querySelector('#s-rijen').addEventListener('change', async (e) => {
+    const x = e.target.closest('[data-buiten]');
+    if (!x) return;
+    const m = await db.haal('meldingen', x.dataset.buiten);
+    if (!m) return;
+    await db.bewaar('meldingen', { ...m, buiten: x.checked, gewijzigd: new Date().toISOString() });
+    const z = alle.find((y) => y.id === m.id);
+    if (z) { z.buiten = x.checked; if (z.melding) z.melding.buiten = x.checked; }
+    const lbl = x.closest('.schuifje');
+    lbl.querySelector('.schuiftekst').textContent = x.checked ? 'Ja' : 'Nee';
+    lbl.title = x.checked ? 'Staat op de telefoons. Uitzetten houdt hem op kantoor.' : 'Alleen op kantoor. Aanzetten zet hem op de telefoons.';
+    melding(x.checked ? 'Staat nu op de telefoons' : 'Alleen op kantoor; niet meer op de telefoons');
   });
   app.querySelector('#s-rijen').addEventListener('click', async (e) => {
     const r = e.target.closest('[data-ref]');

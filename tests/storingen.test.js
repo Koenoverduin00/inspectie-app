@@ -249,3 +249,16 @@ test('melding met meer objecten: hoofdobject eerst, geen dubbele', () => {
   const [z2] = S.zaken({ meldingen: [{ id: 'm', objectId: 'o1' }], werk: [] });
   assert.deepEqual(z2.objectIds, ['o1']);
 });
+
+test('storingenregister: vrij voor buiten – kantoor houdt een melding van de telefoons', () => {
+  const meldingen = [
+    { id: 'm1', objectId: 'o', type: 'Storing', melding: 'Vrij', gemeldOp: '2026-12-01T09:00' },
+    { id: 'm2', objectId: 'o', type: 'Gebrek', melding: 'Nog voorbereiden', gemeldOp: '2026-12-01T10:00', buiten: false },
+  ];
+  const werk = [{ id: 'w1', objectId: 'o', datum: '2026-12-02', storing: { type: 'Storing', melding: 'Buiten gemeld', resultaat: 'tijdelijk', opgelostOp: '2026-12-02T08:00' } }];
+  const z = S.zaken({ meldingen, werk });
+  assert.equal(z.find((x) => x.id === 'm1').buiten, true, 'standaard vrij voor buiten');
+  assert.equal(z.find((x) => x.id === 'm2').buiten, false);
+  assert.equal(z.find((x) => x.id === 'w1').buiten, true, 'buiten gemeld staat altijd buiten');
+  assert.deepEqual(S.voorBuiten(z).map((x) => x.id).sort(), ['m1', 'w1']);
+});
