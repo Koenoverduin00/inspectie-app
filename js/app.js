@@ -15139,16 +15139,17 @@ function houdTipsBinnen(map) {
 
 /**
  * Ver uitgezoomd zijn kleine vlakken en lijnen nauwelijks te zien. Elke vorm die op het scherm kleiner is dan `drempel`
- * pixels krijgt dan een bolletje in zijn eigen kleur op zijn midden; klikken zoomt in op de vorm. Ingezoomd verdwijnen
- * de bolletjes vanzelf. `vormen()` geeft de zichtbare (niet-punt)vormen; `naam(vorm)` de tekst bij aanwijzen.
+ * pixels krijgt dan een bolletje in zijn eigen kleur op zijn midden; klikken gaat door naar de vorm eronder. Ingezoomd verdwijnen
+ * de bolletjes vanzelf. `vormen()` geeft de zichtbare (niet-punt)vormen.
  * @returns {{ werkBij: () => void }}
  */
-function stippenBijUitzoomen(L, map, { vormen, naam = () => '', drempel = 12 }) {
-  if (!map.getPane('stippen')) map.createPane('stippen').style.zIndex = 445;
+function stippenBijUitzoomen(L, map, { vormen, drempel = 12 }) {
+  // Eigen canvas boven de vlakken, maar klikken gaan erdoorheen: anders vangt dit canvas elke klik af en zijn de
+  // vlakken eronder niet meer aan te klikken (Leaflet geeft een klik alleen aan het bovenste canvas).
+  if (!map.getPane('stippen')) { const pane = map.createPane('stippen'); pane.style.zIndex = 445; pane.style.pointerEvents = 'none'; }
   const renderer = L.canvas({ pane: 'stippen', tolerance: 6 });
   const groep = L.layerGroup().addTo(map);
   const kleurVan = (v) => { const o = v.options?.fillColor ? v.options : (v.getLayers?.()[0]?.options ?? v.options ?? {}); return o.fillColor || o.color || '#0b57d0'; };
-  const aanwijzen = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   let vraag = 0;
   const werkBij = () => {
     vraag = 0;
@@ -15161,10 +15162,7 @@ function stippenBijUitzoomen(L, map, { vormen, naam = () => '', drempel = 12 }) 
       const a = map.latLngToLayerPoint(b.getSouthWest());
       const c = map.latLngToLayerPoint(b.getNorthEast());
       if (Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) >= drempel) continue;
-      const m = L.circleMarker(b.getCenter(), { renderer, pane: 'stippen', radius: 6, color: '#fff', weight: 2, opacity: 1, fillColor: kleurVan(v), fillOpacity: 1 });
-      const tekst = naam(v);
-      if (aanwijzen && tekst) m.bindTooltip(`${tekst}<br><small>Klik om in te zoomen</small>`, { direction: 'top', offset: [0, -6], className: 'objtip', opacity: 1 });
-      m.on('click', (e) => { L.DomEvent.stop(e); map.fitBounds(b, { padding: [40, 40], maxZoom: 18 }); });
+      const m = L.circleMarker(b.getCenter(), { renderer, pane: 'stippen', interactive: false, radius: 6, color: '#fff', weight: 2, opacity: 1, fillColor: kleurVan(v), fillOpacity: 1 });
       groep.addLayer(m);
     }
   };

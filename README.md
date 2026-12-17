@@ -700,6 +700,12 @@ Naast elke cameraknop (foto's vóór en ná het werk, foto's bij inspecties en b
 staat op de telefoon een knop **Uit bibliotheek**: die opent de fotogalerij in plaats van de camera, zodat je eerder gemaakte
 foto's toevoegt (ook meerdere tegelijk). Op de pc is die knop er niet; daar kiest de gewone fotoknop al een bestand.
 
+## Object op de kaart kiezen
+
+In elk formulier met een objectveld opent **Op kaart** een kaart: klik op een vlak, lijn of punt en kies *Dit object kiezen*.
+De bolletjes die ver uitgezoomd de kleine vlakken aanwijzen liggen op een eigen laag die klikken doorlaat, zodat de vlakken
+eronder altijd aan te klikken blijven (ook in de objectkaart en de werkpakketkaarten).
+
 ## Storingen en gebreken op de telefoon (opmaak)
 
 Het register op de telefoon (*Storingen en gebreken*) heeft twee tegels bovenaan (**Oplossen** en **Alleen melden**), een kop
