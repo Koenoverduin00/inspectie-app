@@ -2360,12 +2360,12 @@ op het object. Inzoomen laat de bolletjes vanzelf verdwijnen. Punten hebben al e
 
 ## Telefoonkaart: storingen en gebreken als laag
 
-Op de telefoonkaart (*Kaart*) staan de **open storingen en gebreken** uit het register als eigen laag: een driehoekje met **!** in de kleur
-van de urgentie (zelfde kleuren als de registerkaart: donkerrood meest urgent, oranje open, geel in behandeling, blauw functioneel hersteld).
+Op de telefoonkaart (*Kaart*) staan de **open storingen en gebreken** uit het register als eigen laag: een **geel waarschuwingsdriehoekje**.
 - De plek is de vastgelegde locatie van de melding, anders het midden van het object. Meer zaken op één plek staan in een klein kringetje.
 - Pas zichtbaar vanaf **zoomniveau 15**; uitgezoomd blijven ze weg.
 - Tik op een driehoekje: nummer, soort, object, status, urgentie en omschrijving, met **Oplossen** (met het recht *Storingen oplossen*) en **Object**.
-- De knop **Storingen _n_** bij de filters zet de laag aan of uit; de keuze wordt per apparaat onthouden (standaard aan).
+- Aan/uit onder **Filter → Werkpakketten**: de optie *Storingen en gebreken* (met het aantal open) staat bovenaan de lijst. De keuze wordt
+  per apparaat onthouden (standaard aan); uit telt mee in het aantal filters. *Wis filters* zet hem weer aan.
 - Alleen als de functie *Storingen* in het project aanstaat en er een kaart met werkpakketten is.
 
 ## Planning: werkpakketten inklappen

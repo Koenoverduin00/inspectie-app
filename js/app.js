@@ -9413,7 +9413,7 @@ async function mobielKaart() {
   const eff = effectief(m, gekozenPk, st.soorten);
   const inPk = () => zichtbaar(m, eff, false);
   const openInPk = () => inPk().filter(({ o }) => isTeDoen(statusVan(o.id))).length;
-  const aantalFilters = () => (gekozenPk.size ? 1 : 0) + (st.soorten.size ? 1 : 0) + (st.periode !== PL.PERIODE_STANDAARD ? 1 : 0) + (st.bereik === 'alle' ? 1 : 0);
+  const aantalFilters = () => (openZaken.length && !storingenAan ? 1 : 0) + (gekozenPk.size ? 1 : 0) + (st.soorten.size ? 1 : 0) + (st.periode !== PL.PERIODE_STANDAARD ? 1 : 0) + (st.bereik === 'alle' ? 1 : 0);
   const soortChipTekst = () => (st.soorten.size === 1 ? [...st.soorten][0] : `${st.soorten.size} soorten werk`);
   const pkChipTekst = () => (gekozenPk.size === 1 ? metCode(pakketten.get([...gekozenPk][0])) : gekozenPk.size ? `${gekozenPk.size} van ${pakketten.size} werkpakketten` : `Alle werkpakketten (${pakketten.size})`);
 
@@ -9425,7 +9425,6 @@ async function mobielKaart() {
       ${rondes.length ? `<button class="knop micoonknop" id="mijnlocatie" type="button" aria-label="Mijn locatie" title="Mijn locatie">${I.locatie}</button>` : ''}
     </div>
     <div class="mfilterchips" id="mfilterchips">
-      ${rondes.length && openZaken.length ? `<button type="button" class="mfchip storingchip ${storingenAan ? 'actief' : ''}" id="mstoringen" aria-pressed="${storingenAan}" title="Open storingen en gebreken op de kaart">${I.let} Storingen <b>${openZaken.length}</b></button>` : ''}
       <button type="button" class="mfchip" data-open="bereik">${I.gebruiker} ${st.bereik === 'alle' ? 'Alle actuele' : 'Aan mij'}</button>
       <button type="button" class="mfchip" data-open="periode">${I.kalender} ${esc(periodeLabel(st.periode))}</button>
       ${m.soorten.size > 1 ? `<span class="mfchip ${st.soorten.size ? 'actief' : ''}" id="msoortchip"><button type="button" data-open="soort">${I.werk} <span>${esc(st.soorten.size ? soortChipTekst() : 'Alle soorten werk')}</span></button>${st.soorten.size ? '<button type="button" class="mfwis" data-wis="soorten" aria-label="Alle soorten werk tonen">×</button>' : ''}</span>` : ''}
@@ -9448,7 +9447,7 @@ async function mobielKaart() {
 
   /** Filterscherm (onderblad): bereik, periode, werkpakketten, wat te tonen en bouwdeellabels; telling werkt live bij. */
   function filterBlad(focus = '') {
-    const c = { bereik: st.bereik, periode: st.periode, teDoen: st.teDoen, labels: st.labels };
+    const c = { bereik: st.bereik, periode: st.periode, teDoen: st.teDoen, labels: st.labels, storingen: storingenAan };
     let mm = model(c.bereik, c.periode);
     // Aangevinkte werkpakketten; standaard alle aangevinkt (= alles tonen).
     c.sel = new Set(gekozenPk.size ? [...gekozenPk].filter((id) => mm.pakketten.has(id)) : mm.pakketten.keys());
@@ -9534,6 +9533,8 @@ async function mobielKaart() {
         <section data-sectie="pakketten"><h3>Werkpakketten <small id="mf-pkkop"></small></h3>
           <input type="search" id="mf-zoek" class="mfzoek" placeholder="Zoek werkpakket op code, naam of ronde" aria-label="Zoek werkpakket" autocomplete="off" enterkeyhint="search">
           <div class="mfpkbalk"><button type="button" class="knop klein" id="mf-alle">Alle aan</button><button type="button" class="knop klein" id="mf-geen">Alle uit</button></div>
+          ${openZaken.length ? `<label class="mfpk mfstoring ${c.storingen ? 'aan' : ''}"><input type="checkbox" id="mf-storingen" ${c.storingen ? 'checked' : ''}>
+            <span><span class="mfpknaam"><i class="storingdriehoek">${STORING_DRIEHOEK}</i> Storingen en gebreken</span><small><b>${openZaken.length} open</b> · zichtbaar bij inzoomen</small></span></label>` : ''}
           <div id="mf-pk" class="mfpklijst"></div></section>
         ${dv ? `<section><h3>Op de kaart</h3><label class="mfschakel"><input type="checkbox" id="mf-labels" ${c.labels ? 'checked' : ''}><span>Namen van bouwdelen tonen<small>Zichtbaar als je ver genoeg bent ingezoomd</small></span></label></section>` : ''}
       </div>
@@ -9560,8 +9561,11 @@ async function mobielKaart() {
     d.querySelector('#mf-alle').onclick = () => { (d._gevonden ?? []).forEach((id) => c.sel.add(id)); tekenPakketten(); telling(); };
     d.querySelector('#mf-geen').onclick = () => { (d._gevonden ?? []).forEach((id) => c.sel.delete(id)); tekenPakketten(); telling(); };
     d.querySelector('#mf-labels')?.addEventListener('change', (e) => { c.labels = e.target.checked; });
+    d.querySelector('#mf-storingen')?.addEventListener('change', (e) => { c.storingen = e.target.checked; e.target.closest('.mfpk').classList.toggle('aan', c.storingen); });
     d.querySelector('#mf-wis').onclick = () => {
-      Object.assign(c, { bereik: 'mij', periode: PL.PERIODE_STANDAARD, teDoen: false });
+      Object.assign(c, { bereik: 'mij', periode: PL.PERIODE_STANDAARD, teDoen: false, storingen: true });
+      const stv = d.querySelector('#mf-storingen');
+      if (stv) { stv.checked = true; stv.closest('.mfpk').classList.add('aan'); }
 
       d.querySelector('input[name=mf-bereik][value=mij]').checked = true;
       d.querySelector('input[name=mf-td][value=""]').checked = true;
@@ -9577,6 +9581,7 @@ async function mobielKaart() {
       instelling.schrijf('rondePeriode', c.periode);
       instelling.schrijf('mKaartTeDoen', c.teDoen ? '1' : '');
       instelling.schrijf('mKaartLabels', c.labels ? '1' : '0');
+      instelling.schrijf('mKaartStoringen', c.storingen ? '1' : '0');
       // Alles aangevinkt = alles tonen (ook werkpakketten die later actueel worden).
       instelling.schrijf('mKaartPakketten', JSON.stringify(allesAan() ? [] : [...c.sel]));
       instelling.schrijf('mKaartSoorten', JSON.stringify([...c.soorten]));
@@ -9619,7 +9624,7 @@ async function mobielKaart() {
     for (const x of v.intekeningen ?? []) if (x?.geometrie && !getekend.has(x.id)) getekend.set(x.id, x);
   }
   if (getekend.size) kaart.toonIntekeningen([...getekend.values()]);
-  // Laag met open storingen en gebreken: driehoekje in de kleur van de urgentie, pas vanaf wijkniveau.
+  // Laag met open storingen en gebreken: geel waarschuwingsdriehoekje, pas vanaf wijkniveau (aan/uit onder Filter).
   if (openZaken.length) {
     if (!kaart.map.getPane('storingen')) kaart.map.createPane('storingen').style.zIndex = 620;
     const stLaag = L.layerGroup();
@@ -9645,7 +9650,7 @@ async function mobielKaart() {
         // Meer zaken op dezelfde plek: een klein kringetje, zodat je ze apart kunt aantikken.
         const hoek = (2 * Math.PI * n) / groep.length;
         const r = groep.length > 1 ? 0.00005 * Math.min(4, Math.ceil(groep.length / 6)) : 0;
-        const icon = L.divIcon({ className: 'storingpin', html: `<span style="--k:${zaakKleur(z)}">!</span>`, iconSize: [26, 24], iconAnchor: [13, 20], popupAnchor: [0, -18] });
+        const icon = L.divIcon({ className: 'storingpin', html: STORING_DRIEHOEK, iconSize: [34, 31], iconAnchor: [17, 27], popupAnchor: [0, -24] });
         L.marker([p[1] + r * Math.sin(hoek), p[0] + r * Math.cos(hoek) * 1.6], { icon, pane: 'storingen', keyboard: false, title: `${z.nummer ? `${z.nummer} · ` : ''}${z.type || 'Storing'}` })
           .bindPopup(() => popupZaak(z), { maxWidth: 300 }).addTo(stLaag);
       });
@@ -9658,14 +9663,6 @@ async function mobielKaart() {
     };
     kaart.map.on('zoomend', werkStoringenBij);
     werkStoringenBij();
-    app.querySelector('#mstoringen')?.addEventListener('click', (e) => {
-      storingenAan = !storingenAan;
-      instelling.schrijf('mKaartStoringen', storingenAan ? '1' : '0');
-      e.currentTarget.classList.toggle('actief', storingenAan);
-      e.currentTarget.setAttribute('aria-pressed', String(storingenAan));
-      werkStoringenBij();
-      if (storingenAan && kaart.map.getZoom() < STORING_VANAF_ZOOM) melding('Storingen verschijnen bij inzoomen.');
-    });
   }
   // --- Meerdere objecten selecteren (alleen werkzaamheden, niet bij inspecties en schouw) ---
   const kiesKnop = app.querySelector('#mkies');
@@ -18695,6 +18692,8 @@ const pakketTekstVan = (pakketten, id) => { const p = id ? pakketten.find((x) =>
 
 // --- Register op de kaart ------------------------------------------------------
 /** Kleur van een zaak op de kaart: open (naar urgentie), in behandeling, opgelost of vervallen. */
+/** Geel waarschuwingsdriehoekje voor een open storing of gebrek (kaart en filter). */
+const STORING_DRIEHOEK = '<svg viewBox="0 0 28 26" aria-hidden="true"><path d="M14 2.5 26.3 23.5H1.7Z" fill="#ffcc00" stroke="#1f1f1f" stroke-width="2.2" stroke-linejoin="round"/><path d="M14 9.5v7" stroke="#1f1f1f" stroke-width="2.6" stroke-linecap="round"/><circle cx="14" cy="20" r="1.5" fill="#1f1f1f"/></svg>';
 const zaakKleur = (z) => (z.status === 'opgelost' ? '#1a7f37' : z.status === 'vervallen' ? '#9aa5b1' : z.herstel === 'functioneel' ? '#2b7bb9' : z.status === 'bezig' ? '#e8a33d'
   : { 1: '#b3261e', 2: '#d1452f' }[SR.urgentieNiveau(z.urgentie, regUrgenties())] ?? '#e8710a');
 /** Urgenties van het actieve project (eigen lijst uit het contract, anders de standaard). */

@@ -1,5 +1,5 @@
 // Telefoonkaart: open storingen en gebreken als eigen laag (driehoekje in de kleur van de urgentie), pas bij inzoomen,
-// met een venster om op te lossen; aan/uit met de knop "Storingen", de keuze blijft bewaard.
+// met een venster om op te lossen; aan/uit onder Filter bij de werkpakketten, de keuze blijft bewaard.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestserver } from './testserver.mjs';
@@ -28,8 +28,6 @@ test('Telefoonkaart: laag met open storingen en gebreken', { timeout: 240_000 },
   await P.setViewportSize({ width: 390, height: 844 });
   await P.goto(`${server.url}/#/m/kaart`);
   await P.reload();
-  await P.waitForSelector('#mstoringen');
-  assert.match(await P.textContent('#mstoringen'), /Storingen\s*1/);
   await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('#veldkaart')?.leafletKaart)), { wat: 'telefoonkaart' });
   const zoom = (z) => P.evaluate(([[lng, lat], zz]) => document.querySelector('#veldkaart').leafletKaart.setView([lat, lng], zz, { animate: false }), [plek, z]);
 
@@ -50,16 +48,20 @@ test('Telefoonkaart: laag met open storingen en gebreken', { timeout: 240_000 },
   await P.click('.leaflet-popup-content a:has-text("Oplossen")');
   await wachtTot(() => P.url().includes('#/m/storing?zaak=mk-open'), { wat: 'naar oplossen' });
 
-  // Uitzetten: weg, en na herladen nog steeds uit.
+  // Uitzetten onder Filter (bij de werkpakketten): weg, telt als filter, en na herladen nog steeds uit.
   await P.goto(`${server.url}/#/m/kaart`);
-  await P.waitForSelector('#mstoringen.actief');
   await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('#veldkaart')?.leafletKaart)), { wat: 'telefoonkaart' });
-  await zoom(18);
-  await P.waitForSelector('#veldkaart .storingpin');
-  await P.click('#mstoringen');
-  await wachtTot(async () => (await P.locator('#veldkaart .storingpin').count()) === 0, { wat: 'laag uit' });
+  await P.click('#mfilter');
+  await P.waitForSelector('dialog.mfilterblad[open] #mf-storingen:checked');
+  assert.match(await P.textContent('.mfstoring'), /Storingen en gebreken\s*1 open/);
+  if (FOTO) await P.screenshot({ path: `${FOTO}/mobiel-filter-storingen.png` });
+  await P.locator('.mfstoring').click();
+  await P.click('#mf-toon');
+  await P.waitForSelector('#mfilterteller:not([hidden])');
   await P.reload();
-  await P.waitForSelector('#mstoringen:not(.actief)');
+  await P.click('#mfilter');
+  await P.waitForSelector('dialog.mfilterblad[open] #mf-storingen:not(:checked)');
+  await P.click('dialog.mfilterblad[open] .mfkop button');
   await wachtTot(() => P.evaluate(() => Boolean(document.querySelector('#veldkaart')?.leafletKaart)), { wat: 'telefoonkaart' });
   await zoom(18);
   await P.waitForTimeout(300);
