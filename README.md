@@ -694,6 +694,14 @@ behandeling is. Aan (standaard, ook voor bestaande meldingen): de melding staat 
 (veld `buiten` in de melding, gesynchroniseerd). Buiten gemelde zaken staan altijd buiten. De kolom heeft een filter (Ja / Nee) en
 is net als de andere kolommen te verplaatsen of te verbergen via *Kolommen*.
 
+## Storingen en gebreken op de telefoon (opmaak)
+
+Het register op de telefoon (*Storingen en gebreken*) heeft twee tegels bovenaan (**Oplossen** en **Alleen melden**), een kop
+*Klaar om op te lossen* met het aantal en een brede keuze **Lijst / Kaart**. Elke melding is een kaartje met links een kleurstreep
+(urgentie/status, zelfde kleuren als de kaart), het nummer met urgentie, het object, de melding (max. twee regels), soort · tijd ·
+referentie, eventueel werkpakket, toegewezen persoon en opmerking van kantoor, en rechtsonder de knop **Oplossen** (of *Vervolg* /
+*Definitief herstellen*). De legenda bij de kaart toont alleen de kleuren die in deze lijst voorkomen.
+
 ## Storing of gebrek oplossen vanuit het register
 
 Open je het formulier vanuit het storingen- en gebrekenregister (klaargezette melding of vervolg), dan liggen **Wat is het?** en

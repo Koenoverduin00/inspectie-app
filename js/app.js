@@ -18779,9 +18779,9 @@ async function tekenRegisterKaart(el, { objectMap, popup }) {
     },
   };
 }
-const registerLegenda = () => `<div class="mlegenda reglegenda">
+const registerLegenda = (alleenOpen = false) => `<div class="mlegenda reglegenda">
   <span><i class="regstip" style="background:#b3261e"></i>Open, meest urgent</span><span><i class="regstip" style="background:#e8710a"></i>Open</span>
-  <span><i class="regstip" style="background:#e8a33d"></i>In behandeling</span><span><i class="regstip" style="background:#2b7bb9"></i>Functioneel hersteld</span><span><i class="regstip" style="background:#1a7f37"></i>Definitief hersteld</span><span><i class="regstip" style="background:#9aa5b1"></i>Vervallen</span></div>`;
+  <span><i class="regstip" style="background:#e8a33d"></i>In behandeling</span><span><i class="regstip" style="background:#2b7bb9"></i>Functioneel hersteld</span>${alleenOpen ? '' : '<span><i class="regstip" style="background:#1a7f37"></i>Definitief hersteld</span><span><i class="regstip" style="background:#9aa5b1"></i>Vervallen</span>'}</div>`;
 
 /** Storingen- en gebrekenregister: kantoor zet meldingen klaar, buiten worden ze opgelost of nieuw gemeld. */
 async function storingenPagina(_, __, { mobiel = false } = {}) {
@@ -18817,25 +18817,26 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
     const voorMij = SR.voorBuiten(alle, ik);
     app.innerHTML = `
       <div class="mkop"><a href="#/" class="mterug" aria-label="Terug">←</a><div><small>Register</small><h1>Storingen en gebreken</h1></div></div>
-      <div class="mregknoppen">
-        ${mag('storing') ? `<a class="knop primair mgroot" href="#/m/storing">${I.let} Storing of gebrek oplossen</a>` : ''}
-        <a class="knop mgroot" href="#/m/melding/nieuw">${I.lijst} Alleen melden – later oplossen</a></div>
-      <div class="mregkopregel"><h2 class="mlijstkop">Klaar om op te lossen (${voorMij.length})</h2>
-        <div class="segment weergavekeuze" role="radiogroup" aria-label="Weergave"><label><input type="radio" name="mregw" value="lijst" ${instelling.lees('mRegWeergave') === 'kaart' ? '' : 'checked'}><span>${I.lijst} Lijst</span></label><label><input type="radio" name="mregw" value="kaart" ${instelling.lees('mRegWeergave') === 'kaart' ? 'checked' : ''}><span>${I.kaart} Kaart</span></label></div></div>
-      <div id="mreg-kaartblok" ${instelling.lees('mRegWeergave') === 'kaart' ? '' : 'hidden'}><div class="mkaart regkaart" id="mreg-kaart"><p class="leeg">Kaart laden…</p></div>${registerLegenda()}<p class="zacht" id="mreg-zonder"></p></div>
+      <div class="mregacties">
+        ${mag('storing') ? `<a class="mregactie primair" href="#/m/storing">${I.let}<span><strong>Oplossen</strong><small>Storing of gebrek</small></span></a>` : ''}
+        <a class="mregactie" href="#/m/melding/nieuw">${I.lijst}<span><strong>Alleen melden</strong><small>Later oplossen</small></span></a></div>
+      <div class="mregkopregel"><h2 class="mlijstkop">Klaar om op te lossen <span class="mregteller">${voorMij.length}</span></h2>
+        <div class="segment weergavekeuze mregweergave" role="radiogroup" aria-label="Weergave"><label><input type="radio" name="mregw" value="lijst" ${instelling.lees('mRegWeergave') === 'kaart' ? '' : 'checked'}><span>${I.lijst} Lijst</span></label><label><input type="radio" name="mregw" value="kaart" ${instelling.lees('mRegWeergave') === 'kaart' ? 'checked' : ''}><span>${I.kaart} Kaart</span></label></div></div>
+      <div id="mreg-kaartblok" ${instelling.lees('mRegWeergave') === 'kaart' ? '' : 'hidden'}><div class="mkaart regkaart" id="mreg-kaart"><p class="leeg">Kaart laden…</p></div>${registerLegenda(true)}<p class="zacht" id="mreg-zonder"></p></div>
       <div id="mreg-lijst" ${instelling.lees('mRegWeergave') === 'kaart' ? 'hidden' : ''}>
-      ${voorMij.length ? `<ul class="mlijst mregister">${voorMij.map((z) => {
+      ${voorMij.length ? `<ul class="mregister">${voorMij.map((z) => {
     const o = objectMap.get(z.objectId);
-    return `<li><a href="${oplosHref(z)}" class="mregel-link"><span>
-          <span class="mregkop">${z.nummer ? `<span class="mregref">${esc(z.nummer)}</span>` : ''}${statusChip(z)}${urgChip(z)}</span>
-          <strong>${o ? `${esc(o.code)} – ${esc(o.naam)}` : 'Onbekend object'}</strong>${z.objectIds.length > 1 ? `<small class="zacht">＋ ${z.objectIds.length - 1} object${z.objectIds.length > 2 ? 'en' : ''}: ${esc(z.objectIds.slice(1).map((id) => objectMap.get(id)?.code).filter(Boolean).join(', '))}</small>` : ''}
-          <small>${esc(z.type || 'Storing')}${z.gemeldOp ? ` · ${datumTijdNL(z.gemeldOp)}` : ''}</small>
-          <small class="mregtekst">${esc(String(z.omschrijving || '').slice(0, 140))}${z.fotoIds?.length ? ` <span class="regfoto">${I.camera} ${z.fotoIds.length}</span>` : ''}</small>
-          ${pakketVan(z.pakketId) ? `<small class="zacht">${I.pakket} ${esc(pakketVan(z.pakketId))}</small>` : ''}${z.referentie ? `<small class="zacht">Ref. opdrachtgever: ${esc(z.referentie)}</small>` : ''}
-          ${z.laatste ? `<small class="zacht">Laatst: ${datumTijdNL(z.laatsteOp)} – ${esc(STORING_RESULTAAT[z.laatste.storing?.resultaat]?.label ?? '')}${z.laatste.vervolg ? `: ${esc(z.laatste.vervolg)}` : ''}</small>` : ''}
-          ${z.toegewezenAan ? `<small class="zacht">${I.gebruiker} ${esc(naamVan(z.toegewezenAan))}</small>` : ''}</span>
-        <span class="knop klein primair">${I.start} ${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</span></a></li>`;
-  }).join('')}</ul>` : '<p class="mleeg">Er staat niets klaar. Nieuwe meldingen van kantoor verschijnen hier vanzelf.</p>'}</div>`;
+    const extra = z.objectIds.length > 1 ? `＋ ${z.objectIds.length - 1} object${z.objectIds.length > 2 ? 'en' : ''}: ${esc(z.objectIds.slice(1).map((id) => objectMap.get(id)?.code).filter(Boolean).join(', '))}` : '';
+    const actie = z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen';
+    return `<li><a href="${oplosHref(z)}" class="mregkaart" style="--k:${zaakKleur(z)}">
+        <span class="mregkop">${z.nummer ? `<span class="mregref">${esc(z.nummer)}</span>` : '<span></span>'}<span class="mregchips">${z.status !== 'open' ? statusChip(z) : ''}${urgChip(z)}</span></span>
+        <strong class="mregobject">${o ? `${esc(o.code)} – ${esc(o.naam)}` : 'Onbekend object'}</strong>
+        ${extra ? `<small class="zacht">${extra}</small>` : ''}
+        ${z.omschrijving ? `<span class="mregtekst">${esc(String(z.omschrijving).slice(0, 200))}</span>` : ''}
+        <span class="mregmeta">${[esc(z.type || 'Storing'), z.gemeldOp ? datumTijdNL(z.gemeldOp) : '', z.referentie ? `Ref. ${esc(z.referentie)}` : '', z.fotoIds?.length ? `${I.camera} ${z.fotoIds.length}` : ''].filter(Boolean).join('<i>·</i>')}</span>
+        ${pakketVan(z.pakketId) || z.toegewezenAan || z.laatste || z.melding?.opmerking ? `<span class="mregextra">${pakketVan(z.pakketId) ? `<small>${I.pakket} ${esc(pakketVan(z.pakketId))}</small>` : ''}${z.toegewezenAan ? `<small>${I.gebruiker} ${esc(naamVan(z.toegewezenAan))}</small>` : ''}${z.melding?.opmerking ? `<small>${I.taak} ${esc(z.melding.opmerking)}</small>` : ''}${z.laatste ? `<small>Laatst ${datumTijdNL(z.laatsteOp)} – ${esc(STORING_RESULTAAT[z.laatste.storing?.resultaat]?.label ?? '')}${z.laatste.vervolg ? `: ${esc(z.laatste.vervolg)}` : ''}</small>` : ''}</span>` : ''}
+        <span class="mregvoet"><span class="knop klein primair">${I.start} ${actie}</span></span></a></li>`;
+  }).join('')}</ul>` : `<div class="mregleeg">${I.vink}<strong>Niets klaar om op te lossen</strong><small>Nieuwe meldingen van kantoor verschijnen hier vanzelf.</small></div>`}</div>`;
     let mkaart = null;
     const popupM = (z) => { const o = objectMap.get(z.objectId); return `${z.nummer ? `<small class="zacht">${esc(z.nummer)}</small><br>` : ''}<strong>${o ? `${esc(o.code)} – ${esc(o.naam)}` : 'Onbekend object'}</strong><br>${statusChip(z)}${urgChip(z)}<br><small>${esc(z.type || 'Storing')}${z.gemeldOp ? ` · ${datumTijdNL(z.gemeldOp)}` : ''}</small><br><small>${esc(String(z.omschrijving || '').slice(0, 160))}</small>
       <div class="popupknoppen"><a class="knop klein primair" href="${oplosHref(z)}">${I.start} ${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>${o ? `<a class="knop klein" href="${locatiePagina(o.id)}">Object</a>` : ''}</div>`; };
