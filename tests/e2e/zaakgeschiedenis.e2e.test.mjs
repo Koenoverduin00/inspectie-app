@@ -34,8 +34,8 @@ test('Storingen: geschiedenis en aantekeningen', { timeout: 240_000 }, async (t)
   assert.match(await P.textContent('.mreglaatst'), /Geweest, niet hersteld – Geen toegang/);
   if (FOTO) await P.screenshot({ path: `${FOTO}/mobiel-register-laatst.png` });
   await P.click('.mreggesch');
-  await P.waitForSelector('dialog.geschdialoog[open] .tijdlijn');
-  assert.equal(await P.locator('dialog.geschdialoog .tijdlijn li').count(), 2, 'gemeld + bezoek');
+  await P.waitForSelector('dialog.geschdialoog[open] .zaaktijdlijn');
+  assert.equal(await P.locator('dialog.geschdialoog .zaaktijdlijn li').count(), 2, 'gemeld + bezoek');
   assert.match(await P.textContent('dialog.geschdialoog'), /Kast zat op slot[\s\S]*Vervolg: Sleutel regelen/);
   await P.fill('dialog.geschdialoog [data-aantekening-tekst]', 'Klant gebeld: sleutel ligt bij de portier');
   await P.click('dialog.geschdialoog [data-aantekening-bewaar]');
@@ -47,8 +47,8 @@ test('Storingen: geschiedenis en aantekeningen', { timeout: 240_000 }, async (t)
 
   // Oplosformulier: geschiedenis open bovenaan, reden alleen bij niet hersteld, aantekening toevoegen zonder op te slaan.
   await P.goto(`${server.url}/#/m/storing?zaak=mg1&object=${encodeURIComponent(objectId)}`);
-  await P.waitForSelector('details.zaakgeschblok[open] .tijdlijn');
-  assert.equal(await P.locator('.zaakgeschblok .tijdlijn li').count(), 3);
+  await P.waitForSelector('details.zaakgeschblok[open] .zaaktijdlijn');
+  assert.equal(await P.locator('.zaakgeschblok .zaaktijdlijn li').count(), 3);
   assert.match(await P.textContent('.zaakgeschblok'), /Geen toegang[\s\S]*sleutel ligt bij de portier/);
   assert.equal(await P.isVisible('#reden-veld'), false, 'reden pas bij niet hersteld');
   await P.locator('label:has(input[name=resultaat][value=niet])').click();
@@ -57,7 +57,7 @@ test('Storingen: geschiedenis en aantekeningen', { timeout: 240_000 }, async (t)
   await P.fill('.zaakgeschblok [data-aantekening-tekst]', 'Onderdeel besteld');
   await P.click('.zaakgeschblok [data-aantekening-bewaar]');
   await wachtTot(async () => (await aantekeningen()).length === 2, { wat: 'tweede aantekening' });
-  assert.equal(await P.locator('.zaakgeschblok .tijdlijn li').count(), 4);
+  assert.equal(await P.locator('.zaakgeschblok .zaaktijdlijn li').count(), 4);
   if (FOTO) await P.screenshot({ path: `${FOTO}/mobiel-oplossen-geschiedenis.png`, fullPage: true });
 
   // Pc-register: knop Geschiedenis met het aantal, venster met alles.

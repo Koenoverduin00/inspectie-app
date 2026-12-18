@@ -18873,7 +18873,7 @@ function zaakGeschiedenisHtml(z, { toevoegen = !isOpdrachtgever() } = {}) {
   const naam = (e) => huidigProject?.ledenInfo?.[e]?.naam || e;
   const g = SR.geschiedenis(z);
   return `<div class="zaakgeschiedenis" data-zaakgeschiedenis="${esc(z.id)}">
-    <ol class="tijdlijn">${g.map((x) => `<li class="tl-${x.soort}" style="--tl:${TL_KLEUR[x.resultaat ?? x.soort] ?? '#5f6b7a'}">
+    <ol class="zaaktijdlijn">${g.map((x) => `<li class="tl-${x.soort}" style="--tl:${TL_KLEUR[x.resultaat ?? x.soort] ?? '#5f6b7a'}">
       <div class="tl-kop"><strong>${esc(x.titel)}</strong>${x.reden ? `<span class="tl-reden">${esc(x.reden)}</span>` : ''}</div>
       <small class="zacht">${[momentTekst(x.op), x.door ? esc(naam(x.door)) : ''].filter(Boolean).join(' · ') || '&nbsp;'}</small>
       ${x.tekst ? `<p>${esc(x.tekst)}</p>` : ''}${x.vervolg ? `<p class="tl-vervolg">${I.taak} Vervolg: ${esc(x.vervolg)}</p>` : ''}</li>`).join('')}</ol>
