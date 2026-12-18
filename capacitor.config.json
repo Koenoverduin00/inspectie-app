@@ -1,0 +1,11 @@
+{
+  "appId": "nl.inspectieregistratie.app",
+  "appName": "BaasOverBuiten",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}
