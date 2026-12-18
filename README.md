@@ -2429,6 +2429,10 @@ De reden staat als rood label in de geschiedenis, zodat wie hierna komt ziet dat
 - **Telefoonregister:** elke kaart toont het laatste bezoek of de laatste aantekening (met de reden). Met de knop *Geschiedenis*
   (met het aantal) open je de hele tijdlijn.
 - **Pc-register:** de knop *Geschiedenis* staat bij elke regel. Zoeken vindt ook tekst uit aantekeningen.
+  - De kolom *Registraties* toont elk bezoek als een blokje met een gekleurde rand. Bovenaan staan het resultaat (met de reden en de
+    beoordeling); daaronder datum en uitvoerder. Klik erop om de registratie te openen.
+  - De knoppen staan in elke regel op dezelfde plek: de hoofdactie (*Oplossen*, *Vervolg* of *Definitief herstellen*), *Geschiedenis*
+    en **⋯** met *Bewerken*, *Vervallen* of *Heropenen*.
 
 **Aantekening toevoegen** kan op al deze plekken. De aantekening wordt meteen bewaard, ook zonder het formulier op te slaan. De
 opdrachtgever kan alleen lezen. Aantekeningen worden alleen toegevoegd, niet gewijzigd. Ze staan op de melding (of bij een buiten gemelde

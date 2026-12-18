@@ -18921,6 +18921,22 @@ function zaakGeschiedenisVenster(z, { kop = '', naOpslaan = () => {} } = {}) {
   return d;
 }
 
+/** Open ⋯-menu's in tabellen sluiten bij een klik ernaast, scrollen of Escape (één keer voor de hele app). */
+let rijmenuSluiterAan = false;
+function sluitRijmenusBijKlikErnaast() {
+  if (rijmenuSluiterAan) return;
+  rijmenuSluiterAan = true;
+  const sluit = (behalve = null) => document.querySelectorAll('details.rijmenu[open]').forEach((d) => { if (d !== behalve) d.open = false; });
+  document.addEventListener('click', (e) => {
+    const d = e.target.closest?.('details.rijmenu');
+    // Een keuze in het menu sluit het ook.
+    if (d && e.target.closest('.rijmenu-lijst a, .rijmenu-lijst button')) { setTimeout(() => { d.open = false; }); return; }
+    sluit(d);
+  });
+  document.addEventListener('scroll', (e) => { if (!e.target.closest?.('.rijmenu-lijst')) sluit(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') sluit(); });
+}
+
 /** Laatste gebeurtenis van een zaak (voor de lijst op de telefoon), of null als er alleen de melding is. */
 function laatsteGebeurtenis(z) {
   const g = SR.geschiedenis(z).filter((x) => x.soort !== 'gemeld');
@@ -19068,7 +19084,10 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
     { id: 'wie', kop: 'Wie lost op', filter: { keuzes: () => [['-', 'Iedereen'], ...uniekeWaarden((z) => z.toegewezenAan).map((e) => [e, naamVan(e)])] }, test: (z, v) => (v === '-' ? !z.toegewezenAan : z.toegewezenAan === v),
       cel: (z) => (z.toegewezenAan ? `${I.gebruiker} ${esc(naamVan(z.toegewezenAan))}` : '<small class="zacht">Iedereen</small>') },
     { id: 'acties', kop: 'Registraties', filter: { tekst: 'Uitvoerder of wat gedaan' }, test: (z, v) => bevat(z.acties.map((a) => `${a.uitvoerder} ${a.omschrijving} ${STORING_RESULTAAT[a.storing?.resultaat]?.label ?? ''}`).join(' '), v),
-      cel: (z) => `${z.acties.length ? z.acties.map((a) => `<a href="${regHref(a)}" class="regactie"><span class="stip" style="background:${STORING_RESULTAAT[a.storing?.resultaat]?.kleur ?? '#8a96a3'}"></span>${datumTijdNL(a.storing?.opgelostOp) || datumNL(a.datum)}${a.uitvoerder ? ` · ${esc(a.uitvoerder)}` : ''} – ${esc(STORING_RESULTAAT[a.storing?.resultaat]?.kort ?? '')} ${beoordelingLabel(a)}</a>`).join('') : '<small class="zacht">Nog niets gedaan</small>'}
+      cel: (z) => `${z.acties.length ? `<div class="regacties">${z.acties.map((a) => { const res = a.storing?.resultaat; const reden = res === 'niet' ? SR.REDEN_LABEL[a.storing?.reden] : '';
+        return `<a href="${regHref(a)}" class="regactie" style="--r:${STORING_RESULTAAT[res]?.kleur ?? '#8a96a3'}" title="Registratie openen">
+          <span class="ra-kop"><b>${esc(STORING_RESULTAAT[res]?.kort ?? 'Geweest')}</b>${reden ? `<span class="ra-reden">${esc(reden)}</span>` : ''}${beoordelingLabel(a)}</span>
+          <small>${momentTekst(a.storing?.opgelostOp || a.datum)}${a.uitvoerder ? ` · ${esc(a.uitvoerder)}` : ''}</small></a>`; }).join('')}</div>` : '<small class="zacht">Nog niets gedaan</small>'}
         ${z.opgelostOp && z.gemeldOp ? `<small class="subregel">definitief na ${duurTekst(z.gemeldOp, z.opgelostOp)}</small>` : ''}` },
     { id: 'uren', kop: 'Uren', klasse: 'nowrap', cel: (z) => (z.uren.totaal ? `${String(z.uren.totaal).replace('.', ',')} u` : '–') },
   ];
@@ -19105,12 +19124,19 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
     app.querySelector('#s-telling').textContent = `${rijen.length} van ${alle.length} storingen en gebreken`;
     app.querySelector('#s-rijen').innerHTML = rijen.length ? rijen.map((z) => {
       const actief = z.status === 'open' || z.status === 'bezig';
+      // Vaste plekken (hoofdactie · geschiedenis · ⋯), zodat de knoppen in elke regel onder elkaar staan.
+      const nGesch = z.acties.length + (z.aantekeningen?.length ?? 0);
+      const meer = [
+        z.melding && z.status !== 'opgelost' ? `<a href="#/storingen/${esc(z.id)}/bewerken">${I.concept} Bewerken</a>` : '',
+        z.melding && z.status === 'open' ? `<button type="button" data-vervallen="${esc(z.id)}" title="Bijv. dubbel gemeld of niet meer nodig">${I.kruis} Vervallen</button>` : '',
+        z.status === 'vervallen' ? `<button type="button" data-heropen="${esc(z.id)}">${I.start} Heropenen</button>` : '',
+      ].filter(Boolean);
       return `<tr class="reg-${z.status}">${kols.map((k) => `<td${k.klasse ? ` class="${k.klasse}"` : ''}>${k.cel(z)}</td>`).join('')}
-      <td class="regknoppen">${actief && mag('storing') ? `<a class="knop klein primair" href="${oplosHref(z)}">${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>` : ''}
-        ${z.melding && z.status !== 'opgelost' ? `<a class="knop klein" href="#/storingen/${esc(z.id)}/bewerken">Bewerken</a>` : ''}
-        ${z.melding && z.status === 'open' ? `<button type="button" class="knop klein" data-vervallen="${esc(z.id)}" title="Bijv. dubbel gemeld of niet meer nodig">Vervallen</button>` : ''}
-        ${z.status === 'vervallen' ? `<button type="button" class="knop klein" data-heropen="${esc(z.id)}">Heropenen</button>` : ''}
-        <button type="button" class="knop klein" data-gesch="${esc(z.id)}" title="Melding, bezoeken en aantekeningen">${I.lijst} Geschiedenis${z.acties.length + (z.aantekeningen?.length ?? 0) ? ` <span class="telbadge">${z.acties.length + (z.aantekeningen?.length ?? 0)}</span>` : ''}</button></td></tr>`;
+      <td class="regknoppen"><div class="regknopgrid">
+        ${actief && mag('storing') ? `<a class="knop klein primair" href="${oplosHref(z)}">${z.herstel === 'functioneel' ? 'Definitief herstellen' : z.status === 'bezig' ? 'Vervolg' : 'Oplossen'}</a>` : '<span></span>'}
+        <button type="button" class="knop klein" data-gesch="${esc(z.id)}" title="Melding, bezoeken en aantekeningen">${I.lijst} Geschiedenis${nGesch ? ` <span class="telbadge">${nGesch}</span>` : ''}</button>
+        ${meer.length ? `<details class="rijmenu"><summary class="knop klein" title="Meer acties" aria-label="Meer acties">⋯</summary><div class="rijmenu-lijst" role="menu">${meer.join('')}</div></details>` : '<span></span>'}
+      </div></td></tr>`;
     }).join('')
       : `<tr><td colspan="${kols.length + 1}" class="leeg">${alle.length ? 'Niets gevonden met deze filters.' : 'Nog geen storingen of gebreken. Zet er een klaar of los er buiten een op.'}</td></tr>`;
   };
@@ -19224,6 +19250,18 @@ async function storingenPagina(_, __, { mobiel = false } = {}) {
       regKaart.map.eachLayer((l) => { if (l.getLatLng && l.getPopup && Math.abs(l.getLatLng().lat - p[1]) < 0.0003 && Math.abs(l.getLatLng().lng - p[0]) < 0.0005) l.openPopup(); });
     }
   }, true);
+  app.querySelector('#s-rijen').addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.matches?.('details.rijmenu') || !d.open) return;
+    app.querySelectorAll('details.rijmenu[open]').forEach((x) => { if (x !== d) x.open = false; });
+    const k = d.querySelector('summary').getBoundingClientRect();
+    const lijst = d.querySelector('.rijmenu-lijst');
+    lijst.style.top = `${k.bottom + 4}px`;
+    lijst.style.left = `${Math.max(8, k.right - lijst.offsetWidth)}px`;
+    // Past het niet meer onder de knop, dan erboven.
+    if (k.bottom + 4 + lijst.offsetHeight > window.innerHeight - 8) lijst.style.top = `${Math.max(8, k.top - 4 - lijst.offsetHeight)}px`;
+  }, true);
+  sluitRijmenusBijKlikErnaast();
   // Geschiedenis: melding, bezoeken (ook zonder resultaat) en aantekeningen, met een aantekening toevoegen.
   app.querySelector('#s-rijen').addEventListener('click', (e) => {
     const k = e.target.closest('[data-gesch]');
